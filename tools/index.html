@@ -1,0 +1,877 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>IoT Box ESP32 Serial Monitor & Diagnostics</title>
+  <style>
+    :root {
+      --bg-body: #f8fafc;
+      --bg-panel: #ffffff;
+      --bg-card: #f1f5f9;
+      --bg-input: #ffffff;
+      --border-color: #e2e8f0;
+      --border-focus: #2563eb;
+      --text-main: #0f172a;
+      --text-muted: #64748b;
+      --primary-blue: #2563eb;
+      --primary-blue-hover: #1d4ed8;
+      --accent-green: #059669;
+      --accent-green-bg: #ecfdf5;
+      --accent-red: #dc2626;
+      --accent-red-bg: #fef2f2;
+      --accent-amber: #d97706;
+      --accent-amber-bg: #fffbeb;
+      --terminal-bg: #ffffff;
+      --terminal-text: #1e293b;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    body {
+      background: var(--bg-body);
+      color: var(--text-main);
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* Top Navigation Bar */
+    .top-bar {
+      background: var(--bg-panel);
+      border-bottom: 1px solid var(--border-color);
+      padding: 10px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+      z-index: 10;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 15px;
+      color: var(--text-main);
+    }
+
+    .brand .logo-badge {
+      background: var(--primary-blue);
+      color: #fff;
+      padding: 3px 8px;
+      border-radius: 5px;
+      font-weight: 800;
+      font-size: 11px;
+      letter-spacing: 0.5px;
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 12px;
+      border-radius: 20px;
+      font-size: 12px;
+      font-weight: 600;
+      background: #f1f5f9;
+      color: var(--text-muted);
+      border: 1px solid var(--border-color);
+      transition: all 0.25s ease;
+    }
+
+    .status-pill.connected {
+      background: var(--accent-green-bg);
+      color: var(--accent-green);
+      border-color: #a7f3d0;
+    }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+
+    .controls-group {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    select, button, input {
+      background: var(--bg-input);
+      color: var(--text-main);
+      border: 1px solid var(--border-color);
+      padding: 7px 12px;
+      border-radius: 6px;
+      font-size: 13px;
+      outline: none;
+      transition: all 0.2s;
+    }
+
+    select:focus, input:focus {
+      border-color: var(--border-focus);
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15);
+    }
+
+    button {
+      cursor: pointer;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: #ffffff;
+    }
+
+    button:hover {
+      background: #f8fafc;
+      border-color: #cbd5e1;
+    }
+
+    button:active {
+      transform: translateY(1px);
+    }
+
+    .btn-connect {
+      background: var(--primary-blue);
+      color: #ffffff;
+      border: 1px solid var(--primary-blue);
+    }
+
+    .btn-connect:hover {
+      background: var(--primary-blue-hover);
+      box-shadow: 0 2px 6px rgba(37, 99, 235, 0.25);
+    }
+
+    .btn-disconnect {
+      background: #fee2e2;
+      color: var(--accent-red);
+      border: 1px solid #fca5a5;
+    }
+
+    .btn-disconnect:hover {
+      background: #fecaca;
+    }
+
+    .btn-free-port {
+      background: #fef3c7;
+      color: var(--accent-amber);
+      border: 1px solid #fde68a;
+      font-size: 12px;
+      padding: 5px 10px;
+    }
+
+    /* Warning Banner for Port Locked */
+    .banner-alert {
+      display: none;
+      background: #fffbeb;
+      border-bottom: 1px solid #fde68a;
+      color: #92400e;
+      padding: 8px 20px;
+      font-size: 13px;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .banner-alert.show {
+      display: flex;
+    }
+
+    /* Main Container (Sidebar + Terminal) */
+    .main-container {
+      display: flex;
+      flex: 1;
+      overflow: hidden;
+    }
+
+    /* Left Sidebar Command Dock */
+    .sidebar {
+      width: 250px;
+      background: var(--bg-panel);
+      border-right: 1px solid var(--border-color);
+      display: flex;
+      flex-direction: column;
+      overflow-y: auto;
+      padding: 14px;
+      gap: 16px;
+    }
+
+    .dock-category {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .category-title {
+      font-size: 11px;
+      text-transform: uppercase;
+      font-weight: 700;
+      color: var(--text-muted);
+      letter-spacing: 0.6px;
+      padding-left: 4px;
+      margin-bottom: 4px;
+    }
+
+    .dock-btn {
+      width: 100%;
+      text-align: left;
+      justify-content: flex-start;
+      padding: 8px 11px;
+      border-radius: 6px;
+      font-size: 12px;
+      background: #ffffff;
+      border: 1px solid var(--border-color);
+      color: var(--text-main);
+    }
+
+    .dock-btn:hover {
+      background: #f1f5f9;
+      border-color: #94a3b8;
+    }
+
+    .dock-btn .cmd-hint {
+      margin-left: auto;
+      font-size: 10px;
+      color: var(--text-muted);
+      background: #f1f5f9;
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-family: monospace;
+      font-weight: 600;
+    }
+
+    .border-cyan { border-left: 3px solid #0284c7; }
+    .border-purple { border-left: 3px solid #7c3aed; }
+    .border-green { border-left: 3px solid #059669; }
+    .border-amber { border-left: 3px solid #d97706; }
+
+    /* Terminal Workspace */
+    .terminal-container {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      background: #ffffff;
+    }
+
+    .terminal-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 16px;
+      background: #f8fafc;
+      border-bottom: 1px solid var(--border-color);
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    .terminal-output {
+      flex: 1;
+      overflow-y: auto;
+      padding: 16px;
+      font-family: "Cascadia Code", "Consolas", "Courier New", monospace;
+      font-size: 13px;
+      line-height: 1.55;
+      color: var(--terminal-text);
+      background: var(--terminal-bg);
+      white-space: pre-wrap;
+      word-break: break-all;
+      user-select: text;
+    }
+
+    .terminal-output::-webkit-scrollbar {
+      width: 8px;
+    }
+    .terminal-output::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 4px;
+    }
+
+    /* Terminal Styling Classes */
+    .log-line {
+      display: block;
+    }
+    .log-ok {
+      color: var(--accent-green);
+      font-weight: 600;
+    }
+    .log-err {
+      color: var(--accent-red);
+      font-weight: 600;
+    }
+    .log-warn {
+      color: var(--accent-amber);
+    }
+    .log-info {
+      color: var(--primary-blue);
+      font-weight: 500;
+    }
+    .log-sent {
+      color: #7c3aed;
+      font-weight: 600;
+    }
+    .log-time {
+      color: #94a3b8;
+      margin-right: 8px;
+      font-size: 11px;
+    }
+
+    /* Bottom Input Bar */
+    .bottom-bar {
+      background: var(--bg-panel);
+      border-top: 1px solid var(--border-color);
+      padding: 10px 16px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .cmd-input-box {
+      flex: 1;
+      background: #ffffff;
+      border: 1px solid var(--border-color);
+      color: var(--text-main);
+      font-family: monospace;
+      font-size: 13px;
+      padding: 9px 14px;
+      border-radius: 6px;
+    }
+
+    .btn-send {
+      background: var(--primary-blue);
+      color: #ffffff;
+      font-weight: 600;
+      border: none;
+      padding: 9px 20px;
+    }
+
+    .btn-send:hover {
+      background: var(--primary-blue-hover);
+    }
+
+    .checkbox-label {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .checkbox-label input {
+      accent-color: var(--primary-blue);
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Top Navigation & Port Connection Bar -->
+  <header class="top-bar">
+    <div class="brand">
+      <span class="logo-badge">ESP32</span>
+      <span>IOT BOX PRO MONITOR</span>
+    </div>
+
+    <div class="controls-group">
+      <div id="statusPill" class="status-pill">
+        <span class="status-dot"></span>
+        <span id="statusText">DISCONNECTED</span>
+      </div>
+
+      <!-- Real Serial Port Dropdown (Auto-scanned) -->
+      <select id="portSelect" title="Select Connected Hardware COM Port" style="font-weight: 600;">
+        <option value="">Scanning COM ports...</option>
+      </select>
+
+      <button id="btnRefreshPorts" title="Refresh available COM ports" style="padding: 7px 10px;">
+        🔄 Refresh
+      </button>
+
+      <select id="baudSelect">
+        <option value="115200" selected>115200 baud</option>
+        <option value="9600">9600 baud</option>
+        <option value="57600">57600 baud</option>
+        <option value="230400">230400 baud</option>
+        <option value="460800">460800 baud</option>
+        <option value="921600">921600 baud</option>
+      </select>
+
+      <button id="btnConnect" class="btn-connect">⚡ Connect</button>
+      <button id="btnResetESP" title="Pulse DTR/RTS to restart ESP32">🔄 Reset ESP32</button>
+    </div>
+  </header>
+
+  <!-- Port In-Use Alert Banner -->
+  <div id="alertBanner" class="banner-alert">
+    <span id="alertMessage">⚠️ Port is in use.</span>
+    <div style="display: flex; gap: 8px;">
+      <button id="btnFreePort" class="btn-free-port" onclick="freePortAction()">🔓 Force Free Port</button>
+      <button onclick="dismissAlert()" style="background: transparent; border: none; font-size: 14px; cursor: pointer;">✕</button>
+    </div>
+  </div>
+
+  <!-- Main Work Area -->
+  <div class="main-container">
+
+    <!-- Left Quick Commands Dock -->
+    <aside class="sidebar">
+      
+      <!-- Category 1: Cellular & Modem -->
+      <div class="dock-category">
+        <span class="category-title">Cellular LTE Diagnostics</span>
+        <button class="dock-btn border-cyan" onclick="sendCommand('test')">
+          ⚡ 16-Step Diagnostic <span class="cmd-hint">test</span>
+        </button>
+        <button class="dock-btn border-purple" onclick="sendCommand('speed')">
+          🚀 4G Speed Benchmark <span class="cmd-hint">speed</span>
+        </button>
+        <button class="dock-btn" onclick="sendCommand('sim')">
+          🔍 SIM 3-Mode Matrix <span class="cmd-hint">sim</span>
+        </button>
+        <button class="dock-btn" onclick="sendCommand('net')">
+          🌐 4G Data & Ping <span class="cmd-hint">net</span>
+        </button>
+        <button class="dock-btn" onclick="sendCommand('csq')">
+          📶 Signal Strength <span class="cmd-hint">csq</span>
+        </button>
+        <button class="dock-btn border-amber" onclick="sendCommand('pwr')">
+          ⚡ 2.2s PWRKEY Pulse <span class="cmd-hint">pwr</span>
+        </button>
+        <button class="dock-btn" onclick="sendCommand('reboot')">
+          🔄 Reboot Modem <span class="cmd-hint">reboot</span>
+        </button>
+      </div>
+
+      <!-- Category 2: Audio & Soundbox -->
+      <div class="dock-category">
+        <span class="category-title">Audio & Soundbox (PCM5102)</span>
+        <button class="dock-btn border-green" onclick="sendCommand('play')">
+          🔔 Payment Alert <span class="cmd-hint">play</span>
+        </button>
+        <button class="dock-btn" onclick="sendCommand('beep')">
+          🔈 Test Chirp Beep <span class="cmd-hint">beep</span>
+        </button>
+        <button class="dock-btn" onclick="sendCommand('vol 90')">
+          🔊 Volume 90% <span class="cmd-hint">vol 90</span>
+        </button>
+        <button class="dock-btn" onclick="sendCommand('vol 50')">
+          🔉 Volume 50% <span class="cmd-hint">vol 50</span>
+        </button>
+        <button class="dock-btn" onclick="sendCommand('mute')">
+          🔇 Mute TPA3116 Amp <span class="cmd-hint">mute</span>
+        </button>
+        <button class="dock-btn" onclick="sendCommand('unmute')">
+          📢 Unmute Amp <span class="cmd-hint">unmute</span>
+        </button>
+      </div>
+
+      <!-- Category 3: System Status & LED -->
+      <div class="dock-category">
+        <span class="category-title">System & Telemetry</span>
+        <button class="dock-btn" onclick="sendCommand('status')">
+          📋 Live Board Status <span class="cmd-hint">status</span>
+        </button>
+        <button class="dock-btn" onclick="sendCommand('score')">
+          🏆 Final Scorecard <span class="cmd-hint">score</span>
+        </button>
+        <button class="dock-btn" onclick="sendCommand('led green')">
+          🟢 LED Green <span class="cmd-hint">led green</span>
+        </button>
+        <button class="dock-btn" onclick="sendCommand('led blue')">
+          🔵 LED Blue <span class="cmd-hint">led blue</span>
+        </button>
+        <button class="dock-btn" onclick="sendCommand('led red')">
+          🔴 LED Red <span class="cmd-hint">led red</span>
+        </button>
+        <button class="dock-btn" onclick="sendCommand('led off')">
+          ⚫ LED Off <span class="cmd-hint">led off</span>
+        </button>
+      </div>
+
+    </aside>
+
+    <!-- Main Terminal Display -->
+    <main class="terminal-container">
+      <div class="terminal-toolbar">
+        <div>
+          <span style="font-weight: 700; color: #334155;">SERIAL STREAM</span>
+          <span id="bytesCount" style="margin-left: 10px; color: #94a3b8;">0 bytes received</span>
+        </div>
+        <div style="display: flex; gap: 14px; align-items: center;">
+          <label class="checkbox-label">
+            <input type="checkbox" id="chkAutoScroll" checked> Autoscroll
+          </label>
+          <label class="checkbox-label">
+            <input type="checkbox" id="chkTimestamps" checked> Timestamps
+          </label>
+          <button onclick="clearTerminal()" style="padding: 3px 10px; font-size: 12px;">🗑 Clear</button>
+          <button onclick="exportLog()" style="padding: 3px 10px; font-size: 12px;">💾 Export Log</button>
+        </div>
+      </div>
+
+      <!-- Log Output Screen -->
+      <div id="terminalOutput" class="terminal-output"></div>
+
+      <!-- Command Input Bar -->
+      <footer class="bottom-bar">
+        <input type="text" id="cmdInput" class="cmd-input-box" 
+               placeholder="Type shortcut or AT command (e.g. test, status, AT+CPIN?)..." 
+               autocomplete="off" spellcheck="false">
+        
+        <select id="lineEndingSelect" style="padding: 8px;">
+          <option value="\r\n" selected>Both NL & CR (\r\n)</option>
+          <option value="\n">Newline (\n)</option>
+          <option value="\r">Carriage Return (\r)</option>
+          <option value="">No Ending</option>
+        </select>
+
+        <button id="btnSend" class="btn-send">Send ➔</button>
+      </footer>
+    </main>
+
+  </div>
+
+  <script>
+    let isConnected = false;
+    let eventSource = null;
+    let totalBytesReceived = 0;
+    const history = [];
+    let historyIdx = -1;
+
+    const btnConnect = document.getElementById('btnConnect');
+    const portSelect = document.getElementById('portSelect');
+    const baudSelect = document.getElementById('baudSelect');
+    const btnRefreshPorts = document.getElementById('btnRefreshPorts');
+    const statusPill = document.getElementById('statusPill');
+    const statusText = document.getElementById('statusText');
+    const terminalOutput = document.getElementById('terminalOutput');
+    const cmdInput = document.getElementById('cmdInput');
+    const btnSend = document.getElementById('btnSend');
+    const chkAutoScroll = document.getElementById('chkAutoScroll');
+    const chkTimestamps = document.getElementById('chkTimestamps');
+    const bytesCount = document.getElementById('bytesCount');
+    const btnResetESP = document.getElementById('btnResetESP');
+    const lineEndingSelect = document.getElementById('lineEndingSelect');
+    const alertBanner = document.getElementById('alertBanner');
+    const alertMessage = document.getElementById('alertMessage');
+
+    // 1. Fetch available hardware COM ports on load
+    async function loadPorts() {
+      portSelect.innerHTML = '<option value="">Scanning COM ports...</option>';
+      try {
+        const res = await fetch('/api/ports');
+        const ports = await res.json();
+
+        portSelect.innerHTML = '';
+        if (ports.length === 0) {
+          portSelect.innerHTML = '<option value="">No COM ports detected</option>';
+          return;
+        }
+
+        let selected = false;
+        ports.forEach(p => {
+          const opt = document.createElement('option');
+          opt.value = p.device;
+          opt.textContent = `${p.device} - ${p.description}`;
+          // Auto-select ESP32 or CH340 or CP210x
+          if (!selected && (p.is_esp || p.device === 'COM3')) {
+            opt.selected = true;
+            selected = true;
+          }
+          portSelect.appendChild(opt);
+        });
+
+        if (!selected && ports.length > 0) {
+          portSelect.selectedIndex = 0;
+        }
+      } catch (err) {
+        portSelect.innerHTML = '<option value="">Error scanning ports</option>';
+        console.error(err);
+      }
+    }
+
+    btnRefreshPorts.addEventListener('click', loadPorts);
+    loadPorts();
+
+    // 2. Connect / Disconnect Handler
+    btnConnect.addEventListener('click', async () => {
+      if (isConnected) {
+        await disconnect();
+      } else {
+        await connect();
+      }
+    });
+
+    async function connect() {
+      const portName = portSelect.value;
+      const baud = parseInt(baudSelect.value);
+
+      if (!portName) {
+        showAlert("Please select a COM port first.");
+        return;
+      }
+
+      dismissAlert();
+      btnConnect.disabled = true;
+      btnConnect.textContent = "Connecting...";
+
+      try {
+        const res = await fetch('/api/connect', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ port: portName, baud: baud })
+        });
+        const data = await res.json();
+
+        if (data.status === 'ok') {
+          isConnected = true;
+          statusPill.classList.add('connected');
+          statusText.textContent = `CONNECTED (${portName} @ ${baud})`;
+          btnConnect.textContent = '❌ Disconnect';
+          btnConnect.className = 'btn-disconnect';
+          portSelect.disabled = true;
+          baudSelect.disabled = true;
+
+          appendLine(`🟢 Successfully connected to ${portName} at ${baud} baud.\n`, "log-ok");
+          startStream();
+        } else {
+          showAlert(data.error || "Failed to open port.");
+          appendLine(`❌ Error: ${data.error}\n`, "log-err");
+        }
+      } catch (err) {
+        showAlert("Server communication error: " + err.message);
+      } finally {
+        btnConnect.disabled = false;
+        if (!isConnected) {
+          btnConnect.textContent = '⚡ Connect';
+          btnConnect.className = 'btn-connect';
+        }
+      }
+    }
+
+    async function disconnect() {
+      try {
+        if (eventSource) {
+          eventSource.close();
+          eventSource = null;
+        }
+        await fetch('/api/disconnect', { method: 'POST' });
+      } catch (err) {
+        console.error(err);
+      } finally {
+        isConnected = false;
+        statusPill.classList.remove('connected');
+        statusText.textContent = 'DISCONNECTED';
+        btnConnect.textContent = '⚡ Connect';
+        btnConnect.className = 'btn-connect';
+        portSelect.disabled = false;
+        baudSelect.disabled = false;
+        appendLine("🔴 Port disconnected & released.\n", "log-warn");
+      }
+    }
+
+    // 3. SSE Serial Stream Listener
+    function startStream() {
+      if (eventSource) eventSource.close();
+      eventSource = new EventSource('/api/stream');
+
+      let currentLineBuffer = '';
+
+      eventSource.onmessage = (e) => {
+        try {
+          const payload = JSON.parse(e.data);
+          const text = payload.text;
+          const type = payload.type;
+
+          totalBytesReceived += text.length;
+          bytesCount.textContent = `${totalBytesReceived.toLocaleString()} bytes received`;
+
+          if (type === 'sent') {
+            appendLine(text, "log-sent");
+            return;
+          } else if (type === 'warn') {
+            appendLine(text, "log-warn");
+            return;
+          }
+
+          // Buffer stream chunks into lines
+          for (let i = 0; i < text.length; i++) {
+            const char = text[i];
+            if (char === '\n') {
+              renderLine(currentLineBuffer);
+              currentLineBuffer = '';
+            } else if (char !== '\r') {
+              currentLineBuffer += char;
+            }
+          }
+        } catch (err) {
+          console.error(err);
+        }
+      };
+
+      eventSource.onerror = () => {
+        if (isConnected) {
+          console.log("SSE reconnecting...");
+        }
+      };
+    }
+
+    function renderLine(line) {
+      if (line.trim().length === 0) {
+        const br = document.createElement('br');
+        terminalOutput.appendChild(br);
+        return;
+      }
+
+      const span = document.createElement('span');
+      span.className = 'log-line';
+
+      // Highlight syntax
+      if (line.includes("PASS") || line.includes("SUCCESS") || line.includes("ONLINE") || line.includes("READY")) {
+        span.classList.add('log-ok');
+      } else if (line.includes("FAIL") || line.includes("ERROR") || line.includes("Outside safe range")) {
+        span.classList.add('log-err');
+      } else if (line.includes("WARN") || line.includes("Waiting") || line.includes("Searching")) {
+        span.classList.add('log-warn');
+      } else if (line.includes("ESP32 -> EC200U") || line.includes("[INIT]")) {
+        span.classList.add('log-info');
+      }
+
+      let content = '';
+      if (chkTimestamps.checked) {
+        const now = new Date();
+        const timeStr = now.toTimeString().split(' ')[0] + '.' + String(now.getMilliseconds()).padStart(3, '0');
+        content += `<span class="log-time">[${timeStr}]</span>`;
+      }
+
+      const escaped = line.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+      span.innerHTML = content + escaped;
+
+      terminalOutput.appendChild(span);
+      if (chkAutoScroll.checked) {
+        terminalOutput.scrollTop = terminalOutput.scrollHeight;
+      }
+    }
+
+    function appendLine(text, className = "") {
+      const span = document.createElement('span');
+      span.className = `log-line ${className}`;
+      span.textContent = text;
+      terminalOutput.appendChild(span);
+      if (chkAutoScroll.checked) terminalOutput.scrollTop = terminalOutput.scrollHeight;
+    }
+
+    // 4. Send Commands
+    async function sendCommand(cmd) {
+      if (!cmd || cmd.length === 0) return;
+      if (!isConnected) {
+        showAlert("Not connected to ESP32! Click '⚡ Connect' first.");
+        return;
+      }
+
+      let lineEnding = lineEndingSelect.value;
+      if (lineEnding === '\\r\\n') lineEnding = '\r\n';
+      else if (lineEnding === '\\n') lineEnding = '\n';
+      else if (lineEnding === '\\r') lineEnding = '\r';
+
+      try {
+        const res = await fetch('/api/send', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ command: cmd, line_ending: lineEnding })
+        });
+        const data = await res.json();
+        if (data.status !== 'ok') {
+          appendLine(`❌ Send error: ${data.error}`, "log-err");
+        }
+      } catch (err) {
+        appendLine(`❌ Send error: ${err.message}`, "log-err");
+      }
+    }
+
+    // Input Box Events
+    btnSend.addEventListener('click', () => {
+      const text = cmdInput.value.trim();
+      if (text) {
+        history.push(text);
+        historyIdx = history.length;
+        sendCommand(text);
+        cmdInput.value = '';
+      }
+    });
+
+    cmdInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        btnSend.click();
+      } else if (e.key === 'ArrowUp') {
+        if (historyIdx > 0) {
+          historyIdx--;
+          cmdInput.value = history[historyIdx];
+        }
+      } else if (e.key === 'ArrowDown') {
+        if (historyIdx < history.length - 1) {
+          historyIdx++;
+          cmdInput.value = history[historyIdx];
+        } else {
+          historyIdx = history.length;
+          cmdInput.value = '';
+        }
+      }
+    });
+
+    // 5. Hardware Reset (DTR/RTS)
+    btnResetESP.addEventListener('click', async () => {
+      if (!isConnected) {
+        showAlert("Connect to port first to reset.");
+        return;
+      }
+      try {
+        await fetch('/api/reset', { method: 'POST' });
+      } catch (err) {
+        appendLine(`❌ Reset failed: ${err.message}`, "log-err");
+      }
+    });
+
+    // 6. Free Port Action
+    async function freePortAction() {
+      try {
+        const res = await fetch('/api/free_port', { method: 'POST' });
+        const data = await res.json();
+        showAlert("Terminated conflicting monitor processes. Now click 'Connect'.");
+      } catch (err) {
+        showAlert("Failed to free port: " + err.message);
+      }
+    }
+
+    function showAlert(msg) {
+      alertMessage.textContent = msg;
+      alertBanner.classList.add('show');
+    }
+
+    function dismissAlert() {
+      alertBanner.classList.remove('show');
+    }
+
+    function clearTerminal() {
+      terminalOutput.innerHTML = '';
+      totalBytesReceived = 0;
+      bytesCount.textContent = '0 bytes received';
+    }
+
+    function exportLog() {
+      const text = terminalOutput.innerText;
+      const blob = new Blob([text], { type: 'text/plain' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `iot_box_log_${new Date().toISOString().replace(/[:.]/g, '-')}.txt`;
+      a.click();
+    }
+  </script>
+</body>
+</html>
