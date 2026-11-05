@@ -3,11 +3,10 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>IoT Box Linux Studio & Diagnostic Monitor</title>
+  <title>main.cpp - IOT_BOX [ESP32 Firmware] - Visual Studio Code</title>
 
-  <!-- CodeMirror Editor (Dark Linux Monokai/Dracula style) -->
+  <!-- CodeMirror Base -->
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.css">
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/theme/dracula.min.css">
   <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/clike/clike.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/edit/matchbrackets.min.js"></script>
@@ -15,816 +14,880 @@
 
   <style>
     :root {
-      --bg-base: #090c15;
-      --bg-panel: #0f1523;
-      --bg-card: #151d2f;
-      --bg-card-hover: #1c263c;
-      --border-line: #1e293b;
-      --border-glow: #00e5ff;
-      --text-bright: #f8fafc;
-      --text-dim: #94a3b8;
-      --text-dark: #64748b;
-
-      /* Linux Colorful Neon Palette */
-      --neon-cyan: #00e5ff;
-      --neon-green: #00ff9d;
-      --neon-purple: #c084fc;
-      --neon-amber: #f59e0b;
-      --neon-red: #ff3366;
-      --neon-blue: #38bdf8;
-      --tux-gold: #facc15;
+      --vscode-titlebar-bg: #3c3c3c;
+      --vscode-activitybar-bg: #333333;
+      --vscode-activitybar-active: #ffffff;
+      --vscode-activitybar-inactive: #858585;
+      --vscode-sidebar-bg: #252526;
+      --vscode-sidebar-header: #bbbbbb;
+      --vscode-sidebar-border: #1e1e1e;
+      --vscode-editor-bg: #1e1e1e;
+      --vscode-tab-bg: #2d2d2d;
+      --vscode-tab-active-bg: #1e1e1e;
+      --vscode-tab-border: #252526;
+      --vscode-panel-bg: #1e1e1e;
+      --vscode-statusbar-bg: #007acc;
+      --vscode-statusbar-text: #ffffff;
+      --vscode-border: #3c3c3c;
+      --vscode-button-bg: #0e639c;
+      --vscode-button-hover: #1177bb;
+      --vscode-input-bg: #3c3c3c;
+      --vscode-input-border: #3c3c3c;
+      --vscode-text: #cccccc;
+      --vscode-text-bright: #ffffff;
+      --vscode-link: #3794ff;
+      --vscode-success: #89d185;
+      --vscode-error: #f14c4c;
+      --vscode-warning: #cca700;
+      --vscode-info: #75beff;
     }
 
     * {
       box-sizing: border-box;
       margin: 0;
       padding: 0;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "JetBrains Mono", monospace;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
     }
 
     body {
-      background: var(--bg-base);
-      color: var(--text-bright);
+      background: var(--vscode-editor-bg);
+      color: var(--vscode-text);
       height: 100vh;
       display: flex;
       flex-direction: column;
       overflow: hidden;
       user-select: none;
-    }
-
-    /* Animated Ambient Glow in Background */
-    body::before {
-      content: '';
-      position: absolute;
-      top: -100px;
-      left: 20%;
-      width: 500px;
-      height: 250px;
-      background: radial-gradient(circle, rgba(0, 229, 255, 0.08) 0%, rgba(192, 132, 252, 0.04) 50%, transparent 80%);
-      filter: blur(60px);
-      pointer-events: none;
-      z-index: 1;
-      animation: ambientFloat 14s ease-in-out infinite alternate;
-    }
-
-    @keyframes ambientFloat {
-      0% { transform: translate(0, 0) scale(1); }
-      100% { transform: translate(80px, 40px) scale(1.15); }
-    }
-
-    /* Top Navigation Toolbar */
-    .top-toolbar {
-      background: rgba(15, 21, 35, 0.85);
-      backdrop-filter: blur(12px);
-      border-bottom: 1px solid var(--border-line);
-      padding: 9px 18px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 14px;
-      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.5);
-      z-index: 20;
-    }
-
-    .brand-section {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-      font-weight: 700;
-      font-size: 14px;
-      letter-spacing: 0.5px;
-    }
-
-    .linux-prompt {
-      background: #111827;
-      border: 1px solid #1f2937;
-      padding: 4px 10px;
-      border-radius: 6px;
-      font-size: 11.5px;
-      font-family: "JetBrains Mono", monospace;
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      box-shadow: inset 0 1px 3px rgba(0,0,0,0.5);
-    }
-    .prompt-user { color: var(--neon-green); font-weight: 700; }
-    .prompt-at { color: var(--text-dim); }
-    .prompt-host { color: var(--neon-cyan); font-weight: 700; }
-    .prompt-cmd { color: var(--tux-gold); }
-
-    .actions-group {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-    }
-
-    button, select, input {
-      background: var(--bg-card);
-      color: var(--text-bright);
-      border: 1px solid var(--border-line);
-      padding: 6px 12px;
-      border-radius: 6px;
-      font-size: 12px;
-      outline: none;
-      transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
-    }
-
-    select:focus, input:focus {
-      border-color: var(--neon-cyan);
-      box-shadow: 0 0 10px rgba(0, 229, 255, 0.25);
-    }
-
-    button {
-      cursor: pointer;
-      font-weight: 600;
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      position: relative;
-      overflow: hidden;
-    }
-
-    button:hover {
-      transform: translateY(-1.5px);
-      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
-    }
-
-    button:active {
-      transform: translateY(0);
-    }
-
-    /* Action Buttons with Colorful Neon Borders & Glow */
-    .btn-verify {
-      background: linear-gradient(135deg, rgba(0, 229, 255, 0.15), rgba(6, 182, 212, 0.05));
-      color: var(--neon-cyan);
-      border: 1px solid rgba(0, 229, 255, 0.4);
-    }
-    .btn-verify:hover {
-      background: linear-gradient(135deg, rgba(0, 229, 255, 0.25), rgba(6, 182, 212, 0.15));
-      border-color: var(--neon-cyan);
-      box-shadow: 0 0 14px rgba(0, 229, 255, 0.35);
-    }
-
-    .btn-upload {
-      background: linear-gradient(135deg, #059669, #10b981);
-      color: #000000;
-      font-weight: 800;
-      border: 1px solid var(--neon-green);
-      box-shadow: 0 0 10px rgba(16, 185, 129, 0.3);
-    }
-    .btn-upload:hover {
-      background: linear-gradient(135deg, #10b981, #00ff9d);
-      box-shadow: 0 0 18px rgba(0, 255, 157, 0.5);
-    }
-
-    .btn-connect {
-      background: linear-gradient(135deg, rgba(192, 132, 252, 0.15), rgba(168, 85, 247, 0.05));
-      color: var(--neon-purple);
-      border: 1px solid rgba(192, 132, 252, 0.4);
-    }
-    .btn-connect:hover {
-      background: linear-gradient(135deg, rgba(192, 132, 252, 0.25), rgba(168, 85, 247, 0.15));
-      border-color: var(--neon-purple);
-      box-shadow: 0 0 12px rgba(192, 132, 252, 0.35);
-    }
-
-    .btn-disconnect {
-      background: rgba(255, 51, 102, 0.15);
-      color: var(--neon-red);
-      border: 1px solid rgba(255, 51, 102, 0.4);
-    }
-    .btn-disconnect:hover {
-      background: rgba(255, 51, 102, 0.25);
-      box-shadow: 0 0 12px rgba(255, 51, 102, 0.4);
-    }
-
-    /* Animated Pulsing Status Pill */
-    .status-pill {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      padding: 4px 12px;
-      border-radius: 20px;
-      font-size: 11px;
-      font-weight: 700;
-      font-family: monospace;
-      background: rgba(239, 68, 68, 0.1);
-      color: var(--neon-red);
-      border: 1px solid rgba(239, 68, 68, 0.3);
-      transition: all 0.3s;
-    }
-
-    .status-pill.connected {
-      background: rgba(0, 255, 157, 0.1);
-      color: var(--neon-green);
-      border-color: rgba(0, 255, 157, 0.35);
-    }
-
-    .status-dot {
-      width: 8px;
-      height: 8px;
-      border-radius: 50%;
-      background: currentColor;
-      box-shadow: 0 0 8px currentColor;
-    }
-    .status-pill.connected .status-dot {
-      animation: pulseGlow 1.8s infinite;
-    }
-
-    @keyframes pulseGlow {
-      0%, 100% { transform: scale(1); opacity: 1; filter: drop-shadow(0 0 2px var(--neon-green)); }
-      50% { transform: scale(1.35); opacity: 0.75; filter: drop-shadow(0 0 8px var(--neon-green)); }
-    }
-
-    /* Layout View Switcher Buttons */
-    .view-mode-group {
-      display: flex;
-      background: var(--bg-card);
-      border-radius: 6px;
-      padding: 2px;
-      border: 1px solid var(--border-line);
-      gap: 2px;
-    }
-
-    .view-mode-btn {
-      background: transparent;
-      border: none;
-      padding: 4px 8px;
-      font-size: 11px;
-      border-radius: 4px;
-      color: var(--text-dim);
-    }
-    .view-mode-btn.active {
-      background: #1f293d;
-      color: var(--neon-cyan);
-      font-weight: 700;
-      box-shadow: 0 1px 4px rgba(0,0,0,0.4);
-    }
-
-    /* Main IDE Workspace Split */
-    .studio-workspace {
-      display: flex;
-      flex: 1;
-      overflow: hidden;
-      position: relative;
-      z-index: 5;
-    }
-
-    /* Left Project File Explorer */
-    .file-explorer {
-      width: 230px;
-      background: var(--bg-panel);
-      border-right: 1px solid var(--border-line);
-      display: flex;
-      flex-direction: column;
-      overflow-y: auto;
-      transition: all 0.25s ease;
-    }
-
-    .explorer-header {
-      padding: 10px 14px;
-      font-size: 11px;
-      font-weight: 800;
-      letter-spacing: 0.8px;
-      color: var(--neon-cyan);
-      border-bottom: 1px solid var(--border-line);
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      background: rgba(0,0,0,0.2);
-    }
-
-    .file-tree {
-      padding: 6px 0;
-      list-style: none;
-    }
-
-    .tree-folder {
-      padding: 6px 14px;
-      font-size: 12px;
-      font-weight: 700;
-      color: var(--neon-purple);
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      cursor: pointer;
-    }
-
-    .tree-file {
-      padding: 5px 14px 5px 28px;
-      font-size: 12px;
-      color: var(--text-dim);
-      display: flex;
-      align-items: center;
-      gap: 7px;
-      cursor: pointer;
-      transition: all 0.15s;
-    }
-
-    .tree-file:hover {
-      background: rgba(0, 229, 255, 0.08);
-      color: var(--text-bright);
-      padding-left: 31px;
-    }
-
-    .tree-file.active {
-      background: rgba(0, 229, 255, 0.15);
-      color: var(--neon-cyan);
-      font-weight: 700;
-      border-left: 3px solid var(--neon-cyan);
-      padding-left: 25px;
-    }
-
-    /* Center Editor Workspace */
-    .editor-workspace {
-      flex: 1;
-      display: flex;
-      flex-direction: column;
-      background: #0d111a;
-      border-right: 1px solid var(--border-line);
-      position: relative;
-    }
-
-    /* Editor Tabs */
-    .editor-tabs {
-      background: #0b0e16;
-      border-bottom: 1px solid var(--border-line);
-      display: flex;
-      align-items: center;
-      overflow-x: auto;
-      height: 38px;
-    }
-
-    .editor-tab {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      padding: 0 14px;
-      height: 100%;
-      font-size: 12px;
-      color: var(--text-dim);
-      border-right: 1px solid var(--border-line);
-      cursor: pointer;
-      background: #0b0e16;
-      white-space: nowrap;
-      transition: all 0.15s;
-    }
-
-    .editor-tab:hover {
-      background: #111723;
-      color: var(--text-bright);
-    }
-
-    .editor-tab.active {
-      background: #151d2f;
-      color: var(--neon-cyan);
-      font-weight: 700;
-      border-bottom: 2px solid var(--neon-cyan);
-      box-shadow: inset 0 2px 6px rgba(0, 229, 255, 0.1);
-    }
-
-    .tab-close {
       font-size: 13px;
-      border-radius: 50%;
+    }
+
+    /* SVG Icon Style Helper */
+    .codicon {
       width: 16px;
       height: 16px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      color: var(--text-dark);
-    }
-    .tab-close:hover {
-      background: rgba(255, 51, 102, 0.2);
-      color: var(--neon-red);
+      display: inline-block;
+      vertical-align: middle;
+      fill: currentColor;
+      flex-shrink: 0;
     }
 
-    .tab-dirty-indicator {
-      width: 7px;
-      height: 7px;
-      border-radius: 50%;
-      background: var(--tux-gold);
-      box-shadow: 0 0 6px var(--tux-gold);
-    }
-
-    /* Editor Canvas */
-    .editor-canvas {
-      flex: 1;
-      position: relative;
-      overflow: hidden;
-    }
-
-    .CodeMirror {
-      height: 100%;
-      font-family: "JetBrains Mono", "Cascadia Code", "Consolas", monospace;
-      font-size: 13px;
-      line-height: 1.55;
-      background: #0d111a;
-      color: #f8fafc;
-    }
-    .CodeMirror-gutters {
-      background: #0a0d15;
-      border-right: 1px solid var(--border-line);
-    }
-    .CodeMirror-linenumber {
-      color: #475569;
-    }
-    .CodeMirror-activeline-background {
-      background: rgba(255, 255, 255, 0.03);
-    }
-
-    /* Bottom Console Drawer (Split Console) */
-    .bottom-console {
-      height: 330px;
-      background: #0c0f18;
-      border-top: 1px solid var(--border-line);
-      display: flex;
-      flex-direction: column;
-      transition: height 0.25s cubic-bezier(0.4, 0, 0.2, 1);
-    }
-
-    .console-header-tabs {
-      background: #0a0d15;
-      border-bottom: 1px solid var(--border-line);
+    /* 1. VS Code Titlebar */
+    .titlebar {
+      background: var(--vscode-titlebar-bg);
+      height: 35px;
       display: flex;
       align-items: center;
       justify-content: space-between;
       padding: 0 12px;
-      height: 36px;
+      font-size: 12px;
+      color: #cccccc;
+      border-bottom: 1px solid #2d2d2d;
+      z-index: 50;
     }
 
-    .console-tab-buttons {
+    .titlebar-left {
       display: flex;
-      gap: 6px;
-      height: 100%;
+      align-items: center;
+      gap: 12px;
     }
 
-    .console-tab-btn {
+    .titlebar-menu {
+      display: flex;
+      gap: 8px;
+    }
+
+    .menu-item {
+      padding: 2px 6px;
+      border-radius: 4px;
+      cursor: pointer;
+    }
+    .menu-item:hover {
+      background: rgba(255, 255, 255, 0.1);
+      color: #ffffff;
+    }
+
+    .titlebar-center {
+      display: flex;
+      align-items: center;
+      background: #2a2a2b;
+      border: 1px solid #454545;
+      border-radius: 6px;
+      padding: 3px 20px;
+      width: 380px;
+      justify-content: center;
+      color: #9d9d9d;
+      font-size: 12px;
+      gap: 8px;
+      cursor: pointer;
+    }
+    .titlebar-center:hover {
+      background: #323233;
+      border-color: #007acc;
+      color: #ffffff;
+    }
+
+    .titlebar-right {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .titlebar-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .btn-pio-action {
+      background: transparent;
+      color: #cccccc;
+      border: none;
+      padding: 4px 8px;
+      border-radius: 4px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 12px;
+      font-weight: 500;
+    }
+    .btn-pio-action:hover {
+      background: rgba(255, 255, 255, 0.12);
+      color: #ffffff;
+    }
+    .btn-pio-build {
+      color: #89d185;
+    }
+    .btn-pio-upload {
+      color: #3794ff;
+    }
+
+    select.vscode-select {
+      background: var(--vscode-input-bg);
+      color: #cccccc;
+      border: 1px solid #454545;
+      padding: 3px 8px;
+      border-radius: 3px;
+      font-size: 12px;
+      outline: none;
+    }
+    select.vscode-select:focus {
+      border-color: #007acc;
+    }
+
+    /* 2. Main VS Code Body Layout */
+    .workbench-container {
+      display: flex;
+      flex: 1;
+      overflow: hidden;
+      position: relative;
+    }
+
+    /* 2a. Activity Bar (Far Left Strip) */
+    .activity-bar {
+      width: 48px;
+      background: var(--vscode-activitybar-bg);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      align-items: center;
+      border-right: 1px solid var(--vscode-border);
+      z-index: 10;
+    }
+
+    .activity-top, .activity-bottom {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      width: 100%;
+    }
+
+    .activity-btn {
+      width: 48px;
+      height: 48px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--vscode-activitybar-inactive);
+      cursor: pointer;
+      position: relative;
       background: transparent;
       border: none;
-      font-size: 12px;
-      font-weight: 700;
-      color: var(--text-dim);
-      padding: 0 14px;
+    }
+    .activity-btn:hover {
+      color: #ffffff;
+    }
+    .activity-btn.active {
+      color: var(--vscode-activitybar-active);
+    }
+    .activity-btn.active::before {
+      content: '';
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 2px;
       height: 100%;
-      border-bottom: 2px solid transparent;
-      border-radius: 0;
-      transition: all 0.2s;
+      background: #ffffff;
     }
 
-    .console-tab-btn.active {
-      color: var(--neon-cyan);
-      border-bottom-color: var(--neon-cyan);
-      background: #0f1523;
+    /* 2b. Sidebar (Explorer) */
+    .sidebar-view {
+      width: 230px;
+      background: var(--vscode-sidebar-bg);
+      border-right: 1px solid #1e1e1e;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
     }
 
-    .console-views {
+    .sidebar-title {
+      height: 35px;
+      padding: 0 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.5px;
+      color: var(--vscode-sidebar-header);
+      text-transform: uppercase;
+    }
+
+    .sidebar-tree-header {
+      background: #202020;
+      padding: 4px 12px;
+      font-size: 11px;
+      font-weight: 700;
+      color: #cccccc;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+    }
+
+    .tree-list {
+      list-style: none;
+      overflow-y: auto;
+      flex: 1;
+      padding: 2px 0;
+    }
+
+    .tree-item-folder {
+      padding: 4px 12px 4px 18px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 13px;
+      color: #cccccc;
+      cursor: pointer;
+      font-weight: 500;
+    }
+    .tree-item-folder:hover {
+      background: rgba(255, 255, 255, 0.05);
+    }
+
+    .tree-item-file {
+      padding: 4px 12px 4px 34px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 13px;
+      color: #cccccc;
+      cursor: pointer;
+    }
+    .tree-item-file:hover {
+      background: rgba(255, 255, 255, 0.05);
+    }
+    .tree-item-file.active {
+      background: #37373d;
+      color: #ffffff;
+    }
+
+    /* File Type Icons */
+    .icon-cpp { color: #519aba; font-size: 10px; font-weight: 900; }
+    .icon-h   { color: #a074c4; font-size: 10px; font-weight: 900; }
+    .icon-ini { color: #858585; }
+    .icon-md  { color: #42a5f5; }
+
+    /* 2c. Editor Group Workspace */
+    .editor-group {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      background: var(--vscode-editor-bg);
+      overflow: hidden;
+      position: relative;
+    }
+
+    /* Tabs Bar */
+    .tabs-bar {
+      height: 35px;
+      background: var(--vscode-tab-bg);
+      display: flex;
+      align-items: center;
+      overflow-x: auto;
+      border-bottom: 1px solid #1e1e1e;
+    }
+
+    .tab {
+      height: 100%;
+      background: var(--vscode-tab-bg);
+      border-right: 1px solid var(--vscode-tab-border);
+      display: flex;
+      align-items: center;
+      padding: 0 10px 0 12px;
+      gap: 8px;
+      color: #969696;
+      cursor: pointer;
+      font-size: 12px;
+      white-space: nowrap;
+      position: relative;
+    }
+    .tab:hover {
+      background: #282828;
+      color: #cccccc;
+    }
+    .tab.active {
+      background: var(--vscode-tab-active-bg);
+      color: #ffffff;
+      border-top: 1px solid #007acc;
+    }
+
+    .tab-close {
+      width: 18px;
+      height: 18px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 4px;
+      color: #858585;
+    }
+    .tab-close:hover {
+      background: rgba(255, 255, 255, 0.15);
+      color: #ffffff;
+    }
+
+    .tab-dirty-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #ffffff;
+    }
+
+    /* Breadcrumbs Bar */
+    .breadcrumbs {
+      height: 22px;
+      padding: 0 16px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11px;
+      color: #858585;
+      background: var(--vscode-editor-bg);
+      border-bottom: 1px solid #252526;
+    }
+    .crumb-sep { color: #555555; }
+
+    /* Code Editor Host */
+    .editor-host {
       flex: 1;
       position: relative;
       overflow: hidden;
     }
 
-    .console-pane {
-      display: none;
+    /* VS Code Dark+ CodeMirror Theme Override */
+    .CodeMirror {
       height: 100%;
-      flex-direction: column;
+      background: #1e1e1e !important;
+      color: #d4d4d4 !important;
+      font-family: Consolas, 'Cascadia Code', 'Courier New', monospace;
+      font-size: 13.5px;
+      line-height: 1.5;
     }
-    .console-pane.active {
+    .CodeMirror-gutters {
+      background: #1e1e1e !important;
+      border-right: 1px solid #282828 !important;
+    }
+    .CodeMirror-linenumber {
+      color: #858585 !important;
+    }
+    .CodeMirror-activeline-background {
+      background: #282828 !important;
+    }
+    .CodeMirror-cursor {
+      border-left: 2px solid #aeafad !important;
+    }
+    .CodeMirror-selected {
+      background: #264f78 !important;
+    }
+    /* Syntax colors */
+    .cm-keyword { color: #569cd6 !important; font-weight: normal; }
+    .cm-def { color: #dcdcaa !important; }
+    .cm-variable { color: #9cdcfe !important; }
+    .cm-variable-2 { color: #4ec9b0 !important; }
+    .cm-variable-3 { color: #4ec9b0 !important; }
+    .cm-property { color: #9cdcfe !important; }
+    .cm-operator { color: #d4d4d4 !important; }
+    .cm-comment { color: #6a9955 !important; font-style: normal; }
+    .cm-string { color: #ce9178 !important; }
+    .cm-string-2 { color: #ce9178 !important; }
+    .cm-number { color: #b5cea8 !important; }
+    .cm-meta { color: #c586c0 !important; }
+    .cm-type { color: #4ec9b0 !important; }
+
+    /* 2d. Bottom Terminal / Panel */
+    .bottom-panel {
+      height: 310px;
+      background: var(--vscode-panel-bg);
+      border-top: 1px solid #2b2b2b;
       display: flex;
+      flex-direction: column;
+      position: relative;
     }
 
-    /* Serial Monitor Workspace Inside Console */
-    .serial-split {
+    .panel-header {
+      height: 35px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 16px;
+      border-bottom: 1px solid #2b2b2b;
+      background: #1e1e1e;
+    }
+
+    .panel-tabs {
+      display: flex;
+      gap: 16px;
+      height: 100%;
+    }
+
+    .panel-tab {
+      display: flex;
+      align-items: center;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.5px;
+      color: #969696;
+      cursor: pointer;
+      border-bottom: 1px solid transparent;
+      padding-top: 2px;
+    }
+    .panel-tab:hover {
+      color: #ffffff;
+    }
+    .panel-tab.active {
+      color: #ffffff;
+      border-bottom-color: #007acc;
+    }
+
+    .panel-toolbar {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .panel-btn {
+      background: transparent;
+      border: none;
+      color: #858585;
+      padding: 3px 6px;
+      border-radius: 4px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+    }
+    .panel-btn:hover {
+      color: #ffffff;
+      background: rgba(255, 255, 255, 0.1);
+    }
+
+    .panel-content {
+      flex: 1;
+      display: flex;
+      overflow: hidden;
+      background: #181818;
+    }
+
+    /* Serial Monitor Workspace Inside Panel */
+    .serial-layout {
       display: flex;
       flex: 1;
       overflow: hidden;
     }
 
-    /* Colorful Quick Actions Dock */
-    .quick-actions-bar {
-      width: 200px;
-      background: #0a0d15;
-      border-right: 1px solid var(--border-line);
+    /* Quick Action Commands Strip */
+    .panel-actions-sidebar {
+      width: 170px;
+      background: #1b1b1b;
+      border-right: 1px solid #252526;
       overflow-y: auto;
-      padding: 10px;
+      padding: 8px;
       display: flex;
       flex-direction: column;
-      gap: 5px;
+      gap: 4px;
     }
 
-    .category-label {
+    .action-header {
       font-size: 9.5px;
-      font-weight: 800;
+      font-weight: 700;
+      color: #6a737d;
       text-transform: uppercase;
-      letter-spacing: 0.8px;
-      margin-top: 5px;
-      margin-bottom: 2px;
-      padding-left: 3px;
+      padding: 4px 6px 2px;
     }
-    .cat-cellular { color: var(--neon-cyan); }
-    .cat-audio { color: var(--neon-purple); }
-    .cat-status { color: var(--neon-green); }
 
-    .action-btn {
-      width: 100%;
+    .action-chip {
+      background: #252526;
+      border: 1px solid #333333;
+      color: #cccccc;
+      border-radius: 3px;
+      padding: 4px 8px;
+      font-size: 11.5px;
       text-align: left;
-      font-size: 11px;
-      padding: 6px 9px;
-      background: #111623;
-      border: 1px solid #1a2235;
-      border-radius: 5px;
+      cursor: pointer;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      color: var(--text-bright);
     }
-
-    .action-btn:hover {
-      background: #182236;
-      border-color: var(--neon-cyan);
+    .action-chip:hover {
+      background: #2d2d2d;
+      border-color: #007acc;
       color: #ffffff;
-      box-shadow: 0 0 10px rgba(0, 229, 255, 0.2);
     }
-
-    .action-btn .cmd-hint {
+    .action-chip span.hint {
       font-size: 9.5px;
-      color: var(--text-dim);
-      background: rgba(255, 255, 255, 0.05);
-      padding: 1px 5px;
-      border-radius: 3px;
+      color: #858585;
       font-family: monospace;
     }
 
-    .btn-tone { border-left: 3px solid var(--neon-purple); }
-    .btn-diag { border-left: 3px solid var(--neon-cyan); }
-    .btn-speed { border-left: 3px solid #f43f5e; }
-    .btn-pwr { border-left: 3px solid var(--neon-amber); }
+    /* Terminal Output Textarea */
+    .terminal-view {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      background: #181818;
+      overflow: hidden;
+    }
 
-    /* Terminal Body Output */
-    .terminal-body {
+    .terminal-stream {
       flex: 1;
       overflow-y: auto;
-      padding: 14px;
-      font-family: "JetBrains Mono", "Cascadia Code", monospace;
+      padding: 10px 14px;
+      font-family: Consolas, 'Courier New', monospace;
       font-size: 12.5px;
-      line-height: 1.5;
-      color: #cbd5e1;
-      background: #080b12;
+      line-height: 1.45;
+      color: #cccccc;
       white-space: pre-wrap;
       word-break: break-all;
       user-select: text;
     }
-
-    .terminal-body::-webkit-scrollbar {
-      width: 7px;
+    .terminal-stream::-webkit-scrollbar {
+      width: 8px;
     }
-    .terminal-body::-webkit-scrollbar-thumb {
-      background: #1e293b;
+    .terminal-stream::-webkit-scrollbar-thumb {
+      background: #333333;
       border-radius: 4px;
     }
 
-    /* Terminal Color Classes */
-    .log-line { display: block; }
-    .log-ok { color: var(--neon-green); font-weight: 700; text-shadow: 0 0 8px rgba(0, 255, 157, 0.4); }
-    .log-err { color: var(--neon-red); font-weight: 700; text-shadow: 0 0 8px rgba(255, 51, 102, 0.4); }
-    .log-warn { color: var(--neon-amber); }
-    .log-info { color: var(--neon-cyan); font-weight: 600; }
-    .log-sent { color: var(--neon-purple); font-weight: 700; }
-    .log-time { color: #475569; font-size: 11px; margin-right: 6px; }
+    /* Terminal Syntax Highlight */
+    .term-line { display: block; }
+    .term-ok { color: #89d185; }
+    .term-err { color: #f14c4c; font-weight: bold; }
+    .term-warn { color: #cca700; }
+    .term-info { color: #75beff; }
+    .term-sent { color: #c586c0; }
 
-    /* Terminal Input Bar (Linux Prompt Style) */
-    .serial-input-bar {
-      border-top: 1px solid var(--border-line);
-      padding: 8px 14px;
+    /* Terminal Input Bar */
+    .terminal-input-bar {
+      border-top: 1px solid #282828;
+      padding: 6px 12px;
       display: flex;
       align-items: center;
-      gap: 10px;
-      background: #0a0d15;
+      gap: 8px;
+      background: #181818;
     }
-
-    .term-prompt-label {
-      color: var(--neon-green);
+    .term-prompt {
+      color: #007acc;
       font-family: monospace;
-      font-weight: 800;
-      font-size: 13px;
+      font-weight: 700;
     }
-
-    .serial-input-box {
+    .term-input {
       flex: 1;
+      background: #252526;
+      border: 1px solid #3c3c3c;
+      color: #ffffff;
+      padding: 5px 10px;
       font-family: monospace;
-      font-size: 12.5px;
-      padding: 7px 12px;
-      background: #111623;
-      border: 1px solid var(--border-line);
-      color: #fff;
+      font-size: 12px;
+      border-radius: 3px;
+      outline: none;
+    }
+    .term-input:focus {
+      border-color: #007acc;
     }
 
-    /* Build Console Pane */
-    .build-output-box {
+    /* Build Output View */
+    .build-view {
+      display: none;
       flex: 1;
       overflow-y: auto;
-      padding: 14px;
-      font-family: "JetBrains Mono", monospace;
+      padding: 10px 14px;
+      font-family: Consolas, 'Courier New', monospace;
       font-size: 12px;
-      line-height: 1.45;
-      color: #cbd5e1;
-      background: #080b12;
+      line-height: 1.4;
+      color: #cccccc;
       white-space: pre-wrap;
       word-break: break-all;
       user-select: text;
+      background: #181818;
     }
+    .build-view.active { display: block; }
 
-    /* Status Bar at Bottom */
-    .bottom-status-bar {
-      background: #07090f;
-      border-top: 1px solid var(--border-line);
-      padding: 4px 16px;
+    /* 3. VS Code Blue Status Bar */
+    .statusbar {
+      height: 22px;
+      background: var(--vscode-statusbar-bg);
+      color: var(--vscode-statusbar-text);
       display: flex;
       align-items: center;
       justify-content: space-between;
+      padding: 0 10px;
       font-size: 11px;
-      font-family: monospace;
-      color: var(--text-dim);
-      height: 26px;
-      z-index: 20;
+      z-index: 50;
     }
 
-    /* Fullscreen Monitor Mode & Split Modes */
-    .mode-monitor-only .file-explorer,
-    .mode-monitor-only .editor-canvas,
-    .mode-monitor-only .editor-tabs {
-      display: none !important;
-    }
-    .mode-monitor-only .bottom-console {
-      height: 100% !important;
-      border-top: none;
+    .statusbar-left, .statusbar-right {
+      display: flex;
+      align-items: center;
+      gap: 12px;
     }
 
-    .mode-editor-only .bottom-console {
-      height: 38px !important;
+    .status-item {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      cursor: pointer;
+      padding: 0 4px;
+      height: 100%;
     }
-    .mode-editor-only .console-views {
-      display: none !important;
+    .status-item:hover {
+      background: rgba(255, 255, 255, 0.15);
     }
   </style>
 </head>
 <body>
 
-  <!-- Top Toolbar Navigation -->
-  <header class="top-toolbar">
-    
-    <div class="brand-section">
-      <div class="linux-prompt">
-        <span class="prompt-user">veer</span><span class="prompt-at">@</span><span class="prompt-host">iotbox</span><span class="prompt-at">:</span><span class="prompt-cmd">~$</span>
+  <!-- 1. VS Code Real Titlebar -->
+  <header class="titlebar">
+    <div class="titlebar-left">
+      <svg class="codicon" style="color: #007acc; width: 18px; height: 18px;" viewBox="0 0 100 100">
+        <!-- Official VS Code Ribbon Logo Vector -->
+        <path d="M72.2 97.4L97.5 73c1.7-1.6 2.5-3.8 2.5-6V33c0-2.2-.8-4.4-2.5-6L72.2 2.6c-2.3-2.3-6-2.6-8.7-.7L24 30.6 8.5 18.7c-1.8-1.4-4.3-1.4-6.2-.1-1.8 1.4-2.5 3.7-1.7 5.9L16.2 50 .6 75.5c-.8 2.2-.1 4.5 1.7 5.9 1.9 1.3 4.4 1.3 6.2-.1L24 69.4l39.5 28.7c1.3.9 2.8 1.4 4.3 1.4 1.6 0 3.1-.5 4.4-1.5v-.6zM72 26.2L41 50l31 23.8V26.2z"/>
+      </svg>
+      
+      <div class="titlebar-menu">
+        <span class="menu-item">File</span>
+        <span class="menu-item">Edit</span>
+        <span class="menu-item">Selection</span>
+        <span class="menu-item">View</span>
+        <span class="menu-item">Go</span>
+        <span class="menu-item">Run</span>
+        <span class="menu-item">Terminal</span>
+        <span class="menu-item">Help</span>
       </div>
     </div>
 
-    <!-- Actions & Build / Port Group -->
-    <div class="actions-group">
-      
-      <!-- One-Click Fast Build & Flash -->
-      <button id="btnBuild" class="btn-verify" title="Verify / Fast Compile via PlatformIO (Ctrl+B)">
-        🔨 Verify (Build)
-      </button>
+    <!-- Center Workspace Name Search Box -->
+    <div class="titlebar-center">
+      <svg class="codicon" viewBox="0 0 16 16"><path d="M11.5 7a4.5 4.5 0 1 1-9 0 4.5 4.5 0 0 1 9 0zm-.82 4.74a6 6 0 1 0-1.06 1.06l3.96 3.96a.75.75 0 1 0 1.06-1.06l-3.96-3.96z"/></svg>
+      <span id="titlebarFileName">main.cpp - IOT_BOX (Workspace)</span>
+    </div>
 
-      <button id="btnUpload" class="btn-upload" title="Fast Flash ESP32 via PlatformIO (Ctrl+U)">
-        ⚡ Upload (Flash)
-      </button>
+    <!-- Right Controls: Real PlatformIO Action Toolbar -->
+    <div class="titlebar-right">
+      <div class="titlebar-actions">
+        <!-- Build Button -->
+        <button id="btnBuild" class="btn-pio-action btn-pio-build" title="PlatformIO: Build (Ctrl+B)">
+          <svg class="codicon" viewBox="0 0 16 16"><path d="M13.78 4.22a.75.75 0 0 1 0 1.06l-7.25 7.25a.75.75 0 0 1-1.06 0L2.22 9.28a.75.75 0 0 1 1.06-1.06L6 10.94l6.72-6.72a.75.75 0 0 1 1.06 0z"/></svg>
+          <span>Build</span>
+        </button>
 
-      <div style="width: 1px; height: 20px; background: var(--border-line); margin: 0 4px;"></div>
+        <!-- Upload Button -->
+        <button id="btnUpload" class="btn-pio-action btn-pio-upload" title="PlatformIO: Upload (Ctrl+U)">
+          <svg class="codicon" viewBox="0 0 16 16"><path d="M8.75 1.75V11a.75.75 0 0 1-1.5 0V1.75L4.53 4.47a.75.75 0 0 1-1.06-1.06l4-4a.75.75 0 0 1 1.06 0l4 4a.75.75 0 0 1-1.06 1.06L8.75 1.75zM2 13.75a.75.75 0 0 1 .75-.75h10.5a.75.75 0 0 1 0 1.5H2.75a.75.75 0 0 1-.75-.75z"/></svg>
+          <span>Upload</span>
+        </button>
 
-      <!-- Live Scanned Port Dropdown -->
-      <select id="portSelect" title="Select Connected Hardware COM Port" style="font-weight: 700; color: var(--neon-cyan);">
-        <option value="">Scanning COM ports...</option>
-      </select>
+        <!-- COM Port Selector -->
+        <select id="portSelect" class="vscode-select" title="Target Serial Port">
+          <option value="">Scanning...</option>
+        </select>
 
-      <button id="btnRefreshPorts" title="Re-scan COM ports" style="padding: 6px 9px;">
-        🔄
-      </button>
+        <button id="btnRefreshPorts" class="panel-btn" title="Refresh COM Ports">
+          <svg class="codicon" viewBox="0 0 16 16"><path d="M1.705 8.005a.75.75 0 0 1 .834.656 5.5 5.5 0 0 0 9.592 2.97l-1.204-1.204a.25.25 0 0 1 .177-.427h3.646a.25.25 0 0 1 .25.25v3.646a.25.25 0 0 1-.427.177l-1.38-1.38A7 7 0 0 1 1.05 8.84a.75.75 0 0 1 .655-.835zm12.59-1.01a.75.75 0 0 1-.834-.656 5.5 5.5 0 0 0-9.592-2.97l1.204 1.204a.25.25 0 0 1-.177.427H1.25a.25.25 0 0 1-.25-.25V1.104a.25.25 0 0 1 .427-.177l1.38 1.38A7 7 0 0 1 14.95 7.16a.75.75 0 0 1-.655.835z"/></svg>
+        </button>
 
-      <select id="baudSelect">
-        <option value="115200" selected>115200</option>
-        <option value="9600">9600</option>
-        <option value="57600">57600</option>
-        <option value="230400">230400</option>
-        <option value="460800">460800</option>
-        <option value="921600">921600</option>
-      </select>
+        <!-- Baud Rate -->
+        <select id="baudSelect" class="vscode-select" title="Baud Rate">
+          <option value="115200" selected>115200</option>
+          <option value="9600">9600</option>
+          <option value="57600">57600</option>
+          <option value="230400">230400</option>
+        </select>
 
-      <button id="btnConnect" class="btn-connect">🔌 Connect</button>
-      <button id="btnResetESP" title="Pulse DTR/RTS to reboot ESP32">🔄 Reset</button>
-
-      <div style="width: 1px; height: 20px; background: var(--border-line); margin: 0 4px;"></div>
-
-      <!-- View Mode Selector -->
-      <div class="view-mode-group">
-        <button id="viewSplit" class="view-mode-btn active" onclick="setViewMode('split')" title="Split IDE & Monitor">🔲 Split</button>
-        <button id="viewMonitor" class="view-mode-btn" onclick="setViewMode('monitor')" title="Fullscreen Monitor View">📺 Monitor</button>
-        <button id="viewEditor" class="view-mode-btn" onclick="setViewMode('editor')" title="Code Focus View">💻 Code</button>
+        <!-- Connect Button -->
+        <button id="btnConnect" class="btn-pio-action" style="color: #ffffff; background: #0e639c;">
+          <svg class="codicon" viewBox="0 0 16 16"><path d="M8 0a8 8 0 1 0 0 16A8 8 0 0 0 8 0zm3.5 8.75h-7a.75.75 0 0 1 0-1.5h7a.75.75 0 0 1 0 1.5z"/></svg>
+          <span id="connectLabel">Monitor</span>
+        </button>
       </div>
-
     </div>
   </header>
 
-  <!-- Main IDE Workspace -->
-  <div id="studioWorkspace" class="studio-workspace">
+  <!-- 2. Main Workbench -->
+  <div class="workbench-container">
 
-    <!-- Left Project File Explorer -->
-    <aside class="file-explorer">
-      <div class="explorer-header">
-        <span>🐧 PROJECT EXPLORER</span>
-        <button id="btnSaveFile" style="padding: 2px 7px; font-size: 11px; background: #162032; color: var(--neon-cyan); border-color: rgba(0, 229, 255, 0.4);" title="Save active file (Ctrl+S)">💾 Save</button>
+    <!-- 2a. Real Activity Bar -->
+    <nav class="activity-bar">
+      <div class="activity-top">
+        <!-- Explorer Icon (Active) -->
+        <button class="activity-btn active" title="Explorer (Ctrl+Shift+E)">
+          <svg class="codicon" style="width: 24px; height: 24px;" viewBox="0 0 16 16">
+            <path d="M3.75 2A1.75 1.75 0 0 0 2 3.75v8.5c0 .966.784 1.75 1.75 1.75h8.5A1.75 1.75 0 0 0 14 12.25v-6.5A1.75 1.75 0 0 0 12.25 4h-3.5L7.47 2.47A1.75 1.75 0 0 0 6.23 2H3.75zm0 1.5h2.48c.2 0 .39.08.53.22L8.28 5.25c.14.14.33.22.53.22h3.44c.138 0 .25.112.25.25v6.53a.25.25 0 0 1-.25.25h-8.5a.25.25 0 0 1-.25-.25v-8.5a.25.25 0 0 1 .25-.25z"/>
+          </svg>
+        </button>
+
+        <!-- PlatformIO Alien / Chip Icon -->
+        <button class="activity-btn" title="PlatformIO Core Tasks" onclick="triggerBuild()">
+          <svg class="codicon" style="width: 24px; height: 24px;" viewBox="0 0 16 16">
+            <path d="M5 2.5a.75.75 0 0 1 .75-.75h4.5a.75.75 0 0 1 .75.75v1h1.5A1.75 1.75 0 0 1 14 5.25v5.5A1.75 1.75 0 0 1 12.25 12.5H11v1a.75.75 0 0 1-.75.75h-4.5A.75.75 0 0 1 5 13.5v-1H3.75A1.75 1.75 0 0 1 2 10.75v-5.5A1.75 1.75 0 0 1 3.75 3.5H5v-1zm1.5.75v1h3v-1h-3zM3.75 5a.25.25 0 0 0-.25.25v5.5c0 .138.112.25.25.25h8.5a.25.25 0 0 0 .25-.25v-5.5a.25.25 0 0 0-.25-.25h-8.5zm2.75 7.5v.25h3v-.25h-3z"/>
+          </svg>
+        </button>
+
+        <!-- Terminal Icon -->
+        <button class="activity-btn" title="Toggle Terminal Panel" onclick="toggleBottomPanel()">
+          <svg class="codicon" style="width: 24px; height: 24px;" viewBox="0 0 16 16">
+            <path d="M2 3.75C2 2.784 2.784 2 3.75 2h8.5c.966 0 1.75.784 1.75 1.75v8.5A1.75 1.75 0 0 1 12.25 14H3.75A1.75 1.75 0 0 1 2 12.25v-8.5zm1.75-.25a.25.25 0 0 0-.25.25v8.5c0 .138.112.25.25.25h8.5a.25.25 0 0 0 .25-.25v-8.5a.25.25 0 0 0-.25-.25H3.75zM4.47 5.47a.75.75 0 0 1 1.06 0L7.56 7.5l-2.03 2.03a.75.75 0 1 1-1.06-1.06L5.44 7.5 4.47 6.53a.75.75 0 0 1 0-1.06zM8 10h4a.75.75 0 0 1 0 1.5H8a.75.75 0 0 1 0-1.5z"/>
+          </svg>
+        </button>
       </div>
-      <div id="fileTreeContainer" style="overflow-y: auto; flex: 1;">
+
+      <div class="activity-bottom">
+        <!-- Settings Gear -->
+        <button class="activity-btn" title="Manage Settings">
+          <svg class="codicon" style="width: 20px; height: 20px;" viewBox="0 0 16 16">
+            <path d="M8 5a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM6.5 8a1.5 1.5 0 1 1 3 0 1.5 1.5 0 0 1-3 0zm5.6 4.3a.75.75 0 0 1 1.05.15l.48.65a.75.75 0 0 1-.15 1.05l-1.02.75a.75.75 0 0 1-1.05-.15l-.48-.65a.75.75 0 0 1 .15-1.05l1.02-.75z"/>
+          </svg>
+        </button>
+      </div>
+    </nav>
+
+    <!-- 2b. Real VS Code File Explorer Sidebar -->
+    <aside class="sidebar-view">
+      <div class="sidebar-title">
+        <span>Explorer</span>
+        <button id="btnSaveFile" class="panel-btn" title="Save Active File (Ctrl+S)">
+          <svg class="codicon" viewBox="0 0 16 16"><path d="M11.75 1.5H3.75A1.75 1.75 0 0 0 2 3.25v9.5c0 .966.784 1.75 1.75 1.75h8.5A1.75 1.75 0 0 0 14 12.75V3.75L11.75 1.5zm.75 11.25a.25.25 0 0 1-.25.25H3.75a.25.25 0 0 1-.25-.25v-9.5a.25.25 0 0 1 .25-.25h7.25v2.25a.75.75 0 0 0 .75.75h1v6.75z"/></svg>
+        </button>
+      </div>
+
+      <div class="sidebar-tree-header">
+        <svg class="codicon" style="width: 12px; height: 12px;" viewBox="0 0 16 16"><path d="M4.47 5.47a.75.75 0 0 1 1.06 0L8 7.94l2.47-2.47a.75.75 0 1 1 1.06 1.06l-3 3a.75.75 0 0 1-1.06 0l-3-3a.75.75 0 0 1 0-1.06z"/></svg>
+        <span>IOT_BOX_FIRMWARE</span>
+      </div>
+
+      <ul id="fileTreeContainer" class="tree-list">
         <!-- Populated dynamically via /api/files -->
-      </div>
+      </ul>
     </aside>
 
-    <!-- Center Code Editor Workspace -->
-    <main class="editor-workspace">
-      
-      <!-- Editor Tabs -->
-      <div id="editorTabs" class="editor-tabs">
+    <!-- 2c. Editor Group Workspace -->
+    <main class="editor-group">
+      <!-- Tabs Bar -->
+      <div id="tabsBar" class="tabs-bar">
         <!-- Open file tabs appear here -->
       </div>
 
-      <!-- Editor Body -->
-      <div class="editor-canvas">
+      <!-- Breadcrumbs -->
+      <div class="breadcrumbs">
+        <span>IOT_BOX</span>
+        <span class="crumb-sep">&gt;</span>
+        <span id="breadcrumbFolder">src</span>
+        <span class="crumb-sep">&gt;</span>
+        <span id="breadcrumbFile" style="color: #cccccc;">main.cpp</span>
+      </div>
+
+      <!-- Editor Host -->
+      <div class="editor-host">
         <textarea id="codeTextarea" style="display: none;"></textarea>
       </div>
 
-      <!-- Bottom Split Console (Serial Monitor + Build Output) -->
-      <div class="bottom-console">
-        <div class="console-header-tabs">
-          <div class="console-tab-buttons">
-            <button id="tabBtnSerial" class="console-tab-btn active" onclick="switchConsoleTab('serial')">
-              🔌 Serial Diagnostic Monitor
-            </button>
-            <button id="tabBtnBuild" class="console-tab-btn" onclick="switchConsoleTab('build')">
-              🔨 Build & Upload Terminal <span id="buildBadge" style="font-size: 10px; margin-left: 4px;"></span>
-            </button>
+      <!-- 2d. Bottom VS Code Panel (Serial Monitor + Output) -->
+      <div id="bottomPanel" class="bottom-panel">
+        <div class="panel-header">
+          <div class="panel-tabs">
+            <span id="tabSerial" class="panel-tab active" onclick="switchPanelTab('serial')">SERIAL MONITOR</span>
+            <span id="tabBuild" class="panel-tab" onclick="switchPanelTab('build')">OUTPUT (BUILD)</span>
+            <span class="panel-tab" onclick="switchPanelTab('terminal')">TERMINAL</span>
           </div>
 
-          <div style="display: flex; gap: 10px; align-items: center;">
-            <div id="statusPill" class="status-pill">
-              <span class="status-dot"></span>
-              <span id="statusText">DISCONNECTED</span>
-            </div>
-            <label style="font-size: 11px; cursor: pointer; display: flex; align-items: center; gap: 4px; color: var(--text-dim);">
+          <div class="panel-toolbar">
+            <label style="font-size: 11px; cursor: pointer; display: flex; align-items: center; gap: 4px; color: #858585;">
               <input type="checkbox" id="chkAutoScroll" checked> Autoscroll
             </label>
-            <button onclick="clearActiveConsole()" style="padding: 2px 8px; font-size: 11px; background: transparent; border-color: var(--border-line);">🗑 Clear</button>
-            <button onclick="exportLog()" style="padding: 2px 8px; font-size: 11px; background: transparent; border-color: var(--border-line);">💾 Export</button>
+            <button class="panel-btn" onclick="clearActivePanel()" title="Clear Console">
+              <svg class="codicon" viewBox="0 0 16 16"><path d="M2.5 3a.5.5 0 0 0 0 1h11a.5.5 0 0 0 0-1h-11zm1.5 2v8.5A1.5 1.5 0 0 0 5.5 15h5a1.5 1.5 0 0 0 1.5-1.5V5h-8zm2.5 2a.5.5 0 0 1 1 0v5a.5.5 0 0 1-1 0V7zm3 0a.5.5 0 0 1 1 0v5a.5.5 0 0 1-1 0V7z"/></svg>
+            </button>
+            <button class="panel-btn" onclick="exportLog()" title="Export Log to File">
+              <svg class="codicon" viewBox="0 0 16 16"><path d="M4.75 1.5a.75.75 0 0 0-.75.75v10.5c0 .414.336.75.75.75h6.5a.75.75 0 0 0 .75-.75V5.5L8.75 1.5h-4zm3.25 1v3.25h3.25L8 2.5z"/></svg>
+            </button>
+            <button class="panel-btn" onclick="toggleBottomPanel()" title="Minimize Panel">
+              <svg class="codicon" viewBox="0 0 16 16"><path d="M4 8a.75.75 0 0 1 .75-.75h6.5a.75.75 0 0 1 0 1.5h-6.5A.75.75 0 0 1 4 8z"/></svg>
+            </button>
           </div>
         </div>
 
-        <div class="console-views">
-          
-          <!-- View 1: Serial Monitor with Quick Actions -->
-          <div id="viewSerial" class="console-pane active">
-            <div class="serial-split">
-              <!-- Quick Actions Neon Dock -->
-              <div class="quick-actions-bar">
-                <span class="category-label cat-cellular">⚡ 4G LTE Modem</span>
-                <button class="action-btn btn-diag" onclick="sendCmd('test')">⚡ Test Suite <span class="cmd-hint">test</span></button>
-                <button class="action-btn btn-speed" onclick="sendCmd('speed')">🚀 4G Speed <span class="cmd-hint">speed</span></button>
-                <button class="action-btn" onclick="sendCmd('sim')">🔍 SIM Matrix <span class="cmd-hint">sim</span></button>
-                <button class="action-btn" onclick="sendCmd('net')">🌐 4G Ping <span class="cmd-hint">net</span></button>
-                <button class="action-btn" onclick="sendCmd('csq')">📶 RF Signal <span class="cmd-hint">csq</span></button>
-                <button class="action-btn btn-pwr" onclick="sendCmd('pwr')">⚡ PWRKEY <span class="cmd-hint">pwr</span></button>
+        <div class="panel-content">
+          <!-- View 1: Real Serial Monitor Layout -->
+          <div id="viewSerial" class="serial-layout">
+            <!-- Left Command Action Chips -->
+            <div class="panel-actions-sidebar">
+              <div class="action-header">Modem Diagnostics</div>
+              <button class="action-chip" onclick="sendCmd('test')">Diagnostic <span class="hint">test</span></button>
+              <button class="action-chip" onclick="sendCmd('speed')">4G Speed <span class="hint">speed</span></button>
+              <button class="action-chip" onclick="sendCmd('sim')">SIM Matrix <span class="hint">sim</span></button>
+              <button class="action-chip" onclick="sendCmd('net')">4G Ping <span class="hint">net</span></button>
+              <button class="action-chip" onclick="sendCmd('csq')">Signal RSSI <span class="hint">csq</span></button>
+              <button class="action-chip" onclick="sendCmd('pwr')">PWRKEY Pulse <span class="hint">pwr</span></button>
 
-                <span class="category-label cat-audio">🎵 Soundbox Audio</span>
-                <button class="action-btn btn-tone" onclick="sendCmd('play')">🔔 Payment <span class="cmd-hint">play</span></button>
-                <button class="action-btn" onclick="sendCmd('beep')">🔈 Beep <span class="cmd-hint">beep</span></button>
-                <button class="action-btn" onclick="sendCmd('vol 90')">🔊 Vol 90% <span class="cmd-hint">vol</span></button>
-                <button class="action-btn" onclick="sendCmd('vol 50')">🔉 Vol 50% <span class="cmd-hint">vol</span></button>
-                <button class="action-btn" onclick="sendCmd('mute')">🔇 Mute <span class="cmd-hint">mute</span></button>
-                <button class="action-btn" onclick="sendCmd('unmute')">📢 Unmute <span class="cmd-hint">unmute</span></button>
+              <div class="action-header" style="margin-top: 6px;">Soundbox Audio</div>
+              <button class="action-chip" onclick="sendCmd('play')">Payment Alert <span class="hint">play</span></button>
+              <button class="action-chip" onclick="sendCmd('beep')">Beep Chirp <span class="hint">beep</span></button>
+              <button class="action-chip" onclick="sendCmd('vol 90')">Volume 90% <span class="hint">vol</span></button>
+              <button class="action-chip" onclick="sendCmd('vol 50')">Volume 50% <span class="hint">vol</span></button>
+              <button class="action-chip" onclick="sendCmd('mute')">Mute Amp <span class="hint">mute</span></button>
+              <button class="action-chip" onclick="sendCmd('unmute')">Unmute Amp <span class="hint">unmute</span></button>
 
-                <span class="category-label cat-status">📊 Diagnostics</span>
-                <button class="action-btn" onclick="sendCmd('status')">📋 Status <span class="cmd-hint">status</span></button>
-                <button class="action-btn" onclick="sendCmd('score')">🏆 Scorecard <span class="cmd-hint">score</span></button>
+              <div class="action-header" style="margin-top: 6px;">System State</div>
+              <button class="action-chip" onclick="sendCmd('status')">Board Status <span class="hint">status</span></button>
+              <button class="action-chip" onclick="sendCmd('score')">Scorecard <span class="hint">score</span></button>
+            </div>
+
+            <!-- Terminal Output Stream -->
+            <div class="terminal-view">
+              <div id="serialStream" class="terminal-stream"></div>
+
+              <!-- Terminal Input Bar -->
+              <div class="terminal-input-bar">
+                <span class="term-prompt">&gt;</span>
+                <input type="text" id="termInput" class="term-input" placeholder="Send AT command or shortcut to ESP32 (e.g. test, status, AT+CPIN?)...">
+                <button onclick="submitTermInput()" class="btn-pio-action" style="background: #0e639c; color: #fff;">Send</button>
               </div>
-
-              <!-- Terminal Streaming Body -->
-              <div id="serialTerminal" class="terminal-body"></div>
-            </div>
-
-            <!-- Terminal Input Bar -->
-            <div class="serial-input-bar">
-              <span class="term-prompt-label">esp32&gt;</span>
-              <input type="text" id="serialCmdInput" class="serial-input-box" 
-                     placeholder="Enter shortcut or raw AT command (e.g. test, status, AT+CPIN?)...">
-              <button onclick="submitSerialInput()" style="padding: 6px 14px; background: var(--neon-cyan); color: #000; font-weight: 800; border: none; border-radius: 4px;">Send ➔</button>
             </div>
           </div>
 
-          <!-- View 2: Build & Upload Output -->
-          <div id="viewBuild" class="console-pane">
-            <div id="buildOutput" class="build-output-box">
-              PlatformIO Fast Incremental Compiler ready. Click 'Verify (Build)' or 'Upload (Flash)' above.
-            </div>
+          <!-- View 2: PlatformIO Build & Upload Output -->
+          <div id="viewBuild" class="build-view">
+            PlatformIO Incremental Build System. Click 'Build' or 'Upload' in the top bar to compile your code.
           </div>
-
         </div>
       </div>
 
@@ -832,15 +895,36 @@
 
   </div>
 
-  <!-- Bottom Status Bar -->
-  <footer class="bottom-status-bar">
-    <div>
-      <span style="color: var(--neon-cyan);">FILE:</span> <span id="activeFilePath">src/main.cpp</span>
+  <!-- 3. VS Code Official Blue Status Bar -->
+  <footer class="statusbar">
+    <div class="statusbar-left">
+      <div class="status-item" title="Git Branch">
+        <svg class="codicon" style="width: 14px; height: 14px;" viewBox="0 0 16 16"><path d="M11.75 2.5a1.75 1.75 0 1 0-1.06 3.14l-2.44 2.44a1.75 1.75 0 0 0-1.75 0l-.82-.82a1.75 1.75 0 1 0-1.06 0v2.48a1.75 1.75 0 1 0 1.5 0V8.22l.82.82c.3.3.67.5 1.06.6l2.44-2.44A1.75 1.75 0 0 0 11.75 2.5z"/></svg>
+        <span>main*</span>
+      </div>
+
+      <div class="status-item" onclick="triggerBuild()" title="PlatformIO: Build">
+        <svg class="codicon" viewBox="0 0 16 16"><path d="M13.78 4.22a.75.75 0 0 1 0 1.06l-7.25 7.25a.75.75 0 0 1-1.06 0L2.22 9.28a.75.75 0 0 1 1.06-1.06L6 10.94l6.72-6.72a.75.75 0 0 1 1.06 0z"/></svg>
+        <span>Build</span>
+      </div>
+
+      <div class="status-item" onclick="triggerUpload()" title="PlatformIO: Upload">
+        <svg class="codicon" viewBox="0 0 16 16"><path d="M8.75 1.75V11a.75.75 0 0 1-1.5 0V1.75L4.53 4.47a.75.75 0 0 1-1.06-1.06l4-4a.75.75 0 0 1 1.06 0l4 4a.75.75 0 0 1-1.06 1.06L8.75 1.75z"/></svg>
+        <span>Upload</span>
+      </div>
+
+      <div class="status-item" id="statusPortLabel">
+        <span>Serial: Disconnected</span>
+      </div>
     </div>
-    <div style="display: flex; gap: 20px;">
-      <span>PIO ENGINE: <strong style="color: var(--neon-green);">ACTIVE (Fast 2.4s)</strong></span>
-      <span>TARGET: <strong style="color: var(--tux-gold);">ESP32-WROOM-32 (4MB)</strong></span>
-      <span id="statusConnectionBadge">🔴 Disconnected</span>
+
+    <div class="statusbar-right">
+      <div class="status-item" id="cursorPosition">Ln 1, Col 1</div>
+      <div class="status-item">Spaces: 2</div>
+      <div class="status-item">UTF-8</div>
+      <div class="status-item">CRLF</div>
+      <div class="status-item">C++</div>
+      <div class="status-item" title="PlatformIO Core Connected">PlatformIO 6.2.0</div>
     </div>
   </footer>
 
@@ -856,37 +940,41 @@
     const portSelect = document.getElementById('portSelect');
     const baudSelect = document.getElementById('baudSelect');
     const btnConnect = document.getElementById('btnConnect');
+    const connectLabel = document.getElementById('connectLabel');
     const btnBuild = document.getElementById('btnBuild');
     const btnUpload = document.getElementById('btnUpload');
     const btnRefreshPorts = document.getElementById('btnRefreshPorts');
-    const btnResetESP = document.getElementById('btnResetESP');
     const btnSaveFile = document.getElementById('btnSaveFile');
     const fileTreeContainer = document.getElementById('fileTreeContainer');
-    const editorTabsContainer = document.getElementById('editorTabs');
-    const serialTerminal = document.getElementById('serialTerminal');
-    const buildOutput = document.getElementById('buildOutput');
-    const serialCmdInput = document.getElementById('serialCmdInput');
-    const activeFilePathEl = document.getElementById('activeFilePath');
-    const statusConnectionBadge = document.getElementById('statusConnectionBadge');
+    const tabsBar = document.getElementById('tabsBar');
+    const serialStream = document.getElementById('serialStream');
+    const buildView = document.getElementById('viewBuild');
+    const termInput = document.getElementById('termInput');
+    const titlebarFileName = document.getElementById('titlebarFileName');
+    const breadcrumbFolder = document.getElementById('breadcrumbFolder');
+    const breadcrumbFile = document.getElementById('breadcrumbFile');
+    const statusPortLabel = document.getElementById('statusPortLabel');
     const chkAutoScroll = document.getElementById('chkAutoScroll');
-    const buildBadge = document.getElementById('buildBadge');
-    const statusPill = document.getElementById('statusPill');
-    const statusText = document.getElementById('statusText');
-    const studioWorkspace = document.getElementById('studioWorkspace');
+    const bottomPanel = document.getElementById('bottomPanel');
+    const cursorPosition = document.getElementById('cursorPosition');
 
-    // 1. Initialize CodeMirror Editor
+    // 1. Initialize Monaco-Styled CodeMirror Editor
     function initEditor() {
       const textarea = document.getElementById('codeTextarea');
       if (typeof CodeMirror !== 'undefined') {
         editor = CodeMirror.fromTextArea(textarea, {
           lineNumbers: true,
           mode: "text/x-c++src",
-          theme: "dracula",
           matchBrackets: true,
           styleActiveLine: true,
           indentUnit: 2,
           tabSize: 2,
           lineWrapping: false
+        });
+
+        editor.on('cursorActivity', () => {
+          const pos = editor.getCursor();
+          cursorPosition.textContent = `Ln ${pos.line + 1}, Col ${pos.ch + 1}`;
         });
 
         editor.on('change', () => {
@@ -905,7 +993,7 @@
       }
     }
 
-    // 2. Load Project File Tree
+    // 2. Load Real Project File Explorer
     async function loadFileTree() {
       try {
         const res = await fetch('/api/files');
@@ -918,46 +1006,47 @@
 
     function renderFileTree(items) {
       fileTreeContainer.innerHTML = '';
-      const ul = document.createElement('ul');
-      ul.className = 'file-tree';
 
       items.forEach(item => {
         if (item.type === 'directory') {
-          const folderDiv = document.createElement('div');
-          folderDiv.className = 'tree-folder';
-          folderDiv.innerHTML = `📁 ${item.name}`;
-          ul.appendChild(folderDiv);
+          const folderLi = document.createElement('li');
+          folderLi.className = 'tree-item-folder';
+          folderLi.innerHTML = `
+            <svg class="codicon" style="width: 12px; height: 12px; color: #858585;" viewBox="0 0 16 16"><path d="M4.47 5.47a.75.75 0 0 1 1.06 0L8 7.94l2.47-2.47a.75.75 0 1 1 1.06 1.06l-3 3a.75.75 0 0 1-1.06 0l-3-3a.75.75 0 0 1 0-1.06z"/></svg>
+            <span style="color: #cccccc;">${item.name}</span>
+          `;
+          fileTreeContainer.appendChild(folderLi);
 
           if (item.children) {
             item.children.forEach(child => {
               const fileLi = document.createElement('li');
-              fileLi.className = 'tree-file';
-              let icon = '📄';
-              if (child.name.endsWith('.h')) icon = '⚙️';
-              else if (child.name.endsWith('.cpp')) icon = '⚡';
-              else if (child.name.endsWith('.ini')) icon = '🔧';
-              fileLi.innerHTML = `${icon} ${child.name}`;
+              fileLi.className = 'tree-item-file';
+              let badge = '<span class="icon-cpp">C++</span>';
+              if (child.name.endsWith('.h')) badge = '<span class="icon-h">H</span>';
+              else if (child.name.endsWith('.ini')) badge = '<span class="icon-ini">⚙</span>';
+              else if (child.name.endsWith('.md')) badge = '<span class="icon-md">M↓</span>';
+
+              fileLi.innerHTML = `${badge} <span>${child.name}</span>`;
               fileLi.onclick = () => openFile(child.path, child.name);
-              ul.appendChild(fileLi);
+              fileTreeContainer.appendChild(fileLi);
             });
           }
         } else {
           const fileLi = document.createElement('li');
-          fileLi.className = 'tree-file';
-          fileLi.style.paddingLeft = '14px';
-          let icon = '📄';
-          if (item.name.endsWith('.ini')) icon = '🔧';
-          else if (item.name.endsWith('.md')) icon = '📘';
-          fileLi.innerHTML = `${icon} ${item.name}`;
+          fileLi.className = 'tree-item-file';
+          fileLi.style.paddingLeft = '18px';
+          let badge = '<span class="icon-ini">⚙</span>';
+          if (item.name.endsWith('.md')) badge = '<span class="icon-md">M↓</span>';
+          else if (item.name.endsWith('.ino')) badge = '<span class="icon-cpp">INO</span>';
+
+          fileLi.innerHTML = `${badge} <span>${item.name}</span>`;
           fileLi.onclick = () => openFile(item.path, item.name);
-          ul.appendChild(fileLi);
+          fileTreeContainer.appendChild(fileLi);
         }
       });
-
-      fileTreeContainer.appendChild(ul);
     }
 
-    // 3. Open File into Tab
+    // 3. File Tabs Management
     async function openFile(path, name) {
       let existing = openTabs.find(t => t.path === path);
       if (!existing) {
@@ -979,34 +1068,46 @@
 
       currentTab = existing;
       editor.setValue(existing.content);
-      activeFilePathEl.textContent = existing.path;
+      
+      const parts = existing.path.split('/');
+      if (parts.length > 1) {
+        breadcrumbFolder.textContent = parts[0];
+        breadcrumbFile.textContent = parts.slice(1).join('/');
+      } else {
+        breadcrumbFolder.textContent = 'root';
+        breadcrumbFile.textContent = existing.path;
+      }
+      titlebarFileName.textContent = `${existing.name} - IOT_BOX (Workspace)`;
       renderTabs();
     }
 
     function renderTabs() {
-      editorTabsContainer.innerHTML = '';
+      tabsBar.innerHTML = '';
       openTabs.forEach(tab => {
         const div = document.createElement('div');
-        div.className = `editor-tab ${tab === currentTab ? 'active' : ''}`;
+        div.className = `tab ${tab === currentTab ? 'active' : ''}`;
         
-        let dirtyHtml = tab.dirty ? '<span class="tab-dirty-indicator"></span>' : '';
+        let iconBadge = '<span class="icon-cpp">C++</span>';
+        if (tab.name.endsWith('.h')) iconBadge = '<span class="icon-h">H</span>';
+        else if (tab.name.endsWith('.ini')) iconBadge = '<span class="icon-ini">⚙</span>';
+        else if (tab.name.endsWith('.md')) iconBadge = '<span class="icon-md">M↓</span>';
+
+        let dirtyEl = tab.dirty ? '<span class="tab-dirty-dot"></span>' : '';
         div.innerHTML = `
+          ${iconBadge}
           <span>${tab.name}</span>
-          ${dirtyHtml}
-          <span class="tab-close" onclick="event.stopPropagation(); closeTab('${tab.path}')">×</span>
+          ${dirtyEl}
+          <span class="tab-close" onclick="event.stopPropagation(); closeTab('${tab.path}')">✕</span>
         `;
 
         div.onclick = () => {
-          if (currentTab && currentTab.dirty) {
-            currentTab.content = editor.getValue();
-          }
+          if (currentTab && currentTab.dirty) currentTab.content = editor.getValue();
           currentTab = tab;
           editor.setValue(tab.content);
-          activeFilePathEl.textContent = tab.path;
           renderTabs();
         };
 
-        editorTabsContainer.appendChild(div);
+        tabsBar.appendChild(div);
       });
     }
 
@@ -1016,13 +1117,8 @@
         openTabs.splice(idx, 1);
         if (currentTab && currentTab.path === path) {
           currentTab = openTabs[openTabs.length - 1] || null;
-          if (currentTab) {
-            editor.setValue(currentTab.content);
-            activeFilePathEl.textContent = currentTab.path;
-          } else {
-            editor.setValue('');
-            activeFilePathEl.textContent = 'No file open';
-          }
+          if (currentTab) editor.setValue(currentTab.content);
+          else editor.setValue('');
         }
         renderTabs();
       }
@@ -1043,10 +1139,10 @@
           currentTab.dirty = false;
           renderTabs();
         } else {
-          alert("Save failed: " + data.error);
+          alert("Save error: " + data.error);
         }
       } catch (err) {
-        alert("Save failed: " + err.message);
+        alert("Save error: " + err.message);
       }
     }
 
@@ -1068,14 +1164,14 @@
 
     // 4. Hardware COM Port Enumeration
     async function loadPorts() {
-      portSelect.innerHTML = '<option value="">Scanning COM ports...</option>';
+      portSelect.innerHTML = '<option value="">Scanning...</option>';
       try {
         const res = await fetch('/api/ports');
         const ports = await res.json();
 
         portSelect.innerHTML = '';
         if (ports.length === 0) {
-          portSelect.innerHTML = '<option value="">No COM ports detected</option>';
+          portSelect.innerHTML = '<option value="">No ports found</option>';
           return;
         }
 
@@ -1083,7 +1179,7 @@
         ports.forEach(p => {
           const opt = document.createElement('option');
           opt.value = p.device;
-          opt.textContent = `${p.device} - ${p.description}`;
+          opt.textContent = `${p.device} (${p.description.split('(')[0].trim()})`;
           if (!selected && (p.is_esp || p.device === 'COM3')) {
             opt.selected = true;
             selected = true;
@@ -1093,41 +1189,37 @@
 
         if (!selected && ports.length > 0) portSelect.selectedIndex = 0;
       } catch (err) {
-        portSelect.innerHTML = '<option value="">Error scanning ports</option>';
+        portSelect.innerHTML = '<option value="">Scan failed</option>';
       }
     }
 
     btnRefreshPorts.addEventListener('click', loadPorts);
 
-    // 5. Build & Upload Handlers
+    // 5. Build & Upload Engine
     async function triggerBuild() {
       await saveCurrentFile();
-      switchConsoleTab('build');
-      buildOutput.textContent = "🔨 Starting fast PlatformIO verification build...\n";
-      buildBadge.textContent = "(Building...)";
-      buildBadge.style.color = "var(--neon-cyan)";
+      switchPanelTab('build');
+      buildView.textContent = "Executing PlatformIO incremental build...\n";
       btnBuild.disabled = true;
 
       try {
         const res = await fetch('/api/build', { method: 'POST' });
         const data = await res.json();
         if (data.status !== 'ok') {
-          appendBuildLine("❌ " + data.error, "err");
+          buildView.textContent += "\n[Error] " + data.error + "\n";
           btnBuild.disabled = false;
         }
       } catch (err) {
-        appendBuildLine("❌ Build request failed: " + err.message, "err");
+        buildView.textContent += "\n[Error] " + err.message + "\n";
         btnBuild.disabled = false;
       }
     }
 
     async function triggerUpload() {
       await saveCurrentFile();
-      switchConsoleTab('build');
+      switchPanelTab('build');
       const portName = portSelect.value;
-      buildOutput.textContent = "⚡ Starting fast PlatformIO upload to ESP32...\n";
-      buildBadge.textContent = "(Uploading...)";
-      buildBadge.style.color = "var(--neon-green)";
+      buildView.textContent = `Executing PlatformIO flash upload [Target: ${portName || 'Auto'}]...\n`;
       btnUpload.disabled = true;
 
       try {
@@ -1138,11 +1230,11 @@
         });
         const data = await res.json();
         if (data.status !== 'ok') {
-          appendBuildLine("❌ " + data.error, "err");
+          buildView.textContent += "\n[Error] " + data.error + "\n";
           btnUpload.disabled = false;
         }
       } catch (err) {
-        appendBuildLine("❌ Upload request failed: " + err.message, "err");
+        buildView.textContent += "\n[Error] " + err.message + "\n";
         btnUpload.disabled = false;
       }
     }
@@ -1150,7 +1242,7 @@
     btnBuild.addEventListener('click', triggerBuild);
     btnUpload.addEventListener('click', triggerUpload);
 
-    // 6. Connect / Disconnect Serial Monitor
+    // 6. Connect / Disconnect Monitor
     btnConnect.addEventListener('click', async () => {
       if (isConnected) {
         await disconnectSerial();
@@ -1164,8 +1256,7 @@
       const baud = parseInt(baudSelect.value);
       if (!portName) { alert("Please select a COM port."); return; }
 
-      btnConnect.disabled = true;
-      btnConnect.textContent = "Connecting...";
+      connectLabel.textContent = "Connecting...";
 
       try {
         const res = await fetch('/api/connect', {
@@ -1177,22 +1268,18 @@
 
         if (data.status === 'ok') {
           isConnected = true;
-          btnConnect.textContent = "🔌 Disconnect";
-          btnConnect.className = "btn-disconnect";
-          statusPill.classList.add('connected');
-          statusText.textContent = `ONLINE: ${portName}`;
-          statusConnectionBadge.textContent = `🟢 Connected (${portName} @ ${baud})`;
-          statusConnectionBadge.style.color = "var(--neon-green)";
-          appendSerialLine(`🟢 Connected to ${portName} at ${baud} baud.\n`, "log-ok");
+          connectLabel.textContent = "Disconnect";
+          btnConnect.style.background = "#c53929";
+          statusPortLabel.innerHTML = `<span>Serial: ${portName} (${baud})</span>`;
+          appendSerialLine(`[Connected] Port ${portName} opened at ${baud} baud.\n`, "term-ok");
+          switchPanelTab('serial');
         } else {
           alert(data.error);
-          btnConnect.textContent = "🔌 Connect";
-          btnConnect.className = "btn-connect";
+          connectLabel.textContent = "Monitor";
+          btnConnect.style.background = "#0e639c";
         }
       } catch (err) {
         alert("Connect error: " + err.message);
-      } finally {
-        btnConnect.disabled = false;
       }
     }
 
@@ -1203,27 +1290,14 @@
         console.error(err);
       } finally {
         isConnected = false;
-        btnConnect.textContent = "🔌 Connect";
-        btnConnect.className = "btn-connect";
-        statusPill.classList.remove('connected');
-        statusText.textContent = "DISCONNECTED";
-        statusConnectionBadge.textContent = "🔴 Disconnected";
-        statusConnectionBadge.style.color = "var(--neon-red)";
-        appendSerialLine("🔴 Serial monitor disconnected.\n", "log-warn");
+        connectLabel.textContent = "Monitor";
+        btnConnect.style.background = "#0e639c";
+        statusPortLabel.innerHTML = "<span>Serial: Disconnected</span>";
+        appendSerialLine("[Disconnected] Port closed.\n", "term-warn");
       }
     }
 
-    // 7. Reset ESP32
-    btnResetESP.addEventListener('click', async () => {
-      if (!isConnected) { alert("Connect to port first to reset."); return; }
-      try {
-        await fetch('/api/reset', { method: 'POST' });
-      } catch (err) {
-        console.error(err);
-      }
-    });
-
-    // 8. SSE Stream (Serial + Build)
+    // 7. SSE Streaming (Serial & Build Output)
     function startSSE() {
       eventSource = new EventSource('/api/stream');
 
@@ -1235,15 +1309,12 @@
           const stream = payload.stream;
 
           if (stream === 'build') {
-            appendBuildLine(text, type);
+            buildView.textContent += text;
+            if (chkAutoScroll.checked) buildView.scrollTop = buildView.scrollHeight;
             if (text.includes("SUCCEEDED") || text.includes("SUCCESS")) {
-              buildBadge.textContent = "✓ Success";
-              buildBadge.style.color = "var(--neon-green)";
               btnBuild.disabled = false;
               btnUpload.disabled = false;
             } else if (text.includes("FAILED") || text.includes("Error")) {
-              buildBadge.textContent = "✕ Failed";
-              buildBadge.style.color = "var(--neon-red)";
               btnBuild.disabled = false;
               btnUpload.disabled = false;
             }
@@ -1258,33 +1329,28 @@
 
     function appendSerialLine(text, type) {
       const span = document.createElement('span');
-      span.className = 'log-line';
+      span.className = 'term-line';
 
-      if (type === 'sent') span.className += ' log-sent';
-      else if (type === 'warn') span.className += ' log-warn';
-      else if (type === 'err') span.className += ' log-err';
-      else if (type === 'ok') span.className += ' log-ok';
+      if (type === 'sent') span.className += ' term-sent';
+      else if (type === 'warn') span.className += ' term-warn';
+      else if (type === 'err') span.className += ' term-err';
+      else if (type === 'ok') span.className += ' term-ok';
       else {
-        if (text.includes("PASS") || text.includes("SUCCESS") || text.includes("ONLINE") || text.includes("READY")) span.className += ' log-ok';
-        else if (text.includes("FAIL") || text.includes("ERROR")) span.className += ' log-err';
-        else if (text.includes("WARN")) span.className += ' log-warn';
-        else if (text.includes("ESP32 -> EC200U") || text.includes("[INIT]")) span.className += ' log-info';
+        if (text.includes("PASS") || text.includes("SUCCESS") || text.includes("ONLINE") || text.includes("READY")) span.className += ' term-ok';
+        else if (text.includes("FAIL") || text.includes("ERROR")) span.className += ' term-err';
+        else if (text.includes("WARN")) span.className += ' term-warn';
+        else if (text.includes("ESP32 -> EC200U") || text.includes("[INIT]")) span.className += ' term-info';
       }
 
       span.textContent = text;
-      serialTerminal.appendChild(span);
-      if (chkAutoScroll.checked) serialTerminal.scrollTop = serialTerminal.scrollHeight;
+      serialStream.appendChild(span);
+      if (chkAutoScroll.checked) serialStream.scrollTop = serialStream.scrollHeight;
     }
 
-    function appendBuildLine(text, type) {
-      buildOutput.textContent += text;
-      if (chkAutoScroll.checked) buildOutput.scrollTop = buildOutput.scrollHeight;
-    }
-
-    // 9. Send Serial Command
+    // 8. Send Command
     async function sendCmd(cmd) {
       if (!cmd) return;
-      if (!isConnected) { alert("Connect to ESP32 port first."); return; }
+      if (!isConnected) { alert("Connect serial monitor first."); return; }
       try {
         await fetch('/api/send', {
           method: 'POST',
@@ -1296,44 +1362,44 @@
       }
     }
 
-    function submitSerialInput() {
-      const val = serialCmdInput.value.trim();
+    function submitTermInput() {
+      const val = termInput.value.trim();
       if (val) {
         history.push(val);
         historyIdx = history.length;
         sendCmd(val);
-        serialCmdInput.value = '';
+        termInput.value = '';
       }
     }
 
-    serialCmdInput.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') submitSerialInput();
+    termInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') submitTermInput();
       else if (e.key === 'ArrowUp') {
-        if (historyIdx > 0) { historyIdx--; serialCmdInput.value = history[historyIdx]; }
+        if (historyIdx > 0) { historyIdx--; termInput.value = history[historyIdx]; }
       } else if (e.key === 'ArrowDown') {
-        if (historyIdx < history.length - 1) { historyIdx++; serialCmdInput.value = history[historyIdx]; }
-        else { historyIdx = history.length; serialCmdInput.value = ''; }
+        if (historyIdx < history.length - 1) { historyIdx++; termInput.value = history[historyIdx]; }
+        else { historyIdx = history.length; termInput.value = ''; }
       }
     });
 
-    // 10. Console Tab Switching
-    function switchConsoleTab(tab) {
-      document.getElementById('tabBtnSerial').classList.toggle('active', tab === 'serial');
-      document.getElementById('tabBtnBuild').classList.toggle('active', tab === 'build');
-      document.getElementById('viewSerial').classList.toggle('active', tab === 'serial');
-      document.getElementById('viewBuild').classList.toggle('active', tab === 'build');
+    // 9. Panel Tabs (Serial Monitor vs Build Output)
+    function switchPanelTab(tab) {
+      document.getElementById('tabSerial').classList.toggle('active', tab === 'serial');
+      document.getElementById('tabBuild').classList.toggle('active', tab === 'build');
+      document.getElementById('viewSerial').style.display = (tab === 'serial') ? 'flex' : 'none';
+      document.getElementById('viewBuild').style.display = (tab === 'build') ? 'block' : 'none';
     }
 
-    function clearActiveConsole() {
-      if (document.getElementById('viewSerial').classList.contains('active')) {
-        serialTerminal.innerHTML = '';
+    function clearActivePanel() {
+      if (document.getElementById('tabSerial').classList.contains('active')) {
+        serialStream.innerHTML = '';
       } else {
-        buildOutput.textContent = '';
+        buildView.textContent = '';
       }
     }
 
     function exportLog() {
-      const text = serialTerminal.innerText;
+      const text = serialStream.innerText;
       const blob = new Blob([text], { type: 'text/plain' });
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
@@ -1341,27 +1407,20 @@
       a.click();
     }
 
-    // 11. Layout View Mode Switcher
-    function setViewMode(mode) {
-      document.getElementById('viewSplit').classList.toggle('active', mode === 'split');
-      document.getElementById('viewMonitor').classList.toggle('active', mode === 'monitor');
-      document.getElementById('viewEditor').classList.toggle('active', mode === 'editor');
-
-      studioWorkspace.classList.remove('mode-monitor-only', 'mode-editor-only');
-      if (mode === 'monitor') {
-        studioWorkspace.classList.add('mode-monitor-only');
-      } else if (mode === 'editor') {
-        studioWorkspace.classList.add('mode-editor-only');
+    function toggleBottomPanel() {
+      if (bottomPanel.style.height === '35px') {
+        bottomPanel.style.height = '310px';
+      } else {
+        bottomPanel.style.height = '35px';
       }
     }
 
-    // Startup sequence
+    // Startup
     window.addEventListener('DOMContentLoaded', async () => {
       initEditor();
       await loadPorts();
       await loadFileTree();
       startSSE();
-      // Auto-open main.cpp on load
       await openFile('src/main.cpp', 'main.cpp');
     });
   </script>
