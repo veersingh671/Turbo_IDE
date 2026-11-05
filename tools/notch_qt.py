@@ -146,10 +146,11 @@ class BuildWorkerThread(QThread):
     output_line = pyqtSignal(str)
     build_finished = pyqtSignal(bool, str)
 
-    def __init__(self, action="build", port=None):
+    def __init__(self, action="build", port=None, board_env=None):
         super().__init__()
         self.action = action
         self.port = port
+        self.board_env = board_env
 
     def run(self):
         pio_bin = os.path.join(os.path.expanduser("~"), ".platformio", "penv", "Scripts", "pio.exe")
@@ -157,6 +158,8 @@ class BuildWorkerThread(QThread):
             pio_bin = "pio"
 
         cmd = [pio_bin, "run"]
+        if self.board_env:
+            cmd.extend(["-e", self.board_env])
         if self.action == "upload":
             cmd.extend(["--target", "upload"])
             if self.port:
@@ -419,7 +422,12 @@ class DraggableHeaderBar(QWidget):
         self.setCursor(Qt.CursorShape.SizeAllCursor)
 
     def mousePressEvent(self, event):
-        self.main_win.start_drag(event)
+        if event.button() == Qt.MouseButton.LeftButton:
+            child = self.childAt(event.position().toPoint())
+            if child is None or child == self:
+                self.main_win.start_drag(event)
+            else:
+                event.ignore()
 
     def mouseMoveEvent(self, event):
         self.main_win.perform_drag(event)
@@ -479,14 +487,15 @@ class TinyDynamicIslandWindow(QWidget):
             Qt.WindowType.Tool
         )
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+        QApplication.setQuitOnLastWindowClosed(False)
 
         # Dimensions:
         # TINY Pill: 215px wide, 38px high (~2" x 1" camera notch with cute alive eye & equalizer)
         self.pill_w = 215
         self.pill_h = 38
-        # Maximized Glass HUD: 960px wide, 580px high
-        self.hud_w = 960
-        self.hud_h = 580
+        # Maximized Glass HUD: 1040px wide, 640px high (Spacious, beautifully structured!)
+        self.hud_w = 1040
+        self.hud_h = 640
 
         self.init_ui()
         self.init_shortcuts()
@@ -585,7 +594,13 @@ class TinyDynamicIslandWindow(QWidget):
             event.accept()
 
     def mousePressEvent(self, event):
-        self.start_drag(event)
+        if event.button() == Qt.MouseButton.LeftButton:
+            if self.is_expanded:
+                child = self.childAt(event.position().toPoint())
+                if child is not None and child != self and child != self.capsule:
+                    event.ignore()
+                    return
+            self.start_drag(event)
 
     def mouseMoveEvent(self, event):
         self.perform_drag(event)
@@ -718,54 +733,139 @@ class TinyDynamicIslandWindow(QWidget):
         layout.setContentsMargins(18, 8, 18, 14)
         layout.setSpacing(10)
 
-        # Grab Handle at Top Center (Movable)
-        grab_row = QHBoxLayout()
-        grab_row.addStretch()
-        grab_handle = QFrame()
-        grab_handle.setFixedSize(44, 4)
-        grab_handle.setStyleSheet("background-color: rgba(255, 255, 255, 0.3); border-radius: 2px;")
-        grab_row.addWidget(grab_handle)
-        grab_row.addStretch()
-        layout.addLayout(grab_row)
+        # ---------------------------------------------------------------------
+        # ROW 1: TOP TITLE & WINDOW MANAGEMENT BAR (Draggable)
+        # ---------------------------------------------------------------------
+        top_bar = DraggableHeaderBar(self)
+        top_bar_layout = QHBoxLayout(top_bar)
+        top_bar_layout.setContentsMargins(0, 0, 0, 2)
+        top_bar_layout.setSpacing(10)
 
-        # Header Bar (Draggable across screen)
-        header_bar = DraggableHeaderBar(self)
-        h_layout = QHBoxLayout(header_bar)
-        h_layout.setContentsMargins(0, 0, 0, 2)
-        h_layout.setSpacing(8)
+        # Brand Icon & Title
+        brand_icon = CuteAliveLensWidget()
+        brand_icon.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+        top_bar_layout.addWidget(brand_icon)
 
-        badge = QLabel("DYNAMIC HUD")
-        badge.setStyleSheet("""
+        title_lbl = QLabel("IoT Box Dynamic Studio")
+        title_lbl.setStyleSheet("font-size: 13px; font-weight: 800; color: #ffffff;")
+        title_lbl.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+        top_bar_layout.addWidget(title_lbl)
+
+        self.lbl_board_chip = QLabel("ESP32-WROOM-32")
+        self.lbl_board_chip.setStyleSheet("""
             background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #0a84ff, stop:1 #bf5af2);
-            color: #fff; font-size: 10px; font-weight: 800; padding: 3px 8px; border-radius: 6px;
+            color: #fff; font-size: 9.5px; font-weight: 800; padding: 3px 8px; border-radius: 6px;
         """)
-        h_layout.addWidget(badge)
+        self.lbl_board_chip.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+        top_bar_layout.addWidget(self.lbl_board_chip)
 
-        lbl_target = QLabel("ESP32-WROOM-32 + EC200U 4G")
-        lbl_target.setStyleSheet("font-size: 12.5px; font-weight: 700; color: #fff;")
-        h_layout.addWidget(lbl_target)
+        # Grab handle centered in title bar
+        top_bar_layout.addStretch()
+        grab_handle = QFrame()
+        grab_handle.setFixedSize(48, 4)
+        grab_handle.setStyleSheet("background-color: rgba(255, 255, 255, 0.35); border-radius: 2px;")
+        grab_handle.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+        top_bar_layout.addWidget(grab_handle)
+        top_bar_layout.addStretch()
 
-        h_layout.addStretch()
+        # Window controls (cleanly spaced, safely separated from tools!)
+        btn_snap = QPushButton("🎯 Snap Under Camera")
+        btn_snap.setToolTip("Center island under the laptop webcam (Ctrl+0)")
+        btn_snap.setStyleSheet(self.get_translucent_pill_qss())
+        btn_snap.clicked.connect(lambda: self.snap_to_camera(True))
+        top_bar_layout.addWidget(btn_snap)
 
-        # Translucent COM Port Selector
+        btn_switch = QPushButton("🖥️ Switch Monitor")
+        btn_switch.setToolTip("Toggle between Laptop screen and external LG UltraGear monitor (Ctrl+M)")
+        btn_switch.setStyleSheet(self.get_translucent_pill_qss())
+        btn_switch.clicked.connect(self.switch_screen)
+        top_bar_layout.addWidget(btn_switch)
+
+        btn_min = QPushButton("⤡ Minimize to Notch")
+        btn_min.setToolTip("Collapse back to tiny 2x1 dynamic island pill (Esc)")
+        btn_min.setStyleSheet("""
+            QPushButton {
+                background-color: rgba(255, 255, 255, 0.10); color: #fff;
+                border: 1px solid rgba(255, 255, 255, 0.18); border-radius: 8px;
+                padding: 5px 12px; font-weight: 700; font-size: 11px;
+            }
+            QPushButton:hover { background-color: rgba(255, 255, 255, 0.20); }
+        """)
+        btn_min.clicked.connect(self.collapse_hud)
+        top_bar_layout.addWidget(btn_min)
+
+        btn_close_top = QPushButton("✕ Exit")
+        btn_close_top.setToolTip("Close Studio completely")
+        btn_close_top.setStyleSheet("""
+            QPushButton {
+                background-color: rgba(255, 69, 58, 0.2); color: #ff453a;
+                border: 1px solid rgba(255, 69, 58, 0.35); border-radius: 8px;
+                padding: 5px 12px; font-size: 11px; font-weight: 800;
+            }
+            QPushButton:hover { background-color: rgba(255, 69, 58, 0.5); color: #fff; }
+        """)
+        btn_close_top.clicked.connect(self.close_app)
+        top_bar_layout.addWidget(btn_close_top)
+
+        layout.addWidget(top_bar)
+
+        # ---------------------------------------------------------------------
+        # ROW 2: DEDICATED HARDWARE, BOARD & BUILD TOOLBAR
+        # ---------------------------------------------------------------------
+        toolbar = QFrame()
+        toolbar.setStyleSheet("""
+            QFrame {
+                background-color: rgba(20, 20, 28, 0.65);
+                border: 1px solid rgba(255, 255, 255, 0.08);
+                border-radius: 12px;
+                padding: 4px;
+            }
+        """)
+        tb_layout = QHBoxLayout(toolbar)
+        tb_layout.setContentsMargins(10, 6, 10, 6)
+        tb_layout.setSpacing(8)
+
+        # Board Selector (User requested board choice option!)
+        lbl_b = QLabel("Board:")
+        lbl_b.setStyleSheet("font-size: 11px; font-weight: 700; color: #8e8e93;")
+        tb_layout.addWidget(lbl_b)
+
+        self.cb_boards = QComboBox()
+        self.cb_boards.setFixedWidth(200)
+        self.cb_boards.setStyleSheet(self.get_translucent_input_qss())
+        self.cb_boards.addItem("ESP32 Dev Module (WROOM)", "esp32dev")
+        self.cb_boards.addItem("ESP32-S3 DevKit-C", "esp32-s3-devkitc-1")
+        self.cb_boards.addItem("ESP32-C3 DevKit-M", "esp32-c3-devkitm-1")
+        self.cb_boards.addItem("NodeMCU-32S", "nodemcu-32s")
+        self.cb_boards.addItem("ESP32-CAM AI-Thinker", "esp32cam")
+        self.cb_boards.currentIndexChanged.connect(self.on_board_changed)
+        tb_layout.addWidget(self.cb_boards)
+
+        # Port Selector
+        lbl_p = QLabel("Port:")
+        lbl_p.setStyleSheet("font-size: 11px; font-weight: 700; color: #8e8e93;")
+        tb_layout.addWidget(lbl_p)
+
         self.cb_ports = QComboBox()
-        self.cb_ports.setFixedWidth(180)
+        self.cb_ports.setFixedWidth(160)
         self.cb_ports.setStyleSheet(self.get_translucent_input_qss())
-        h_layout.addWidget(self.cb_ports)
+        tb_layout.addWidget(self.cb_ports)
 
         btn_refresh = QPushButton("🔄")
         btn_refresh.setFixedWidth(28)
+        btn_refresh.setToolTip("Refresh COM ports")
         btn_refresh.setStyleSheet(self.get_translucent_pill_qss())
         btn_refresh.clicked.connect(self.refresh_ports)
-        h_layout.addWidget(btn_refresh)
+        tb_layout.addWidget(btn_refresh)
 
         # Baud
         self.cb_baud = QComboBox()
-        self.cb_baud.addItems(["115200", "9600", "57600", "230400"])
+        self.cb_baud.setFixedWidth(90)
+        self.cb_baud.addItems(["115200", "9600", "57600", "230400", "921600"])
         self.cb_baud.setStyleSheet(self.get_translucent_input_qss())
-        h_layout.addWidget(self.cb_baud)
+        tb_layout.addWidget(self.cb_baud)
 
-        # Connect Button
+        # Connect
         self.btn_connect = QPushButton("🔌 Connect")
         self.btn_connect.setStyleSheet("""
             QPushButton {
@@ -775,79 +875,42 @@ class TinyDynamicIslandWindow(QWidget):
             QPushButton:hover { background-color: #0071e3; }
         """)
         self.btn_connect.clicked.connect(self.toggle_connection)
-        h_layout.addWidget(self.btn_connect)
+        tb_layout.addWidget(self.btn_connect)
 
-        # Fast Build
+        tb_layout.addStretch()
+
+        # Build & Upload Tools
         btn_build = QPushButton("🔨 Build")
+        btn_build.setToolTip("Incremental fast compile (Ctrl+B)")
         btn_build.setStyleSheet(self.get_translucent_pill_qss())
         btn_build.clicked.connect(self.trigger_build)
-        h_layout.addWidget(btn_build)
+        tb_layout.addWidget(btn_build)
 
-        # Fast Upload
         btn_upload = QPushButton("⚡ Upload")
+        btn_upload.setToolTip("Flash firmware to target board (Ctrl+U)")
         btn_upload.setStyleSheet("""
             QPushButton {
                 background-color: #30d158; color: #000; border: none;
-                border-radius: 8px; padding: 5px 12px; font-weight: 800; font-size: 11.5px;
+                border-radius: 8px; padding: 5px 14px; font-weight: 800; font-size: 11.5px;
             }
             QPushButton:hover { background-color: #28b84d; }
         """)
         btn_upload.clicked.connect(self.trigger_upload)
-        h_layout.addWidget(btn_upload)
+        tb_layout.addWidget(btn_upload)
 
-        # Hardware Reset
-        btn_reset = QPushButton("🔄 Reset")
+        btn_reset = QPushButton("🔄 Reset ESP32")
+        btn_reset.setToolTip("Pulse DTR/RTS to restart microcontroller")
         btn_reset.setStyleSheet(self.get_translucent_pill_qss())
         btn_reset.clicked.connect(self.trigger_reset)
-        h_layout.addWidget(btn_reset)
+        tb_layout.addWidget(btn_reset)
 
-        # Unlock Port
-        btn_unlock = QPushButton("🔓 Unlock")
+        btn_unlock = QPushButton("🔓 Unlock COM")
+        btn_unlock.setToolTip("Kill any stuck monitor/build process locking COM port")
         btn_unlock.setStyleSheet(self.get_translucent_pill_qss())
         btn_unlock.clicked.connect(self.free_conflicting_ports)
-        h_layout.addWidget(btn_unlock)
+        tb_layout.addWidget(btn_unlock)
 
-        # Multi-Monitor Snap & Switch
-        btn_snap = QPushButton("🎯 Snap Under Camera")
-        btn_snap.setToolTip("Snap back directly under the laptop camera on primary monitor")
-        btn_snap.setStyleSheet(self.get_translucent_pill_qss())
-        btn_snap.clicked.connect(lambda: self.snap_to_camera(True))
-        h_layout.addWidget(btn_snap)
-
-        btn_switch = QPushButton("🖥️ Switch Monitor")
-        btn_switch.setToolTip("Toggle between Laptop screen and external LG UltraGear monitor")
-        btn_switch.setStyleSheet(self.get_translucent_pill_qss())
-        btn_switch.clicked.connect(self.switch_screen)
-        h_layout.addWidget(btn_switch)
-
-        # Minimize back to Tiny Island
-        btn_min = QPushButton("⤡ Minimize")
-        btn_min.setStyleSheet("""
-            QPushButton {
-                background-color: rgba(255, 255, 255, 0.12); color: #fff;
-                border: 1px solid rgba(255, 255, 255, 0.18); border-radius: 8px;
-                padding: 5px 12px; font-weight: 700; font-size: 11.5px;
-            }
-            QPushButton:hover { background-color: rgba(255, 255, 255, 0.22); }
-        """)
-        btn_min.clicked.connect(self.collapse_hud)
-        h_layout.addWidget(btn_min)
-
-        # Close
-        btn_close_top = QPushButton("✕")
-        btn_close_top.setFixedSize(26, 26)
-        btn_close_top.setStyleSheet("""
-            QPushButton {
-                background-color: rgba(255, 69, 58, 0.2); color: #ff453a;
-                border: 1px solid rgba(255, 69, 58, 0.4); border-radius: 8px;
-                font-size: 12px; font-weight: 800;
-            }
-            QPushButton:hover { background-color: rgba(255, 69, 58, 0.4); }
-        """)
-        btn_close_top.clicked.connect(self.close_app)
-        h_layout.addWidget(btn_close_top)
-
-        layout.addWidget(header_bar)
+        layout.addWidget(toolbar)
 
         # Translucent Tab Widget
         self.tabs_main = QTabWidget()
@@ -903,9 +966,9 @@ class TinyDynamicIslandWindow(QWidget):
         sb_comp.setStyleSheet("font-size: 11px; color: #30d158; font-weight: 700;")
         sb_layout.addWidget(sb_comp)
 
-        sb_part = QLabel("FLASH: 3MB HUGE APP | ESP32-WROOM-32")
-        sb_part.setStyleSheet("font-size: 11px; color: #8e8e93;")
-        sb_layout.addWidget(sb_part)
+        self.sb_part = QLabel("FLASH: 3MB HUGE APP | ESP32-WROOM-32")
+        self.sb_part.setStyleSheet("font-size: 11px; color: #8e8e93;")
+        sb_layout.addWidget(self.sb_part)
 
         layout.addLayout(sb_layout)
 
@@ -1142,6 +1205,8 @@ class TinyDynamicIslandWindow(QWidget):
         macro_row.addStretch()
         layout.addLayout(macro_row)
 
+        return panel
+
     # -------------------------------------------------------------------------
     # TAB 3: QUICK CONFIG & BUILD OUTPUT
     # -------------------------------------------------------------------------
@@ -1326,8 +1391,24 @@ class TinyDynamicIslandWindow(QWidget):
         self.anim.start()
 
     def close_app(self):
-        self.serial_thread.disconnect_port()
-        QApplication.quit()
+        reply = QMessageBox.question(
+            self,
+            "Exit IoT Box Studio",
+            "Are you sure you want to exit IoT Box Dynamic Studio?\n(Click 'No' to stay open, or 'Minimize' to hide into camera notch)",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No
+        )
+        if reply == QMessageBox.StandardButton.Yes:
+            self.serial_thread.disconnect_port()
+            QApplication.quit()
+
+    def on_board_changed(self, idx):
+        board_id = self.cb_boards.currentData()
+        board_name = self.cb_boards.currentText()
+        short_name = board_name.split('(')[0].strip()
+        self.lbl_board_chip.setText(short_name)
+        self.sb_part.setText(f"TARGET: {board_name} [{board_id}]")
+        self.on_serial_line(f"🎯 Target Board switched to: {board_name} ({board_id})\n", "info")
 
     # -------------------------------------------------------------------------
     # HARDWARE & SERIAL METHODS
@@ -1467,8 +1548,9 @@ class TinyDynamicIslandWindow(QWidget):
         self.tabs_main.setCurrentIndex(2)
         self.mini_lens.set_mood("BUSY")
         self.build_console.clear()
-        self.build_console.append("🔨 Starting fast PlatformIO incremental compile...\n")
-        self.build_worker = BuildWorkerThread(action="build")
+        env = self.cb_boards.currentData() or "esp32dev"
+        self.build_console.append(f"🔨 Starting PlatformIO incremental compile for [{env}]...\n")
+        self.build_worker = BuildWorkerThread(action="build", board_env=env)
         self.build_worker.output_line.connect(self.build_console.append)
         self.build_worker.build_finished.connect(self.on_build_done)
         self.build_worker.start()
@@ -1480,12 +1562,13 @@ class TinyDynamicIslandWindow(QWidget):
 
         was_connected = self.serial_thread.running
         port = self.cb_ports.currentData()
+        env = self.cb_boards.currentData() or "esp32dev"
         if was_connected:
             self.serial_thread.disconnect_port()
             self.build_console.append("🔌 Released COM port lock for upload...\n")
 
-        self.build_console.append(f"⚡ Flashing ESP32 via PlatformIO [Target: {port or 'Auto'}]...\n")
-        self.upload_worker = BuildWorkerThread(action="upload", port=port)
+        self.build_console.append(f"⚡ Flashing target via PlatformIO [Board: {env} | Port: {port or 'Auto'}]...\n")
+        self.upload_worker = BuildWorkerThread(action="upload", port=port, board_env=env)
         self.upload_worker.output_line.connect(self.build_console.append)
         self.upload_worker.build_finished.connect(lambda ok, msg: self.on_upload_done(ok, msg, was_connected, port))
         self.upload_worker.start()
@@ -1596,6 +1679,7 @@ class TinyDynamicIslandWindow(QWidget):
 
 def main():
     app = QApplication(sys.argv)
+    app.setQuitOnLastWindowClosed(False)
     app.setStyle("Fusion")
 
     window = TinyDynamicIslandWindow()
