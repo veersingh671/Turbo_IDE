@@ -3,11 +3,11 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>IoT Box Studio - Fast PlatformIO Desktop IDE & Monitor</title>
+  <title>IoT Box Linux Studio & Diagnostic Monitor</title>
 
-  <!-- CodeMirror Editor (Light Theme) -->
+  <!-- CodeMirror Editor (Dark Linux Monokai/Dracula style) -->
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.css">
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/theme/eclipse.min.css">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/theme/dracula.min.css">
   <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/clike/clike.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/edit/matchbrackets.min.js"></script>
@@ -15,36 +15,36 @@
 
   <style>
     :root {
-      --bg-body: #f8fafc;
-      --bg-panel: #ffffff;
-      --bg-card: #f1f5f9;
-      --border-color: #e2e8f0;
-      --border-focus: #2563eb;
-      --text-main: #0f172a;
-      --text-muted: #64748b;
-      --primary-blue: #2563eb;
-      --primary-blue-hover: #1d4ed8;
-      --accent-green: #059669;
-      --accent-green-hover: #047857;
-      --accent-green-bg: #ecfdf5;
-      --accent-red: #dc2626;
-      --accent-red-bg: #fef2f2;
-      --accent-amber: #d97706;
-      --accent-amber-bg: #fffbeb;
-      --terminal-bg: #ffffff;
-      --terminal-text: #1e293b;
+      --bg-base: #090c15;
+      --bg-panel: #0f1523;
+      --bg-card: #151d2f;
+      --bg-card-hover: #1c263c;
+      --border-line: #1e293b;
+      --border-glow: #00e5ff;
+      --text-bright: #f8fafc;
+      --text-dim: #94a3b8;
+      --text-dark: #64748b;
+
+      /* Linux Colorful Neon Palette */
+      --neon-cyan: #00e5ff;
+      --neon-green: #00ff9d;
+      --neon-purple: #c084fc;
+      --neon-amber: #f59e0b;
+      --neon-red: #ff3366;
+      --neon-blue: #38bdf8;
+      --tux-gold: #facc15;
     }
 
     * {
       box-sizing: border-box;
       margin: 0;
       padding: 0;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "JetBrains Mono", monospace;
     }
 
     body {
-      background: var(--bg-body);
-      color: var(--text-main);
+      background: var(--bg-base);
+      color: var(--text-bright);
       height: 100vh;
       display: flex;
       flex-direction: column;
@@ -52,37 +52,65 @@
       user-select: none;
     }
 
+    /* Animated Ambient Glow in Background */
+    body::before {
+      content: '';
+      position: absolute;
+      top: -100px;
+      left: 20%;
+      width: 500px;
+      height: 250px;
+      background: radial-gradient(circle, rgba(0, 229, 255, 0.08) 0%, rgba(192, 132, 252, 0.04) 50%, transparent 80%);
+      filter: blur(60px);
+      pointer-events: none;
+      z-index: 1;
+      animation: ambientFloat 14s ease-in-out infinite alternate;
+    }
+
+    @keyframes ambientFloat {
+      0% { transform: translate(0, 0) scale(1); }
+      100% { transform: translate(80px, 40px) scale(1.15); }
+    }
+
     /* Top Navigation Toolbar */
     .top-toolbar {
-      background: var(--bg-panel);
-      border-bottom: 1px solid var(--border-color);
-      padding: 8px 16px;
+      background: rgba(15, 21, 35, 0.85);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border-line);
+      padding: 9px 18px;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 12px;
-      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
-      z-index: 10;
+      gap: 14px;
+      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.5);
+      z-index: 20;
     }
 
     .brand-section {
       display: flex;
       align-items: center;
-      gap: 10px;
+      gap: 12px;
       font-weight: 700;
       font-size: 14px;
-      color: var(--text-main);
-    }
-
-    .brand-section .badge {
-      background: linear-gradient(135deg, #2563eb, #3b82f6);
-      color: #fff;
-      padding: 3px 8px;
-      border-radius: 4px;
-      font-size: 11px;
-      font-weight: 800;
       letter-spacing: 0.5px;
     }
+
+    .linux-prompt {
+      background: #111827;
+      border: 1px solid #1f2937;
+      padding: 4px 10px;
+      border-radius: 6px;
+      font-size: 11.5px;
+      font-family: "JetBrains Mono", monospace;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      box-shadow: inset 0 1px 3px rgba(0,0,0,0.5);
+    }
+    .prompt-user { color: var(--neon-green); font-weight: 700; }
+    .prompt-at { color: var(--text-dim); }
+    .prompt-host { color: var(--neon-cyan); font-weight: 700; }
+    .prompt-cmd { color: var(--tux-gold); }
 
     .actions-group {
       display: flex;
@@ -91,19 +119,19 @@
     }
 
     button, select, input {
-      background: var(--bg-panel);
-      color: var(--text-main);
-      border: 1px solid var(--border-color);
+      background: var(--bg-card);
+      color: var(--text-bright);
+      border: 1px solid var(--border-line);
       padding: 6px 12px;
       border-radius: 6px;
-      font-size: 12.5px;
+      font-size: 12px;
       outline: none;
-      transition: all 0.15s;
+      transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
     }
 
     select:focus, input:focus {
-      border-color: var(--border-focus);
-      box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.15);
+      border-color: var(--neon-cyan);
+      box-shadow: 0 0 10px rgba(0, 229, 255, 0.25);
     }
 
     button {
@@ -112,105 +140,158 @@
       display: inline-flex;
       align-items: center;
       gap: 6px;
+      position: relative;
+      overflow: hidden;
     }
 
     button:hover {
-      background: #f8fafc;
-      border-color: #cbd5e1;
+      transform: translateY(-1.5px);
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
     }
 
     button:active {
-      transform: translateY(1px);
+      transform: translateY(0);
     }
 
-    .btn-build {
-      background: #eff6ff;
-      color: var(--primary-blue);
-      border: 1px solid #bfdbfe;
+    /* Action Buttons with Colorful Neon Borders & Glow */
+    .btn-verify {
+      background: linear-gradient(135deg, rgba(0, 229, 255, 0.15), rgba(6, 182, 212, 0.05));
+      color: var(--neon-cyan);
+      border: 1px solid rgba(0, 229, 255, 0.4);
     }
-    .btn-build:hover {
-      background: #dbeafe;
+    .btn-verify:hover {
+      background: linear-gradient(135deg, rgba(0, 229, 255, 0.25), rgba(6, 182, 212, 0.15));
+      border-color: var(--neon-cyan);
+      box-shadow: 0 0 14px rgba(0, 229, 255, 0.35);
     }
 
     .btn-upload {
-      background: var(--accent-green);
-      color: #ffffff;
-      border: 1px solid var(--accent-green);
+      background: linear-gradient(135deg, #059669, #10b981);
+      color: #000000;
+      font-weight: 800;
+      border: 1px solid var(--neon-green);
+      box-shadow: 0 0 10px rgba(16, 185, 129, 0.3);
     }
     .btn-upload:hover {
-      background: var(--accent-green-hover);
-      box-shadow: 0 2px 6px rgba(5, 150, 105, 0.25);
+      background: linear-gradient(135deg, #10b981, #00ff9d);
+      box-shadow: 0 0 18px rgba(0, 255, 157, 0.5);
     }
 
     .btn-connect {
-      background: var(--primary-blue);
-      color: #ffffff;
-      border: 1px solid var(--primary-blue);
+      background: linear-gradient(135deg, rgba(192, 132, 252, 0.15), rgba(168, 85, 247, 0.05));
+      color: var(--neon-purple);
+      border: 1px solid rgba(192, 132, 252, 0.4);
     }
     .btn-connect:hover {
-      background: var(--primary-blue-hover);
+      background: linear-gradient(135deg, rgba(192, 132, 252, 0.25), rgba(168, 85, 247, 0.15));
+      border-color: var(--neon-purple);
+      box-shadow: 0 0 12px rgba(192, 132, 252, 0.35);
     }
 
     .btn-disconnect {
-      background: var(--accent-red-bg);
-      color: var(--accent-red);
-      border: 1px solid #fecaca;
+      background: rgba(255, 51, 102, 0.15);
+      color: var(--neon-red);
+      border: 1px solid rgba(255, 51, 102, 0.4);
+    }
+    .btn-disconnect:hover {
+      background: rgba(255, 51, 102, 0.25);
+      box-shadow: 0 0 12px rgba(255, 51, 102, 0.4);
     }
 
+    /* Animated Pulsing Status Pill */
     .status-pill {
       display: inline-flex;
       align-items: center;
-      gap: 6px;
-      padding: 4px 10px;
-      border-radius: 16px;
-      font-size: 11.5px;
-      font-weight: 600;
-      background: #f1f5f9;
-      color: var(--text-muted);
-      border: 1px solid var(--border-color);
+      gap: 8px;
+      padding: 4px 12px;
+      border-radius: 20px;
+      font-size: 11px;
+      font-weight: 700;
+      font-family: monospace;
+      background: rgba(239, 68, 68, 0.1);
+      color: var(--neon-red);
+      border: 1px solid rgba(239, 68, 68, 0.3);
+      transition: all 0.3s;
     }
 
     .status-pill.connected {
-      background: var(--accent-green-bg);
-      color: var(--accent-green);
-      border-color: #a7f3d0;
+      background: rgba(0, 255, 157, 0.1);
+      color: var(--neon-green);
+      border-color: rgba(0, 255, 157, 0.35);
     }
 
     .status-dot {
-      width: 7px;
-      height: 7px;
+      width: 8px;
+      height: 8px;
       border-radius: 50%;
       background: currentColor;
+      box-shadow: 0 0 8px currentColor;
+    }
+    .status-pill.connected .status-dot {
+      animation: pulseGlow 1.8s infinite;
     }
 
-    /* Main IDE Layout Split */
+    @keyframes pulseGlow {
+      0%, 100% { transform: scale(1); opacity: 1; filter: drop-shadow(0 0 2px var(--neon-green)); }
+      50% { transform: scale(1.35); opacity: 0.75; filter: drop-shadow(0 0 8px var(--neon-green)); }
+    }
+
+    /* Layout View Switcher Buttons */
+    .view-mode-group {
+      display: flex;
+      background: var(--bg-card);
+      border-radius: 6px;
+      padding: 2px;
+      border: 1px solid var(--border-line);
+      gap: 2px;
+    }
+
+    .view-mode-btn {
+      background: transparent;
+      border: none;
+      padding: 4px 8px;
+      font-size: 11px;
+      border-radius: 4px;
+      color: var(--text-dim);
+    }
+    .view-mode-btn.active {
+      background: #1f293d;
+      color: var(--neon-cyan);
+      font-weight: 700;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.4);
+    }
+
+    /* Main IDE Workspace Split */
     .studio-workspace {
       display: flex;
       flex: 1;
       overflow: hidden;
+      position: relative;
+      z-index: 5;
     }
 
-    /* File Explorer Sidebar */
+    /* Left Project File Explorer */
     .file-explorer {
-      width: 220px;
+      width: 230px;
       background: var(--bg-panel);
-      border-right: 1px solid var(--border-color);
+      border-right: 1px solid var(--border-line);
       display: flex;
       flex-direction: column;
       overflow-y: auto;
+      transition: all 0.25s ease;
     }
 
     .explorer-header {
       padding: 10px 14px;
       font-size: 11px;
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 0.6px;
-      color: var(--text-muted);
-      border-bottom: 1px solid var(--border-color);
+      font-weight: 800;
+      letter-spacing: 0.8px;
+      color: var(--neon-cyan);
+      border-bottom: 1px solid var(--border-line);
       display: flex;
       align-items: center;
       justify-content: space-between;
+      background: rgba(0,0,0,0.2);
     }
 
     .file-tree {
@@ -221,8 +302,8 @@
     .tree-folder {
       padding: 6px 14px;
       font-size: 12px;
-      font-weight: 600;
-      color: #334155;
+      font-weight: 700;
+      color: var(--neon-purple);
       display: flex;
       align-items: center;
       gap: 6px;
@@ -232,24 +313,25 @@
     .tree-file {
       padding: 5px 14px 5px 28px;
       font-size: 12px;
-      color: #475569;
+      color: var(--text-dim);
       display: flex;
       align-items: center;
-      gap: 6px;
+      gap: 7px;
       cursor: pointer;
       transition: all 0.15s;
     }
 
     .tree-file:hover {
-      background: #f1f5f9;
-      color: var(--primary-blue);
+      background: rgba(0, 229, 255, 0.08);
+      color: var(--text-bright);
+      padding-left: 31px;
     }
 
     .tree-file.active {
-      background: #eff6ff;
-      color: var(--primary-blue);
-      font-weight: 600;
-      border-left: 3px solid var(--primary-blue);
+      background: rgba(0, 229, 255, 0.15);
+      color: var(--neon-cyan);
+      font-weight: 700;
+      border-left: 3px solid var(--neon-cyan);
       padding-left: 25px;
     }
 
@@ -258,15 +340,15 @@
       flex: 1;
       display: flex;
       flex-direction: column;
-      background: #ffffff;
-      border-right: 1px solid var(--border-color);
+      background: #0d111a;
+      border-right: 1px solid var(--border-line);
       position: relative;
     }
 
     /* Editor Tabs */
     .editor-tabs {
-      background: #f8fafc;
-      border-bottom: 1px solid var(--border-color);
+      background: #0b0e16;
+      border-bottom: 1px solid var(--border-line);
       display: flex;
       align-items: center;
       overflow-x: auto;
@@ -280,18 +362,25 @@
       padding: 0 14px;
       height: 100%;
       font-size: 12px;
-      color: var(--text-muted);
-      border-right: 1px solid var(--border-color);
+      color: var(--text-dim);
+      border-right: 1px solid var(--border-line);
       cursor: pointer;
-      background: #f8fafc;
+      background: #0b0e16;
       white-space: nowrap;
+      transition: all 0.15s;
+    }
+
+    .editor-tab:hover {
+      background: #111723;
+      color: var(--text-bright);
     }
 
     .editor-tab.active {
-      background: #ffffff;
-      color: var(--text-main);
-      font-weight: 600;
-      border-bottom: 2px solid var(--primary-blue);
+      background: #151d2f;
+      color: var(--neon-cyan);
+      font-weight: 700;
+      border-bottom: 2px solid var(--neon-cyan);
+      box-shadow: inset 0 2px 6px rgba(0, 229, 255, 0.1);
     }
 
     .tab-close {
@@ -302,17 +391,19 @@
       display: flex;
       align-items: center;
       justify-content: center;
+      color: var(--text-dark);
     }
     .tab-close:hover {
-      background: #e2e8f0;
-      color: var(--accent-red);
+      background: rgba(255, 51, 102, 0.2);
+      color: var(--neon-red);
     }
 
     .tab-dirty-indicator {
       width: 7px;
       height: 7px;
       border-radius: 50%;
-      background: var(--primary-blue);
+      background: var(--tux-gold);
+      box-shadow: 0 0 6px var(--tux-gold);
     }
 
     /* Editor Canvas */
@@ -324,38 +415,36 @@
 
     .CodeMirror {
       height: 100%;
-      font-family: "Cascadia Code", "Consolas", monospace;
+      font-family: "JetBrains Mono", "Cascadia Code", "Consolas", monospace;
       font-size: 13px;
-      line-height: 1.5;
-      background: #ffffff;
+      line-height: 1.55;
+      background: #0d111a;
+      color: #f8fafc;
+    }
+    .CodeMirror-gutters {
+      background: #0a0d15;
+      border-right: 1px solid var(--border-line);
+    }
+    .CodeMirror-linenumber {
+      color: #475569;
+    }
+    .CodeMirror-activeline-background {
+      background: rgba(255, 255, 255, 0.03);
     }
 
-    .fallback-textarea {
-      display: none;
-      width: 100%;
-      height: 100%;
-      padding: 12px;
-      font-family: "Cascadia Code", "Consolas", monospace;
-      font-size: 13px;
-      line-height: 1.5;
-      border: none;
-      outline: none;
-      resize: none;
-      white-space: pre;
-    }
-
-    /* Bottom Console Panel (Split Tabs) */
+    /* Bottom Console Drawer (Split Console) */
     .bottom-console {
-      height: 320px;
-      background: #ffffff;
-      border-top: 1px solid var(--border-color);
+      height: 330px;
+      background: #0c0f18;
+      border-top: 1px solid var(--border-line);
       display: flex;
       flex-direction: column;
+      transition: height 0.25s cubic-bezier(0.4, 0, 0.2, 1);
     }
 
     .console-header-tabs {
-      background: #f8fafc;
-      border-bottom: 1px solid var(--border-color);
+      background: #0a0d15;
+      border-bottom: 1px solid var(--border-line);
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -365,7 +454,7 @@
 
     .console-tab-buttons {
       display: flex;
-      gap: 4px;
+      gap: 6px;
       height: 100%;
     }
 
@@ -373,18 +462,19 @@
       background: transparent;
       border: none;
       font-size: 12px;
-      font-weight: 600;
-      color: var(--text-muted);
-      padding: 0 12px;
+      font-weight: 700;
+      color: var(--text-dim);
+      padding: 0 14px;
       height: 100%;
       border-bottom: 2px solid transparent;
       border-radius: 0;
+      transition: all 0.2s;
     }
 
     .console-tab-btn.active {
-      color: var(--primary-blue);
-      border-bottom-color: var(--primary-blue);
-      background: #ffffff;
+      color: var(--neon-cyan);
+      border-bottom-color: var(--neon-cyan);
+      background: #0f1523;
     }
 
     .console-views {
@@ -398,144 +488,212 @@
       height: 100%;
       flex-direction: column;
     }
-
     .console-pane.active {
       display: flex;
     }
 
-    /* Serial Monitor Inside Console */
+    /* Serial Monitor Workspace Inside Console */
     .serial-split {
       display: flex;
       flex: 1;
       overflow: hidden;
     }
 
+    /* Colorful Quick Actions Dock */
     .quick-actions-bar {
-      width: 180px;
-      background: #f8fafc;
-      border-right: 1px solid var(--border-color);
+      width: 200px;
+      background: #0a0d15;
+      border-right: 1px solid var(--border-line);
       overflow-y: auto;
-      padding: 8px;
+      padding: 10px;
       display: flex;
       flex-direction: column;
-      gap: 4px;
+      gap: 5px;
     }
+
+    .category-label {
+      font-size: 9.5px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+      margin-top: 5px;
+      margin-bottom: 2px;
+      padding-left: 3px;
+    }
+    .cat-cellular { color: var(--neon-cyan); }
+    .cat-audio { color: var(--neon-purple); }
+    .cat-status { color: var(--neon-green); }
 
     .action-btn {
       width: 100%;
       text-align: left;
       font-size: 11px;
-      padding: 5px 8px;
-      background: #ffffff;
-      border: 1px solid var(--border-color);
-      border-radius: 4px;
+      padding: 6px 9px;
+      background: #111623;
+      border: 1px solid #1a2235;
+      border-radius: 5px;
       display: flex;
+      align-items: center;
       justify-content: space-between;
+      color: var(--text-bright);
     }
 
     .action-btn:hover {
-      border-color: var(--primary-blue);
-      color: var(--primary-blue);
+      background: #182236;
+      border-color: var(--neon-cyan);
+      color: #ffffff;
+      box-shadow: 0 0 10px rgba(0, 229, 255, 0.2);
     }
 
+    .action-btn .cmd-hint {
+      font-size: 9.5px;
+      color: var(--text-dim);
+      background: rgba(255, 255, 255, 0.05);
+      padding: 1px 5px;
+      border-radius: 3px;
+      font-family: monospace;
+    }
+
+    .btn-tone { border-left: 3px solid var(--neon-purple); }
+    .btn-diag { border-left: 3px solid var(--neon-cyan); }
+    .btn-speed { border-left: 3px solid #f43f5e; }
+    .btn-pwr { border-left: 3px solid var(--neon-amber); }
+
+    /* Terminal Body Output */
     .terminal-body {
       flex: 1;
       overflow-y: auto;
-      padding: 12px;
-      font-family: "Cascadia Code", "Consolas", monospace;
+      padding: 14px;
+      font-family: "JetBrains Mono", "Cascadia Code", monospace;
       font-size: 12.5px;
       line-height: 1.5;
-      color: var(--terminal-text);
-      background: #ffffff;
+      color: #cbd5e1;
+      background: #080b12;
       white-space: pre-wrap;
       word-break: break-all;
       user-select: text;
     }
 
     .terminal-body::-webkit-scrollbar {
-      width: 8px;
+      width: 7px;
     }
     .terminal-body::-webkit-scrollbar-thumb {
-      background: #cbd5e1;
+      background: #1e293b;
       border-radius: 4px;
     }
 
+    /* Terminal Color Classes */
     .log-line { display: block; }
-    .log-ok { color: var(--accent-green); font-weight: 600; }
-    .log-err { color: var(--accent-red); font-weight: 600; }
-    .log-warn { color: var(--accent-amber); }
-    .log-info { color: var(--primary-blue); }
-    .log-sent { color: #7c3aed; font-weight: 600; }
-    .log-time { color: #94a3b8; font-size: 11px; margin-right: 6px; }
+    .log-ok { color: var(--neon-green); font-weight: 700; text-shadow: 0 0 8px rgba(0, 255, 157, 0.4); }
+    .log-err { color: var(--neon-red); font-weight: 700; text-shadow: 0 0 8px rgba(255, 51, 102, 0.4); }
+    .log-warn { color: var(--neon-amber); }
+    .log-info { color: var(--neon-cyan); font-weight: 600; }
+    .log-sent { color: var(--neon-purple); font-weight: 700; }
+    .log-time { color: #475569; font-size: 11px; margin-right: 6px; }
 
+    /* Terminal Input Bar (Linux Prompt Style) */
     .serial-input-bar {
-      border-top: 1px solid var(--border-color);
-      padding: 6px 12px;
+      border-top: 1px solid var(--border-line);
+      padding: 8px 14px;
       display: flex;
       align-items: center;
-      gap: 8px;
-      background: #f8fafc;
+      gap: 10px;
+      background: #0a0d15;
+    }
+
+    .term-prompt-label {
+      color: var(--neon-green);
+      font-family: monospace;
+      font-weight: 800;
+      font-size: 13px;
     }
 
     .serial-input-box {
       flex: 1;
       font-family: monospace;
-      font-size: 12px;
-      padding: 6px 10px;
+      font-size: 12.5px;
+      padding: 7px 12px;
+      background: #111623;
+      border: 1px solid var(--border-line);
+      color: #fff;
     }
 
     /* Build Console Pane */
     .build-output-box {
       flex: 1;
       overflow-y: auto;
-      padding: 12px;
-      font-family: "Cascadia Code", "Consolas", monospace;
+      padding: 14px;
+      font-family: "JetBrains Mono", monospace;
       font-size: 12px;
       line-height: 1.45;
-      color: #334155;
-      background: #fafafa;
+      color: #cbd5e1;
+      background: #080b12;
       white-space: pre-wrap;
       word-break: break-all;
       user-select: text;
     }
 
-    /* Bottom Status Bar */
+    /* Status Bar at Bottom */
     .bottom-status-bar {
-      background: #f1f5f9;
-      border-top: 1px solid var(--border-color);
-      padding: 4px 14px;
+      background: #07090f;
+      border-top: 1px solid var(--border-line);
+      padding: 4px 16px;
       display: flex;
       align-items: center;
       justify-content: space-between;
       font-size: 11px;
-      color: var(--text-muted);
+      font-family: monospace;
+      color: var(--text-dim);
       height: 26px;
+      z-index: 20;
+    }
+
+    /* Fullscreen Monitor Mode & Split Modes */
+    .mode-monitor-only .file-explorer,
+    .mode-monitor-only .editor-canvas,
+    .mode-monitor-only .editor-tabs {
+      display: none !important;
+    }
+    .mode-monitor-only .bottom-console {
+      height: 100% !important;
+      border-top: none;
+    }
+
+    .mode-editor-only .bottom-console {
+      height: 38px !important;
+    }
+    .mode-editor-only .console-views {
+      display: none !important;
     }
   </style>
 </head>
 <body>
 
-  <!-- Top Toolbar -->
+  <!-- Top Toolbar Navigation -->
   <header class="top-toolbar">
+    
     <div class="brand-section">
-      <span class="badge">⚡ STUDIO</span>
-      <span>IOT BOX PLATFORMIO IDE</span>
+      <div class="linux-prompt">
+        <span class="prompt-user">veer</span><span class="prompt-at">@</span><span class="prompt-host">iotbox</span><span class="prompt-at">:</span><span class="prompt-cmd">~$</span>
+      </div>
     </div>
 
-    <!-- Main Build, Upload, and Port Controls -->
+    <!-- Actions & Build / Port Group -->
     <div class="actions-group">
-      <button id="btnBuild" class="btn-build" title="Incremental fast compilation (Ctrl+B)">
+      
+      <!-- One-Click Fast Build & Flash -->
+      <button id="btnBuild" class="btn-verify" title="Verify / Fast Compile via PlatformIO (Ctrl+B)">
         🔨 Verify (Build)
       </button>
 
-      <button id="btnUpload" class="btn-upload" title="Compile and Flash ESP32 (Ctrl+U)">
+      <button id="btnUpload" class="btn-upload" title="Fast Flash ESP32 via PlatformIO (Ctrl+U)">
         ⚡ Upload (Flash)
       </button>
 
-      <div style="width: 1px; height: 22px; background: var(--border-color); margin: 0 4px;"></div>
+      <div style="width: 1px; height: 20px; background: var(--border-line); margin: 0 4px;"></div>
 
-      <!-- Auto-Detected Port Dropdown -->
-      <select id="portSelect" title="Select Connected Hardware COM Port" style="font-weight: 600;">
+      <!-- Live Scanned Port Dropdown -->
+      <select id="portSelect" title="Select Connected Hardware COM Port" style="font-weight: 700; color: var(--neon-cyan);">
         <option value="">Scanning COM ports...</option>
       </select>
 
@@ -544,27 +702,37 @@
       </button>
 
       <select id="baudSelect">
-        <option value="115200" selected>115200 baud</option>
-        <option value="9600">9600 baud</option>
-        <option value="57600">57600 baud</option>
-        <option value="230400">230400 baud</option>
-        <option value="460800">460800 baud</option>
-        <option value="921600">921600 baud</option>
+        <option value="115200" selected>115200</option>
+        <option value="9600">9600</option>
+        <option value="57600">57600</option>
+        <option value="230400">230400</option>
+        <option value="460800">460800</option>
+        <option value="921600">921600</option>
       </select>
 
       <button id="btnConnect" class="btn-connect">🔌 Connect</button>
-      <button id="btnResetESP" title="Toggle DTR/RTS to restart ESP32">🔄 Reset</button>
+      <button id="btnResetESP" title="Pulse DTR/RTS to reboot ESP32">🔄 Reset</button>
+
+      <div style="width: 1px; height: 20px; background: var(--border-line); margin: 0 4px;"></div>
+
+      <!-- View Mode Selector -->
+      <div class="view-mode-group">
+        <button id="viewSplit" class="view-mode-btn active" onclick="setViewMode('split')" title="Split IDE & Monitor">🔲 Split</button>
+        <button id="viewMonitor" class="view-mode-btn" onclick="setViewMode('monitor')" title="Fullscreen Monitor View">📺 Monitor</button>
+        <button id="viewEditor" class="view-mode-btn" onclick="setViewMode('editor')" title="Code Focus View">💻 Code</button>
+      </div>
+
     </div>
   </header>
 
   <!-- Main IDE Workspace -->
-  <div class="studio-workspace">
+  <div id="studioWorkspace" class="studio-workspace">
 
     <!-- Left Project File Explorer -->
     <aside class="file-explorer">
       <div class="explorer-header">
-        <span>PROJECT FILES</span>
-        <button id="btnSaveFile" style="padding: 2px 7px; font-size: 11px;" title="Save active file (Ctrl+S)">💾 Save</button>
+        <span>🐧 PROJECT EXPLORER</span>
+        <button id="btnSaveFile" style="padding: 2px 7px; font-size: 11px; background: #162032; color: var(--neon-cyan); border-color: rgba(0, 229, 255, 0.4);" title="Save active file (Ctrl+S)">💾 Save</button>
       </div>
       <div id="fileTreeContainer" style="overflow-y: auto; flex: 1;">
         <!-- Populated dynamically via /api/files -->
@@ -581,7 +749,7 @@
 
       <!-- Editor Body -->
       <div class="editor-canvas">
-        <textarea id="codeTextarea" class="fallback-textarea" spellcheck="false"></textarea>
+        <textarea id="codeTextarea" style="display: none;"></textarea>
       </div>
 
       <!-- Bottom Split Console (Serial Monitor + Build Output) -->
@@ -589,18 +757,23 @@
         <div class="console-header-tabs">
           <div class="console-tab-buttons">
             <button id="tabBtnSerial" class="console-tab-btn active" onclick="switchConsoleTab('serial')">
-              🔌 Serial Monitor
+              🔌 Serial Diagnostic Monitor
             </button>
             <button id="tabBtnBuild" class="console-tab-btn" onclick="switchConsoleTab('build')">
-              🔨 Build & Upload Output <span id="buildBadge" style="font-size: 10px; font-weight: normal; margin-left: 4px;"></span>
+              🔨 Build & Upload Terminal <span id="buildBadge" style="font-size: 10px; margin-left: 4px;"></span>
             </button>
           </div>
 
           <div style="display: flex; gap: 10px; align-items: center;">
-            <label style="font-size: 11px; cursor: pointer; display: flex; align-items: center; gap: 4px;">
+            <div id="statusPill" class="status-pill">
+              <span class="status-dot"></span>
+              <span id="statusText">DISCONNECTED</span>
+            </div>
+            <label style="font-size: 11px; cursor: pointer; display: flex; align-items: center; gap: 4px; color: var(--text-dim);">
               <input type="checkbox" id="chkAutoScroll" checked> Autoscroll
             </label>
-            <button onclick="clearActiveConsole()" style="padding: 2px 7px; font-size: 11px;">🗑 Clear</button>
+            <button onclick="clearActiveConsole()" style="padding: 2px 8px; font-size: 11px; background: transparent; border-color: var(--border-line);">🗑 Clear</button>
+            <button onclick="exportLog()" style="padding: 2px 8px; font-size: 11px; background: transparent; border-color: var(--border-line);">💾 Export</button>
           </div>
         </div>
 
@@ -609,42 +782,46 @@
           <!-- View 1: Serial Monitor with Quick Actions -->
           <div id="viewSerial" class="console-pane active">
             <div class="serial-split">
-              <!-- Quick Command Dock -->
+              <!-- Quick Actions Neon Dock -->
               <div class="quick-actions-bar">
-                <span style="font-size: 9.5px; font-weight: 700; color: #94a3b8; text-transform: uppercase;">Cellular</span>
-                <button class="action-btn" onclick="sendCmd('test')">⚡ Test Suite <span>test</span></button>
-                <button class="action-btn" onclick="sendCmd('speed')">🚀 4G Speed <span>speed</span></button>
-                <button class="action-btn" onclick="sendCmd('sim')">🔍 SIM Matrix <span>sim</span></button>
-                <button class="action-btn" onclick="sendCmd('net')">🌐 4G Ping <span>net</span></button>
-                <button class="action-btn" onclick="sendCmd('csq')">📶 Signal <span>csq</span></button>
-                
-                <span style="font-size: 9.5px; font-weight: 700; color: #94a3b8; text-transform: uppercase; margin-top: 4px;">Audio</span>
-                <button class="action-btn" onclick="sendCmd('play')">🔔 Payment <span>play</span></button>
-                <button class="action-btn" onclick="sendCmd('vol 90')">🔊 Vol 90% <span>vol</span></button>
-                <button class="action-btn" onclick="sendCmd('mute')">🔇 Mute Amp <span>mute</span></button>
-                <button class="action-btn" onclick="sendCmd('unmute')">📢 Unmute <span>unmute</span></button>
+                <span class="category-label cat-cellular">⚡ 4G LTE Modem</span>
+                <button class="action-btn btn-diag" onclick="sendCmd('test')">⚡ Test Suite <span class="cmd-hint">test</span></button>
+                <button class="action-btn btn-speed" onclick="sendCmd('speed')">🚀 4G Speed <span class="cmd-hint">speed</span></button>
+                <button class="action-btn" onclick="sendCmd('sim')">🔍 SIM Matrix <span class="cmd-hint">sim</span></button>
+                <button class="action-btn" onclick="sendCmd('net')">🌐 4G Ping <span class="cmd-hint">net</span></button>
+                <button class="action-btn" onclick="sendCmd('csq')">📶 RF Signal <span class="cmd-hint">csq</span></button>
+                <button class="action-btn btn-pwr" onclick="sendCmd('pwr')">⚡ PWRKEY <span class="cmd-hint">pwr</span></button>
 
-                <span style="font-size: 9.5px; font-weight: 700; color: #94a3b8; text-transform: uppercase; margin-top: 4px;">Status</span>
-                <button class="action-btn" onclick="sendCmd('status')">📋 Status <span>status</span></button>
-                <button class="action-btn" onclick="sendCmd('score')">🏆 Scorecard <span>score</span></button>
+                <span class="category-label cat-audio">🎵 Soundbox Audio</span>
+                <button class="action-btn btn-tone" onclick="sendCmd('play')">🔔 Payment <span class="cmd-hint">play</span></button>
+                <button class="action-btn" onclick="sendCmd('beep')">🔈 Beep <span class="cmd-hint">beep</span></button>
+                <button class="action-btn" onclick="sendCmd('vol 90')">🔊 Vol 90% <span class="cmd-hint">vol</span></button>
+                <button class="action-btn" onclick="sendCmd('vol 50')">🔉 Vol 50% <span class="cmd-hint">vol</span></button>
+                <button class="action-btn" onclick="sendCmd('mute')">🔇 Mute <span class="cmd-hint">mute</span></button>
+                <button class="action-btn" onclick="sendCmd('unmute')">📢 Unmute <span class="cmd-hint">unmute</span></button>
+
+                <span class="category-label cat-status">📊 Diagnostics</span>
+                <button class="action-btn" onclick="sendCmd('status')">📋 Status <span class="cmd-hint">status</span></button>
+                <button class="action-btn" onclick="sendCmd('score')">🏆 Scorecard <span class="cmd-hint">score</span></button>
               </div>
 
-              <!-- Serial Terminal Body -->
+              <!-- Terminal Streaming Body -->
               <div id="serialTerminal" class="terminal-body"></div>
             </div>
 
-            <!-- Command Input Bar -->
+            <!-- Terminal Input Bar -->
             <div class="serial-input-bar">
+              <span class="term-prompt-label">esp32&gt;</span>
               <input type="text" id="serialCmdInput" class="serial-input-box" 
-                     placeholder="Send command to ESP32 (e.g. test, status, AT+CPIN?)...">
-              <button onclick="submitSerialInput()" style="padding: 5px 12px; background: var(--primary-blue); color: #fff; border: none; border-radius: 4px;">Send</button>
+                     placeholder="Enter shortcut or raw AT command (e.g. test, status, AT+CPIN?)...">
+              <button onclick="submitSerialInput()" style="padding: 6px 14px; background: var(--neon-cyan); color: #000; font-weight: 800; border: none; border-radius: 4px;">Send ➔</button>
             </div>
           </div>
 
           <!-- View 2: Build & Upload Output -->
           <div id="viewBuild" class="console-pane">
             <div id="buildOutput" class="build-output-box">
-              Click 'Verify (Build)' or 'Upload (Flash)' above to compile your code at lightning speed.
+              PlatformIO Fast Incremental Compiler ready. Click 'Verify (Build)' or 'Upload (Flash)' above.
             </div>
           </div>
 
@@ -658,10 +835,11 @@
   <!-- Bottom Status Bar -->
   <footer class="bottom-status-bar">
     <div>
-      <span id="activeFilePath">src/main.cpp</span>
+      <span style="color: var(--neon-cyan);">FILE:</span> <span id="activeFilePath">src/main.cpp</span>
     </div>
-    <div style="display: flex; gap: 16px;">
-      <span>PlatformIO Core Engine: Connected</span>
+    <div style="display: flex; gap: 20px;">
+      <span>PIO ENGINE: <strong style="color: var(--neon-green);">ACTIVE (Fast 2.4s)</strong></span>
+      <span>TARGET: <strong style="color: var(--tux-gold);">ESP32-WROOM-32 (4MB)</strong></span>
       <span id="statusConnectionBadge">🔴 Disconnected</span>
     </div>
   </footer>
@@ -692,6 +870,9 @@
     const statusConnectionBadge = document.getElementById('statusConnectionBadge');
     const chkAutoScroll = document.getElementById('chkAutoScroll');
     const buildBadge = document.getElementById('buildBadge');
+    const statusPill = document.getElementById('statusPill');
+    const statusText = document.getElementById('statusText');
+    const studioWorkspace = document.getElementById('studioWorkspace');
 
     // 1. Initialize CodeMirror Editor
     function initEditor() {
@@ -700,7 +881,7 @@
         editor = CodeMirror.fromTextArea(textarea, {
           lineNumbers: true,
           mode: "text/x-c++src",
-          theme: "eclipse",
+          theme: "dracula",
           matchBrackets: true,
           styleActiveLine: true,
           indentUnit: 2,
@@ -751,7 +932,11 @@
             item.children.forEach(child => {
               const fileLi = document.createElement('li');
               fileLi.className = 'tree-file';
-              fileLi.innerHTML = `📄 ${child.name}`;
+              let icon = '📄';
+              if (child.name.endsWith('.h')) icon = '⚙️';
+              else if (child.name.endsWith('.cpp')) icon = '⚡';
+              else if (child.name.endsWith('.ini')) icon = '🔧';
+              fileLi.innerHTML = `${icon} ${child.name}`;
               fileLi.onclick = () => openFile(child.path, child.name);
               ul.appendChild(fileLi);
             });
@@ -760,7 +945,10 @@
           const fileLi = document.createElement('li');
           fileLi.className = 'tree-file';
           fileLi.style.paddingLeft = '14px';
-          fileLi.innerHTML = `📄 ${item.name}`;
+          let icon = '📄';
+          if (item.name.endsWith('.ini')) icon = '🔧';
+          else if (item.name.endsWith('.md')) icon = '📘';
+          fileLi.innerHTML = `${icon} ${item.name}`;
           fileLi.onclick = () => openFile(item.path, item.name);
           ul.appendChild(fileLi);
         }
@@ -917,7 +1105,7 @@
       switchConsoleTab('build');
       buildOutput.textContent = "🔨 Starting fast PlatformIO verification build...\n";
       buildBadge.textContent = "(Building...)";
-      buildBadge.style.color = "var(--primary-blue)";
+      buildBadge.style.color = "var(--neon-cyan)";
       btnBuild.disabled = true;
 
       try {
@@ -937,9 +1125,9 @@
       await saveCurrentFile();
       switchConsoleTab('build');
       const portName = portSelect.value;
-      buildOutput.textContent = "⚡ Starting fast PlatformIO build & upload to ESP32...\n";
+      buildOutput.textContent = "⚡ Starting fast PlatformIO upload to ESP32...\n";
       buildBadge.textContent = "(Uploading...)";
-      buildBadge.style.color = "var(--accent-green)";
+      buildBadge.style.color = "var(--neon-green)";
       btnUpload.disabled = true;
 
       try {
@@ -991,8 +1179,10 @@
           isConnected = true;
           btnConnect.textContent = "🔌 Disconnect";
           btnConnect.className = "btn-disconnect";
+          statusPill.classList.add('connected');
+          statusText.textContent = `ONLINE: ${portName}`;
           statusConnectionBadge.textContent = `🟢 Connected (${portName} @ ${baud})`;
-          statusConnectionBadge.style.color = "var(--accent-green)";
+          statusConnectionBadge.style.color = "var(--neon-green)";
           appendSerialLine(`🟢 Connected to ${portName} at ${baud} baud.\n`, "log-ok");
         } else {
           alert(data.error);
@@ -1015,8 +1205,10 @@
         isConnected = false;
         btnConnect.textContent = "🔌 Connect";
         btnConnect.className = "btn-connect";
+        statusPill.classList.remove('connected');
+        statusText.textContent = "DISCONNECTED";
         statusConnectionBadge.textContent = "🔴 Disconnected";
-        statusConnectionBadge.style.color = "var(--accent-red)";
+        statusConnectionBadge.style.color = "var(--neon-red)";
         appendSerialLine("🔴 Serial monitor disconnected.\n", "log-warn");
       }
     }
@@ -1031,7 +1223,7 @@
       }
     });
 
-    // 8. SSE Unified Stream Listener (Serial + Build)
+    // 8. SSE Stream (Serial + Build)
     function startSSE() {
       eventSource = new EventSource('/api/stream');
 
@@ -1045,18 +1237,17 @@
           if (stream === 'build') {
             appendBuildLine(text, type);
             if (text.includes("SUCCEEDED") || text.includes("SUCCESS")) {
-              buildBadge.textContent = "✓ Succeeded";
-              buildBadge.style.color = "var(--accent-green)";
+              buildBadge.textContent = "✓ Success";
+              buildBadge.style.color = "var(--neon-green)";
               btnBuild.disabled = false;
               btnUpload.disabled = false;
             } else if (text.includes("FAILED") || text.includes("Error")) {
               buildBadge.textContent = "✕ Failed";
-              buildBadge.style.color = "var(--accent-red)";
+              buildBadge.style.color = "var(--neon-red)";
               btnBuild.disabled = false;
               btnUpload.disabled = false;
             }
           } else {
-            // Serial stream
             appendSerialLine(text, type);
           }
         } catch (err) {
@@ -1074,10 +1265,10 @@
       else if (type === 'err') span.className += ' log-err';
       else if (type === 'ok') span.className += ' log-ok';
       else {
-        if (text.includes("PASS") || text.includes("SUCCESS") || text.includes("READY")) span.className += ' log-ok';
+        if (text.includes("PASS") || text.includes("SUCCESS") || text.includes("ONLINE") || text.includes("READY")) span.className += ' log-ok';
         else if (text.includes("FAIL") || text.includes("ERROR")) span.className += ' log-err';
         else if (text.includes("WARN")) span.className += ' log-warn';
-        else if (text.includes("ESP32 -> EC200U")) span.className += ' log-info';
+        else if (text.includes("ESP32 -> EC200U") || text.includes("[INIT]")) span.className += ' log-info';
       }
 
       span.textContent = text;
@@ -1141,13 +1332,36 @@
       }
     }
 
+    function exportLog() {
+      const text = serialTerminal.innerText;
+      const blob = new Blob([text], { type: 'text/plain' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `iot_box_serial_${new Date().toISOString().replace(/[:.]/g, '-')}.log`;
+      a.click();
+    }
+
+    // 11. Layout View Mode Switcher
+    function setViewMode(mode) {
+      document.getElementById('viewSplit').classList.toggle('active', mode === 'split');
+      document.getElementById('viewMonitor').classList.toggle('active', mode === 'monitor');
+      document.getElementById('viewEditor').classList.toggle('active', mode === 'editor');
+
+      studioWorkspace.classList.remove('mode-monitor-only', 'mode-editor-only');
+      if (mode === 'monitor') {
+        studioWorkspace.classList.add('mode-monitor-only');
+      } else if (mode === 'editor') {
+        studioWorkspace.classList.add('mode-editor-only');
+      }
+    }
+
     // Startup sequence
     window.addEventListener('DOMContentLoaded', async () => {
       initEditor();
       await loadPorts();
       await loadFileTree();
       startSSE();
-      // Auto open main.cpp on launch
+      // Auto-open main.cpp on load
       await openFile('src/main.cpp', 'main.cpp');
     });
   </script>

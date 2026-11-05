@@ -1,1 +1,1 @@
-python "$PSScriptRoot\tools\monitor_app.py" @args
+python "$PSScriptRoot\tools\studio_app.py" @args

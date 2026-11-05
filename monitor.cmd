@@ -1,2 +1,2 @@
 @echo off
-python "%~dp0tools\monitor_app.py" %*
+python "%~dp0tools\studio_app.py" %*
