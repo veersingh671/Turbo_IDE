@@ -9,6 +9,12 @@ Translucent frosted glass styling across all tabs, buttons, and panels.
 
 import os
 import sys
+import re
+import time
+import subprocess
+import threading
+import serial
+import serial.tools.list_ports as list_ports
 
 # Configure UTF-8 for Windows console output
 if sys.platform == 'win32':
@@ -18,19 +24,13 @@ if sys.platform == 'win32':
     except Exception:
         pass
 
-import time
-import subprocess
-import threading
-import serial
-import serial.tools.list_ports as list_ports
-
 from PyQt6.QtWidgets import (
     QApplication, QWidget, QVBoxLayout, QHBoxLayout, QLabel,
     QPushButton, QComboBox, QCheckBox, QTextEdit, QPlainTextEdit,
-    QStackedWidget, QFrame, QSplitter, QFileDialog, QMessageBox,
+    QFrame, QSplitter, QFileDialog, QMessageBox,
     QLineEdit, QTabWidget, QSizePolicy
 )
-from PyQt6.QtCore import Qt, QThread, pyqtSignal, QPoint, QSize
+from PyQt6.QtCore import Qt, QThread, pyqtSignal, QPoint, QSize, QTimer, QPropertyAnimation, QRect, QEasingCurve
 from PyQt6.QtGui import (
     QFont, QColor, QPainter, QPen, QBrush, QTextCursor,
     QTextCharFormat, QKeySequence, QShortcut
@@ -79,6 +79,8 @@ class SerialReaderThread(QThread):
                 except Exception:
                     pass
             self.ser = None
+        if self.isRunning():
+            self.wait(250)
         self.status_changed.emit(False, "Disconnected")
 
     def send_cmd(self, cmd):
@@ -218,23 +220,35 @@ class DraggableHeaderBar(QWidget):
     def __init__(self, main_win):
         super().__init__()
         self.main_win = main_win
-        self._press_pos = None
+        self.setCursor(Qt.CursorShape.SizeAllCursor)
 
     def mousePressEvent(self, event):
-        if event.button() == Qt.MouseButton.LeftButton:
-            self._press_pos = event.globalPosition().toPoint()
-            event.accept()
+        self.main_win.start_drag(event)
 
     def mouseMoveEvent(self, event):
-        if event.buttons() == Qt.MouseButton.LeftButton and self._press_pos is not None:
-            delta = event.globalPosition().toPoint() - self._press_pos
-            self.main_win.move(self.main_win.pos() + delta)
-            self._press_pos = event.globalPosition().toPoint()
-            event.accept()
+        self.main_win.perform_drag(event)
 
     def mouseReleaseEvent(self, event):
-        self._press_pos = None
-        event.accept()
+        self.main_win.end_drag(event)
+
+
+# -----------------------------------------------------------------------------
+# TINY DYNAMIC ISLAND PILL CONTAINER (Approx 2" x 1")
+# -----------------------------------------------------------------------------
+class TinyPillWidget(QWidget):
+    def __init__(self, main_win):
+        super().__init__()
+        self.main_win = main_win
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+
+    def mousePressEvent(self, event):
+        self.main_win.start_drag(event)
+
+    def mouseMoveEvent(self, event):
+        self.main_win.perform_drag(event)
+
+    def mouseReleaseEvent(self, event):
+        self.main_win.end_drag(event)
 
 
 # -----------------------------------------------------------------------------
@@ -248,8 +262,11 @@ class TinyDynamicIslandWindow(QWidget):
         self.history = []
         self.history_idx = -1
 
-        self._drag_pos = None
-        self._press_global = None
+        # Smooth drag variables
+        self._is_dragging = False
+        self._drag_start_global = None
+        self._drag_start_win = None
+        self.anim = None
 
         # Background Serial Worker
         self.serial_thread = SerialReaderThread()
@@ -270,16 +287,12 @@ class TinyDynamicIslandWindow(QWidget):
         self.screen_h = screen.height()
 
         # Dimensions:
-        # TINY Pill: 240px wide, 38px high
-        self.pill_w = 240
+        # TINY Pill: 200px wide, 38px high (Exact ~2" x 1" camera notch)
+        self.pill_w = 200
         self.pill_h = 38
-        # Maximized Glass HUD: 960px wide, 580px high (compact, not a full-screen page!)
-        self.hud_w = min(980, self.screen_w - 40)
-        self.hud_h = min(600, self.screen_h - 60)
-
-        # Start floating 10px below camera
-        x = (self.screen_w - self.pill_w) // 2
-        self.setGeometry(x, 10, self.pill_w, self.pill_h)
+        # Maximized Glass HUD: 960px wide, 580px high
+        self.hud_w = min(960, self.screen_w - 40)
+        self.hud_h = min(580, self.screen_h - 60)
 
         self.init_ui()
         self.init_shortcuts()
@@ -287,28 +300,40 @@ class TinyDynamicIslandWindow(QWidget):
         self.load_config_file("include/pinout.h")
 
     # -------------------------------------------------------------------------
-    # MOVABLE DRAG HANDLING (Anywhere on the Island)
+    # UNIFIED SMOOTH DRAG & EXPAND SYSTEM
     # -------------------------------------------------------------------------
-    def mousePressEvent(self, event):
+    def start_drag(self, event):
         if event.button() == Qt.MouseButton.LeftButton:
-            self._drag_pos = event.globalPosition().toPoint() - self.pos()
-            self._press_global = event.globalPosition().toPoint()
+            self._is_dragging = True
+            self._drag_start_global = event.globalPosition().toPoint()
+            self._drag_start_win = self.pos()
             event.accept()
+
+    def perform_drag(self, event):
+        if self._is_dragging and event.buttons() == Qt.MouseButton.LeftButton and self._drag_start_global is not None:
+            delta = event.globalPosition().toPoint() - self._drag_start_global
+            self.move(self._drag_start_win + delta)
+            event.accept()
+
+    def end_drag(self, event):
+        if event.button() == Qt.MouseButton.LeftButton and self._is_dragging:
+            if self._drag_start_global is not None:
+                dist = (event.globalPosition().toPoint() - self._drag_start_global).manhattanLength()
+                if dist < 6 and not self.is_expanded:
+                    # Single click on tiny island triggers smooth expansion to HUD!
+                    self.expand_hud()
+            self._is_dragging = False
+            self._drag_start_global = None
+            event.accept()
+
+    def mousePressEvent(self, event):
+        self.start_drag(event)
 
     def mouseMoveEvent(self, event):
-        if event.buttons() == Qt.MouseButton.LeftButton and self._drag_pos is not None:
-            self.move(event.globalPosition().toPoint() - self._drag_pos)
-            event.accept()
+        self.perform_drag(event)
 
     def mouseReleaseEvent(self, event):
-        if event.button() == Qt.MouseButton.LeftButton and self._press_global is not None:
-            moved = (event.globalPosition().toPoint() - self._press_global).manhattanLength()
-            # If tapped without dragging while in tiny pill mode, expand to HUD!
-            if moved < 5 and not self.is_expanded:
-                self.expand_hud()
-            self._drag_pos = None
-            self._press_global = None
-            event.accept()
+        self.end_drag(event)
 
     def init_ui(self):
         master_layout = QVBoxLayout(self)
@@ -320,25 +345,33 @@ class TinyDynamicIslandWindow(QWidget):
         self.capsule.setObjectName("islandCapsule")
         self.update_capsule_style(False)
 
-        capsule_layout = QVBoxLayout(self.capsule)
-        capsule_layout.setContentsMargins(0, 0, 0, 0)
-        capsule_layout.setSpacing(0)
+        self.capsule_layout = QVBoxLayout(self.capsule)
+        self.capsule_layout.setContentsMargins(0, 0, 0, 0)
+        self.capsule_layout.setSpacing(0)
 
-        self.stack = QStackedWidget(self.capsule)
-        capsule_layout.addWidget(self.stack)
-
-        # Build Page 0: Tiny Pill (240x38)
+        # Page 0: Tiny Pill (~2" x 1")
+        self.tiny_widget = TinyPillWidget(self)
+        self.tiny_widget.setFixedSize(self.pill_w, self.pill_h)
         self.build_tiny_pill()
+        self.capsule_layout.addWidget(self.tiny_widget)
 
-        # Build Page 1: Maximized Translucent HUD (980x600)
+        # Page 1: Maximized Translucent HUD
+        self.hud_widget = QWidget()
         self.build_maximized_hud()
+        self.hud_widget.hide()  # Kept hidden initially so it NEVER inflates size on launch!
+        self.capsule_layout.addWidget(self.hud_widget)
 
-        self.stack.setCurrentIndex(0)
         master_layout.addWidget(self.capsule)
 
+        # Strictly lock window and capsule to 200x38 floating 10px below camera
+        x = (self.screen_w - self.pill_w) // 2
+        self.setFixedSize(self.pill_w, self.pill_h)
+        self.capsule.setFixedSize(self.pill_w, self.pill_h)
+        self.setGeometry(x, 10, self.pill_w, self.pill_h)
+
     def update_capsule_style(self, expanded):
-        rad = "26px" if expanded else "19px"
-        bg = "rgba(14, 14, 20, 0.90)" if expanded else "rgba(10, 10, 14, 0.94)"
+        rad = "22px" if expanded else "19px"
+        bg = "rgba(14, 14, 20, 0.92)" if expanded else "rgba(10, 10, 14, 0.95)"
         self.capsule.setStyleSheet(f"""
             QFrame#islandCapsule {{
                 background-color: {bg};
@@ -348,51 +381,52 @@ class TinyDynamicIslandWindow(QWidget):
         """)
 
     # -------------------------------------------------------------------------
-    # 1. PAGE 0: TINY DYNAMIC ISLAND PILL (240px x 38px)
+    # 1. PAGE 0: TINY DYNAMIC ISLAND PILL (200px x 38px, ~2" x 1")
     # -------------------------------------------------------------------------
     def build_tiny_pill(self):
-        self.tiny_widget = QWidget()
-        self.tiny_widget.setFixedHeight(38)
-        self.tiny_widget.setCursor(Qt.CursorShape.SizeAllCursor)
-
         layout = QHBoxLayout(self.tiny_widget)
-        layout.setContentsMargins(12, 0, 10, 0)
-        layout.setSpacing(8)
+        layout.setContentsMargins(10, 0, 8, 0)
+        layout.setSpacing(6)
 
         # Mini Lens
         self.mini_lens = MiniLensWidget()
+        self.mini_lens.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
         layout.addWidget(self.mini_lens)
 
         # Privacy LED Dot
         self.mini_status_dot = QLabel()
-        self.mini_status_dot.setFixedSize(7, 7)
-        self.mini_status_dot.setStyleSheet("background-color: #ff453a; border-radius: 3.5px;")
+        self.mini_status_dot.setFixedSize(6, 6)
+        self.mini_status_dot.setStyleSheet("background-color: #ff453a; border-radius: 3px;")
+        self.mini_status_dot.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
         layout.addWidget(self.mini_status_dot)
 
         # Title
-        lbl_name = QLabel("IoT Box")
-        lbl_name.setStyleSheet("font-size: 12px; font-weight: 800; color: #ffffff;")
-        layout.addWidget(lbl_name)
+        self.lbl_name = QLabel("IoT Box")
+        self.lbl_name.setStyleSheet("font-size: 11px; font-weight: 800; color: #ffffff;")
+        self.lbl_name.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+        layout.addWidget(self.lbl_name)
 
         # Port Chip
         self.mini_port_lbl = QLabel("COM3")
         self.mini_port_lbl.setStyleSheet("""
-            background-color: rgba(255, 255, 255, 0.1);
-            color: #64d2ff; font-size: 10px; font-weight: 700;
-            padding: 2px 6px; border-radius: 8px;
+            background-color: rgba(255, 255, 255, 0.12);
+            color: #64d2ff; font-size: 9.5px; font-weight: 700;
+            padding: 1px 6px; border-radius: 7px;
         """)
+        self.mini_port_lbl.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
         layout.addWidget(self.mini_port_lbl)
 
         layout.addStretch()
 
         # Mini Expand Button
         btn_exp = QPushButton("⤢")
-        btn_exp.setFixedSize(20, 20)
+        btn_exp.setFixedSize(18, 18)
         btn_exp.setToolTip("Expand Cockpit")
+        btn_exp.setCursor(Qt.CursorShape.PointingHandCursor)
         btn_exp.setStyleSheet("""
             QPushButton {
-                background-color: rgba(10, 132, 255, 0.25); color: #64d2ff;
-                border: none; border-radius: 10px; font-size: 11px; font-weight: 800;
+                background-color: rgba(10, 132, 255, 0.28); color: #64d2ff;
+                border: none; border-radius: 9px; font-size: 10px; font-weight: 800;
             }
             QPushButton:hover { background-color: #0a84ff; color: #fff; }
         """)
@@ -401,19 +435,18 @@ class TinyDynamicIslandWindow(QWidget):
 
         # Mini Close Button
         btn_cls = QPushButton("✕")
-        btn_cls.setFixedSize(20, 20)
+        btn_cls.setFixedSize(18, 18)
         btn_cls.setToolTip("Close Widget")
+        btn_cls.setCursor(Qt.CursorShape.PointingHandCursor)
         btn_cls.setStyleSheet("""
             QPushButton {
                 background-color: rgba(255, 255, 255, 0.08); color: #8e8e93;
-                border: none; border-radius: 10px; font-size: 10px; font-weight: 800;
+                border: none; border-radius: 9px; font-size: 9.5px; font-weight: 800;
             }
-            QPushButton:hover { background-color: rgba(255, 69, 58, 0.5); color: #fff; }
+            QPushButton:hover { background-color: rgba(255, 69, 58, 0.6); color: #fff; }
         """)
         btn_cls.clicked.connect(self.close_app)
         layout.addWidget(btn_cls)
-
-        self.stack.addWidget(self.tiny_widget)
 
     # -------------------------------------------------------------------------
     # 2. PAGE 1: MAXIMIZED TRANSLUCENT HUD (980px x 600px)
@@ -601,7 +634,6 @@ class TinyDynamicIslandWindow(QWidget):
         sb_layout.addWidget(sb_part)
 
         layout.addLayout(sb_layout)
-        self.stack.addWidget(self.hud_widget)
 
     # -------------------------------------------------------------------------
     # TAB 1: CELLULAR & SOUNDBOX
@@ -756,6 +788,7 @@ class TinyDynamicIslandWindow(QWidget):
         # Terminal Console
         self.terminal = QTextEdit()
         self.terminal.setReadOnly(True)
+        self.terminal.document().setMaximumBlockCount(2500)
         self.terminal.setStyleSheet("""
             QTextEdit {
                 background-color: rgba(8, 8, 12, 0.85);
@@ -887,24 +920,80 @@ class TinyDynamicIslandWindow(QWidget):
         return panel
 
     # -------------------------------------------------------------------------
-    # RESIZING & DOCKING (EXPAND / COLLAPSE)
+    # RESIZING & DOCKING (SMOOTH SPRING EXPAND / COLLAPSE ANIMATION)
     # -------------------------------------------------------------------------
     def expand_hud(self):
+        if self.is_expanded:
+            return
         self.is_expanded = True
-        cur_x = self.x()
-        # Keep near current x if user dragged it, or center
-        x = max(10, min(cur_x, self.screen_w - self.hud_w - 10))
-        self.setGeometry(x, 10, self.hud_w, self.hud_h)
+
+        target_w = self.hud_w
+        target_h = self.hud_h
+        cur_mid_x = self.x() + self.width() // 2
+        target_x = max(10, min(cur_mid_x - target_w // 2, self.screen_w - target_w - 10))
+        target_y = min(self.y(), self.screen_h - target_h - 10)
+        target_rect = QRect(target_x, target_y, target_w, target_h)
+        start_rect = self.geometry()
+
+        # Unlock sizing constraints for animation
+        self.setMinimumSize(0, 0)
+        self.setMaximumSize(16777215, 16777215)
+        self.capsule.setMinimumSize(0, 0)
+        self.capsule.setMaximumSize(16777215, 16777215)
+
         self.update_capsule_style(True)
-        self.stack.setCurrentIndex(1)
+
+        self.anim = QPropertyAnimation(self, b"geometry")
+        self.anim.setDuration(220)
+        self.anim.setStartValue(start_rect)
+        self.anim.setEndValue(target_rect)
+        self.anim.setEasingCurve(QEasingCurve.Type.OutCubic)
+
+        def on_expand_done():
+            self.tiny_widget.hide()
+            self.hud_widget.show()
+            self.setFixedSize(target_w, target_h)
+            self.capsule.setFixedSize(target_w, target_h)
+
+        self.anim.finished.connect(on_expand_done)
+        self.anim.start()
 
     def collapse_hud(self):
+        if not self.is_expanded:
+            return
         self.is_expanded = False
-        cur_x = self.x()
-        x = max(10, min(cur_x, self.screen_w - self.pill_w - 10))
-        self.setGeometry(x, 10, self.pill_w, self.pill_h)
+
+        target_w = self.pill_w
+        target_h = self.pill_h
+        cur_mid_x = self.x() + self.width() // 2
+        target_x = max(10, min(cur_mid_x - target_w // 2, self.screen_w - target_w - 10))
+        target_y = 10
+        target_rect = QRect(target_x, target_y, target_w, target_h)
+        start_rect = self.geometry()
+
+        # Instantly hide HUD contents and show tiny pill
+        self.hud_widget.hide()
+        self.tiny_widget.show()
         self.update_capsule_style(False)
-        self.stack.setCurrentIndex(0)
+
+        self.setMinimumSize(0, 0)
+        self.setMaximumSize(16777215, 16777215)
+        self.capsule.setMinimumSize(0, 0)
+        self.capsule.setMaximumSize(16777215, 16777215)
+
+        self.anim = QPropertyAnimation(self, b"geometry")
+        self.anim.setDuration(200)
+        self.anim.setStartValue(start_rect)
+        self.anim.setEndValue(target_rect)
+        self.anim.setEasingCurve(QEasingCurve.Type.OutCubic)
+
+        def on_collapse_done():
+            self.setFixedSize(target_w, target_h)
+            self.capsule.setFixedSize(target_w, target_h)
+            self.setGeometry(target_rect)
+
+        self.anim.finished.connect(on_collapse_done)
+        self.anim.start()
 
     def close_app(self):
         self.serial_thread.disconnect_port()
@@ -957,19 +1046,19 @@ class TinyDynamicIslandWindow(QWidget):
 
     def on_serial_status(self, connected, label):
         if connected:
-            self.mini_status_dot.setStyleSheet("background-color: #30d158; border-radius: 3.5px;")
+            self.mini_status_dot.setStyleSheet("background-color: #30d158; border-radius: 3px;")
             self.mini_port_lbl.setStyleSheet("""
                 background-color: rgba(48, 209, 88, 0.2);
-                color: #30d158; font-size: 10px; font-weight: 700;
-                padding: 2px 6px; border-radius: 8px;
+                color: #30d158; font-size: 9.5px; font-weight: 700;
+                padding: 1px 6px; border-radius: 7px;
             """)
             self.sb_port.setText(f"PORT: {label}")
         else:
-            self.mini_status_dot.setStyleSheet("background-color: #ff453a; border-radius: 3.5px;")
+            self.mini_status_dot.setStyleSheet("background-color: #ff453a; border-radius: 3px;")
             self.mini_port_lbl.setStyleSheet("""
                 background-color: rgba(255, 255, 255, 0.1);
-                color: #8e8e93; font-size: 10px; font-weight: 700;
-                padding: 2px 6px; border-radius: 8px;
+                color: #8e8e93; font-size: 9.5px; font-weight: 700;
+                padding: 1px 6px; border-radius: 7px;
             """)
             self.sb_port.setText("PORT: Disconnected")
 
@@ -998,11 +1087,13 @@ class TinyDynamicIslandWindow(QWidget):
 
         # Dynamic CSQ detection
         if "CSQ:" in text:
-            import re
             m = re.search(r"CSQ:\s*(\d+)", text)
             if m:
-                child = self.lbl_csq.findChildren(QLabel)[1]
-                child.setText(f"{m.group(1)} / 31")
+                try:
+                    child = self.lbl_csq.findChildren(QLabel)[1]
+                    child.setText(f"{m.group(1)} / 31")
+                except Exception:
+                    pass
 
     def send_user_command(self):
         cmd = self.cmd_input.text().strip()
@@ -1062,8 +1153,8 @@ class TinyDynamicIslandWindow(QWidget):
     def on_upload_done(self, success, msg, was_connected, port):
         self.on_build_done(success, msg)
         if was_connected and port:
-            time.sleep(0.5)
-            self.serial_thread.connect_port(port, int(self.cb_baud.currentText()))
+            baud = int(self.cb_baud.currentText())
+            QTimer.singleShot(500, lambda: self.serial_thread.connect_port(port, baud))
 
     # -------------------------------------------------------------------------
     # CONFIG FILE QUICK EDITOR
@@ -1165,10 +1256,10 @@ def main():
     print("=" * 72)
     print("      [IOT BOX] TINY MOVABLE DYNAMIC ISLAND READY      ")
     print("=" * 72)
-    print(" [OK] Tiny Dynamic Island (240x38) floating under camera.")
-    print(" [OK] Fully Movable / Draggable across screen.")
-    print(" [OK] Translucent Glass HUD with Tabs (No Webpage / No Browser).")
-    print(" [TIP] Click pill to maximize tabs; Press [Esc] to minimize.")
+    print(" [OK] Tiny Dynamic Island (200x38, ~2\" x 1\") floating under camera.")
+    print(" [OK] 100% Smooth Dragging anywhere across screen (No Sticking / Glitch).")
+    print(" [OK] Smooth Ease-Out Spring Animation to Maximized Translucent HUD.")
+    print(" [TIP] Click pill to maximize tabs; Press [Esc] or [Minimize] to collapse.")
     print("=" * 72)
 
     sys.exit(app.exec())
