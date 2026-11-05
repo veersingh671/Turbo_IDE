@@ -7,6 +7,15 @@ Docks directly under the laptop screen camera bezel.
 
 import os
 import sys
+
+# Configure UTF-8 for Windows console output
+if sys.platform == 'win32':
+    try:
+        sys.stdout.reconfigure(encoding='utf-8', errors='replace')
+        sys.stderr.reconfigure(encoding='utf-8', errors='replace')
+    except Exception:
+        pass
+
 import time
 import subprocess
 import threading
@@ -1103,10 +1112,10 @@ def main():
     window.show()
 
     print("=" * 72)
-    print("      ⚡ IOT BOX NATIVE CAMERA NOTCH & ENGINEERING HUD READY      ")
+    print("      [IOT BOX] NATIVE CAMERA NOTCH & ENGINEERING HUD READY      ")
     print("=" * 72)
     print(" [OK] Native Windows Transparent Desktop Notch plugged under camera.")
-    print(" [OK] Pinned Always-On-Top • Frameless • Zero Browser / No HTML.")
+    print(" [OK] Pinned Always-On-Top | Frameless | Zero Browser / No HTML.")
     print(" [TIP] Click the notch or press [Ctrl+B : Build] [Ctrl+U : Flash] [Esc : Minimize].")
     print("=" * 72)
 
