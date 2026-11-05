@@ -430,7 +430,7 @@ def launch_desktop_window(url):
 
     for p in edge_paths + chrome_paths:
         if os.path.exists(p):
-            cmd = [p, f"--app={url}", "--window-size=1280,840"]
+            cmd = [p, f"--app={url}", "--window-size=1360,860"]
             try:
                 subprocess.Popen(cmd)
                 return True

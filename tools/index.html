@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>IoT Box - Dynamic Island Engineering Cockpit</title>
+  <title>IoT Box - Native Hardware HUD & Engineering Cockpit</title>
 
   <!-- CodeMirror for Quick Firmware Configuration -->
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.css">
@@ -13,33 +13,70 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/edit/matchbrackets.min.js"></script>
 
   <style>
+    /* =========================================================================
+       NATIVE LAPTOP THEME ENGINE (Mica Dark / Acrylic Light Glassmorphism)
+       ========================================================================= */
     :root {
-      --island-bg: #000000;
-      --island-surface: #0e0e11;
-      --island-card: #16161c;
-      --island-border: rgba(255, 255, 255, 0.12);
+      /* Windows 11 / macOS Dark Mica Surface */
+      --laptop-wallpaper-tint: radial-gradient(at 50% 0%, rgba(30, 32, 45, 0.45) 0px, transparent 75%), #0c0d12;
+      --island-bg: rgba(14, 14, 18, 0.92);
+      --island-surface: rgba(22, 22, 28, 0.88);
+      --island-card: rgba(28, 28, 36, 0.75);
+      --island-card-hover: rgba(38, 38, 48, 0.9);
+      --island-border: rgba(255, 255, 255, 0.11);
       --island-border-focus: rgba(255, 255, 255, 0.28);
+      --island-glass-blur: blur(40px) saturate(190%);
       --text-pure: #ffffff;
-      --text-muted: #8e8e93;
+      --text-muted: #95959e;
       --text-dark: #636366;
-      --apple-blue: #0a84ff;
-      --apple-green: #30d158;
-      --apple-orange: #ff9f0a;
-      --apple-red: #ff453a;
-      --apple-purple: #bf5af2;
-      --apple-cyan: #64d2ff;
+      --input-bg: rgba(18, 18, 24, 0.85);
+      --terminal-bg: #09090c;
+      --top-rim-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+      
+      --accent-blue: #0a84ff;
+      --accent-green: #30d158;
+      --accent-orange: #ff9f0a;
+      --accent-red: #ff453a;
+      --accent-purple: #bf5af2;
+      --accent-cyan: #64d2ff;
       --spring-easing: cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    /* Windows 11 / macOS Light Acrylic Surface */
+    body.theme-light {
+      --laptop-wallpaper-tint: radial-gradient(at 50% 0%, rgba(210, 225, 250, 0.6) 0px, transparent 75%), #eef1f6;
+      --island-bg: rgba(255, 255, 255, 0.92);
+      --island-surface: rgba(247, 248, 252, 0.94);
+      --island-card: rgba(255, 255, 255, 0.92);
+      --island-card-hover: rgba(240, 242, 248, 0.98);
+      --island-border: rgba(0, 0, 0, 0.1);
+      --island-border-focus: rgba(10, 132, 255, 0.5);
+      --island-glass-blur: blur(40px) saturate(190%);
+      --text-pure: #1c1c1f;
+      --text-muted: #6e6e73;
+      --text-dark: #8e8e93;
+      --input-bg: rgba(240, 242, 248, 0.9);
+      --terminal-bg: #141419; /* High-contrast terminal remains crisp dark */
+      --top-rim-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+
+      --accent-blue: #0071e3;
+      --accent-green: #28cd41;
+      --accent-orange: #ff9500;
+      --accent-red: #ff3b30;
+      --accent-purple: #af52de;
+      --accent-cyan: #007aff;
     }
 
     * {
       box-sizing: border-box;
       margin: 0;
       padding: 0;
-      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI Variable", "Segoe UI", "SF Pro Display", Roboto, sans-serif;
+      -webkit-font-smoothing: antialiased;
     }
 
     body {
-      background: #050508;
+      background: var(--laptop-wallpaper-tint);
       color: var(--text-pure);
       height: 100vh;
       overflow: hidden;
@@ -47,21 +84,21 @@
       flex-direction: column;
       align-items: center;
       justify-content: flex-start;
-      padding-top: 12px;
+      padding: 0;
+      margin: 0;
       user-select: none;
-      background-image: 
-        radial-gradient(at 50% 0%, rgba(10, 132, 255, 0.08) 0px, transparent 60%),
-        radial-gradient(at 80% 20%, rgba(191, 90, 242, 0.05) 0px, transparent 50%);
+      transition: background 0.35s ease, color 0.35s ease;
     }
 
     /* -------------------------------------------------------------------------
-       1. APPLE DYNAMIC ISLAND (TOP CAMERA PILL)
+       1. HARDWARE CAMERA NOTCH (Flush-Attached to Laptop Top Bezel)
        ------------------------------------------------------------------------- */
     .dynamic-island {
-      background: rgba(0, 0, 0, 0.95);
-      backdrop-filter: blur(35px);
+      background: var(--island-bg);
+      backdrop-filter: var(--island-glass-blur);
       border: 1px solid var(--island-border);
-      box-shadow: 0 25px 60px rgba(0, 0, 0, 0.8), 0 0 1px 1px rgba(255, 255, 255, 0.08);
+      border-top: none; /* Flush with laptop physical top bezel */
+      box-shadow: 0 16px 45px rgba(0, 0, 0, 0.35), var(--top-rim-shadow);
       position: relative;
       z-index: 100;
       cursor: pointer;
@@ -70,26 +107,29 @@
       flex-direction: column;
       transform-origin: top center;
 
-      /* Collapsed Pill State */
+      /* Collapsed Notch State */
+      top: 0;
       width: 580px;
-      height: 48px;
-      border-radius: 26px;
+      height: 44px;
+      border-radius: 0 0 20px 20px; /* Seamless drop-down from laptop bezel */
       transition: width 0.45s var(--spring-easing), 
                   height 0.45s var(--spring-easing), 
                   border-radius 0.45s var(--spring-easing),
-                  box-shadow 0.45s var(--spring-easing);
+                  box-shadow 0.45s var(--spring-easing),
+                  margin-top 0.45s var(--spring-easing),
+                  background 0.3s ease;
     }
 
     .dynamic-island:hover {
-      border-color: rgba(255, 255, 255, 0.22);
-      box-shadow: 0 30px 70px rgba(0, 0, 0, 0.9), 0 0 15px rgba(255, 255, 255, 0.06);
+      border-color: var(--island-border-focus);
+      box-shadow: 0 20px 55px rgba(0, 0, 0, 0.45), var(--top-rim-shadow);
     }
 
-    /* Collapsed Notch Bar Header Content */
+    /* Notch Header Bar */
     .notch-bar {
-      height: 48px;
-      min-height: 48px;
-      padding: 0 18px;
+      height: 44px;
+      min-height: 44px;
+      padding: 0 16px;
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -106,8 +146,8 @@
       width: 12px;
       height: 12px;
       border-radius: 50%;
-      background: #030305;
-      border: 2px solid #202024;
+      background: #050508;
+      border: 2px solid #202026;
       box-shadow: inset 0 0 4px #000;
       position: relative;
     }
@@ -119,20 +159,20 @@
       width: 3px;
       height: 3px;
       border-radius: 50%;
-      background: rgba(255, 255, 255, 0.4);
+      background: rgba(255, 255, 255, 0.55);
     }
 
     .status-dot-pulse {
       width: 8px;
       height: 8px;
       border-radius: 50%;
-      background: var(--apple-green);
-      box-shadow: 0 0 8px var(--apple-green);
+      background: var(--accent-green);
+      box-shadow: 0 0 8px var(--accent-green);
       animation: pulseAnim 2s infinite ease-in-out;
     }
     .status-dot-pulse.offline {
-      background: var(--apple-red);
-      box-shadow: 0 0 8px var(--apple-red);
+      background: var(--accent-red);
+      box-shadow: 0 0 8px var(--accent-red);
       animation: none;
     }
 
@@ -144,7 +184,7 @@
     .island-title {
       font-size: 13px;
       font-weight: 700;
-      color: #fff;
+      color: var(--text-pure);
       display: flex;
       align-items: center;
       gap: 6px;
@@ -158,15 +198,15 @@
     .notch-quick-actions {
       display: flex;
       align-items: center;
-      gap: 8px;
+      gap: 6px;
     }
 
     .pill-btn {
-      background: #1c1c22;
+      background: var(--island-card);
       border: 1px solid var(--island-border);
-      color: #fff;
-      padding: 5px 12px;
-      border-radius: 16px;
+      color: var(--text-pure);
+      padding: 4px 10px;
+      border-radius: 14px;
       font-size: 11.5px;
       font-weight: 600;
       cursor: pointer;
@@ -176,36 +216,43 @@
       transition: all 0.2s;
     }
     .pill-btn:hover {
-      background: #2a2a34;
-      border-color: rgba(255, 255, 255, 0.3);
+      background: var(--island-card-hover);
+      border-color: var(--island-border-focus);
       transform: translateY(-1px);
     }
     .pill-btn:active {
       transform: translateY(0);
     }
     .pill-btn-blue {
-      background: rgba(10, 132, 255, 0.2);
-      color: var(--apple-cyan);
-      border-color: rgba(10, 132, 255, 0.4);
+      background: rgba(10, 132, 255, 0.16);
+      color: var(--accent-cyan);
+      border-color: rgba(10, 132, 255, 0.35);
     }
     .pill-btn-green {
-      background: rgba(48, 209, 88, 0.2);
-      color: var(--apple-green);
-      border-color: rgba(48, 209, 88, 0.4);
+      background: rgba(48, 209, 88, 0.16);
+      color: var(--accent-green);
+      border-color: rgba(48, 209, 88, 0.35);
+    }
+    .pill-btn-primary {
+      background: var(--accent-blue);
+      color: #fff !important;
+      border: none;
     }
 
     /* -------------------------------------------------------------------------
-       2. EXPANDED STATE (THE FULL IOT COCKPIT PAGE)
+       2. EXPANDED NATIVE COCKPIT HUD
        ------------------------------------------------------------------------- */
     .dynamic-island.expanded {
-      width: 95vw;
-      max-width: 1320px;
-      height: 94vh;
-      border-radius: 28px;
+      width: calc(100vw - 32px);
+      max-width: 1360px;
+      height: calc(100vh - 20px);
+      margin-top: 10px;
+      border-radius: 20px;
+      border: 1px solid var(--island-border);
       cursor: default;
+      box-shadow: 0 30px 80px rgba(0, 0, 0, 0.5), var(--top-rim-shadow);
     }
 
-    /* Main Cockpit Body Container (Visible only when expanded) */
     .cockpit-content {
       flex: 1;
       display: flex;
@@ -220,9 +267,9 @@
       pointer-events: auto;
     }
 
-    /* Top Sub-Header Toolbar inside Cockpit */
+    /* Cockpit Top Header */
     .cockpit-toolbar {
-      padding: 8px 24px 14px;
+      padding: 6px 20px 12px;
       border-bottom: 1px solid var(--island-border);
       display: flex;
       align-items: center;
@@ -236,7 +283,7 @@
       gap: 10px;
     }
     .cockpit-logo-badge {
-      background: linear-gradient(135deg, var(--apple-blue), var(--apple-purple));
+      background: linear-gradient(135deg, var(--accent-blue), var(--accent-purple));
       color: #fff;
       padding: 3px 8px;
       border-radius: 6px;
@@ -248,93 +295,93 @@
     .controls-cluster {
       display: flex;
       align-items: center;
-      gap: 10px;
+      gap: 8px;
     }
 
     select, button, input {
       background: var(--island-card);
       color: var(--text-pure);
       border: 1px solid var(--island-border);
-      padding: 7px 12px;
+      padding: 6px 11px;
       border-radius: 8px;
       font-size: 12.5px;
       outline: none;
       transition: all 0.2s;
     }
     select:focus, input:focus {
-      border-color: var(--apple-blue);
+      border-color: var(--accent-blue);
       box-shadow: 0 0 0 3px rgba(10, 132, 255, 0.25);
     }
 
     .btn-action-primary {
-      background: var(--apple-blue);
+      background: var(--accent-blue);
       color: #fff;
       border: none;
       font-weight: 700;
     }
     .btn-action-primary:hover {
-      background: #0071e3;
+      opacity: 0.9;
     }
 
     .btn-action-upload {
-      background: var(--apple-green);
+      background: var(--accent-green);
       color: #000;
       border: none;
       font-weight: 800;
     }
     .btn-action-upload:hover {
-      background: #28b84d;
+      opacity: 0.9;
     }
 
-    /* Cockpit Main Grid (Modules) */
+    /* 3-Column Engineering Grid */
     .modules-grid {
       flex: 1;
       display: grid;
       grid-template-columns: 340px 1fr 380px;
-      gap: 16px;
-      padding: 16px 24px;
+      gap: 14px;
+      padding: 14px 20px;
       overflow: hidden;
     }
 
     .module-card {
       background: var(--island-surface);
       border: 1px solid var(--island-border);
-      border-radius: 16px;
+      border-radius: 14px;
       display: flex;
       flex-direction: column;
       overflow: hidden;
-      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.2);
     }
 
     .card-header {
-      padding: 12px 16px;
+      padding: 10px 14px;
       border-bottom: 1px solid var(--island-border);
       display: flex;
       align-items: center;
       justify-content: space-between;
-      font-size: 12px;
+      font-size: 11.5px;
       font-weight: 700;
       text-transform: uppercase;
       letter-spacing: 0.6px;
     }
-    .header-blue { color: var(--apple-cyan); }
-    .header-green { color: var(--apple-green); }
-    .header-purple { color: var(--apple-purple); }
-    .header-orange { color: var(--apple-orange); }
+    .header-blue { color: var(--accent-cyan); }
+    .header-green { color: var(--accent-green); }
+    .header-purple { color: var(--accent-purple); }
+    .header-orange { color: var(--accent-orange); }
 
     .card-body {
       flex: 1;
       overflow-y: auto;
-      padding: 14px;
+      padding: 12px;
       display: flex;
       flex-direction: column;
-      gap: 12px;
+      gap: 10px;
     }
     .card-body::-webkit-scrollbar {
-      width: 6px;
+      width: 5px;
     }
     .card-body::-webkit-scrollbar-thumb {
-      background: #25252b;
+      background: rgba(120, 120, 130, 0.3);
       border-radius: 3px;
     }
 
@@ -342,45 +389,45 @@
     .kpi-row {
       display: grid;
       grid-template-columns: 1fr 1fr;
-      gap: 10px;
+      gap: 8px;
     }
     .kpi-box {
       background: var(--island-card);
       border: 1px solid var(--island-border);
-      border-radius: 10px;
-      padding: 10px 12px;
+      border-radius: 8px;
+      padding: 8px 10px;
       display: flex;
       flex-direction: column;
-      gap: 3px;
+      gap: 2px;
     }
     .kpi-label {
-      font-size: 10px;
+      font-size: 9.5px;
       color: var(--text-muted);
       text-transform: uppercase;
       font-weight: 700;
     }
     .kpi-value {
-      font-size: 14px;
+      font-size: 13.5px;
       font-weight: 700;
       font-family: monospace;
-      color: #fff;
+      color: var(--text-pure);
     }
 
-    /* Actions Button Stack */
+    /* Command Actions Stack */
     .btn-stack {
       display: flex;
       flex-direction: column;
-      gap: 6px;
+      gap: 5px;
     }
     .cmd-btn {
       width: 100%;
       text-align: left;
-      padding: 8px 12px;
+      padding: 7px 11px;
       border-radius: 8px;
       background: var(--island-card);
       border: 1px solid var(--island-border);
-      color: #fff;
-      font-size: 12px;
+      color: var(--text-pure);
+      font-size: 11.5px;
       font-weight: 600;
       display: flex;
       align-items: center;
@@ -388,33 +435,33 @@
       cursor: pointer;
     }
     .cmd-btn:hover {
-      background: #22222a;
-      border-color: rgba(255, 255, 255, 0.25);
+      background: var(--island-card-hover);
+      border-color: var(--island-border-focus);
     }
     .cmd-btn .code-tag {
-      font-size: 10px;
+      font-size: 9.5px;
       font-family: monospace;
       color: var(--text-muted);
-      background: rgba(255, 255, 255, 0.06);
-      padding: 2px 6px;
+      background: rgba(120, 120, 130, 0.15);
+      padding: 2px 5px;
       border-radius: 4px;
     }
 
-    /* Center Module: Live Serial Stream */
+    /* Terminal Console */
     .terminal-container {
       flex: 1;
       display: flex;
       flex-direction: column;
-      background: #08080a;
+      background: var(--terminal-bg);
       overflow: hidden;
     }
 
     .terminal-view {
       flex: 1;
       overflow-y: auto;
-      padding: 14px;
+      padding: 12px;
       font-family: "JetBrains Mono", Consolas, monospace;
-      font-size: 12.5px;
+      font-size: 12px;
       line-height: 1.5;
       color: #d1d1d6;
       white-space: pre-wrap;
@@ -422,7 +469,7 @@
       user-select: text;
     }
     .terminal-view::-webkit-scrollbar {
-      width: 7px;
+      width: 6px;
     }
     .terminal-view::-webkit-scrollbar-thumb {
       background: #25252c;
@@ -430,29 +477,29 @@
     }
 
     .log-line { display: block; }
-    .log-ok { color: var(--apple-green); font-weight: 700; }
-    .log-err { color: var(--apple-red); font-weight: 700; }
-    .log-warn { color: var(--apple-orange); }
-    .log-info { color: var(--apple-cyan); }
-    .log-sent { color: var(--apple-purple); font-weight: 700; }
+    .log-ok { color: var(--accent-green); font-weight: 700; }
+    .log-err { color: var(--accent-red); font-weight: 700; }
+    .log-warn { color: var(--accent-orange); }
+    .log-info { color: var(--accent-cyan); }
+    .log-sent { color: var(--accent-purple); font-weight: 700; }
 
     .term-input-bar {
       border-top: 1px solid var(--island-border);
-      padding: 8px 14px;
+      padding: 8px 12px;
       display: flex;
       align-items: center;
-      gap: 10px;
+      gap: 8px;
       background: var(--island-surface);
     }
     .term-input-box {
       flex: 1;
       font-family: monospace;
-      font-size: 12.5px;
-      padding: 8px 12px;
-      background: #0b0b0e;
+      font-size: 12px;
+      padding: 7px 10px;
+      background: var(--input-bg);
     }
 
-    /* Right Module: Firmware Config & PlatformIO Build Output */
+    /* Right Module: Firmware Config & Compiler Output */
     .tabbed-right-header {
       display: flex;
       border-bottom: 1px solid var(--island-border);
@@ -460,19 +507,19 @@
     }
     .right-tab-btn {
       flex: 1;
-      padding: 10px;
+      padding: 9px;
       border: none;
       background: transparent;
       color: var(--text-muted);
-      font-size: 12px;
+      font-size: 11.5px;
       font-weight: 700;
       cursor: pointer;
       border-bottom: 2px solid transparent;
       border-radius: 0;
     }
     .right-tab-btn.active {
-      color: #fff;
-      border-bottom-color: var(--apple-blue);
+      color: var(--text-pure);
+      border-bottom-color: var(--accent-blue);
       background: var(--island-card);
     }
 
@@ -487,7 +534,7 @@
       line-height: 1.45;
       white-space: pre-wrap;
       user-select: text;
-      background: #0a0a0c;
+      background: var(--terminal-bg);
     }
     .build-console-box.active {
       display: block;
@@ -505,45 +552,52 @@
 
     .CodeMirror {
       height: 100%;
-      font-size: 12.5px;
+      font-size: 12px;
       font-family: "JetBrains Mono", Consolas, monospace;
-      background: #0b0b0e !important;
+      background: var(--input-bg) !important;
     }
 
-    /* Cockpit Bottom Status Bar */
+    /* Status Bar */
     .cockpit-statusbar {
-      padding: 8px 24px;
+      padding: 7px 20px;
       border-top: 1px solid var(--island-border);
       display: flex;
       align-items: center;
       justify-content: space-between;
-      font-size: 11.5px;
+      font-size: 11px;
       color: var(--text-muted);
-      background: rgba(0, 0, 0, 0.4);
+      background: rgba(0, 0, 0, 0.15);
     }
 
-    /* Ambient Desktop Hint (When Pill is Collapsed) */
-    .desktop-hint {
+    /* Ambient Desktop Shortcut Dock Pill */
+    .desktop-dock-pill {
       position: absolute;
-      top: 45%;
+      bottom: 24px;
       left: 50%;
-      transform: translate(-50%, -50%);
-      text-align: center;
-      transition: opacity 0.35s ease, transform 0.35s ease;
-      z-index: 10;
-      pointer-events: auto;
+      transform: translateX(-50%);
+      background: var(--island-card);
+      border: 1px solid var(--island-border);
+      padding: 6px 16px;
+      border-radius: 20px;
+      font-size: 11.5px;
+      color: var(--text-muted);
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.15);
+      transition: opacity 0.3s ease;
+      cursor: pointer;
     }
-    .desktop-hint.hidden {
+    .desktop-dock-pill.hidden {
       opacity: 0;
       pointer-events: none;
-      transform: translate(-50%, -40%);
     }
   </style>
 </head>
 <body>
 
   <!-- -----------------------------------------------------------------------
-       1. APPLE DYNAMIC ISLAND NOTCH (Centered Under Camera)
+       1. HARDWARE CAMERA NOTCH (Flush-Attached to Laptop Bezel)
        ----------------------------------------------------------------------- -->
   <div id="dynamicIsland" class="dynamic-island" onclick="handleIslandClick(event)">
     
@@ -551,47 +605,50 @@
     <div class="notch-bar">
       <!-- Simulated Camera Lens & Hardware Pulse -->
       <div class="camera-cutout">
-        <div class="camera-lens" title="Webcam Cutout"></div>
+        <div class="camera-lens" title="Laptop Camera Bezel"></div>
         <div id="islandStatusDot" class="status-dot-pulse offline"></div>
         <div class="island-title">
           <span>IoT Box</span>
-          <span id="islandPortLabel" class="island-sub">COM3 Disconnected</span>
+          <span id="islandPortLabel" class="island-sub">Scanning...</span>
         </div>
       </div>
 
       <!-- Quick Action Pills inside Notch -->
       <div class="notch-quick-actions" onclick="event.stopPropagation()">
-        <button id="notchBtnBuild" class="pill-btn pill-btn-blue" onclick="triggerBuild()" title="Fast Compile (Ctrl+B)">
+        <button id="notchBtnBuild" class="pill-btn pill-btn-blue" onclick="triggerBuild()" title="Fast Incremental Compile (Ctrl+B)">
           🔨 2s Build
         </button>
         <button id="notchBtnUpload" class="pill-btn pill-btn-green" onclick="triggerUpload()" title="One-Click Flash (Ctrl+U)">
-          ⚡ Flash ESP32
+          ⚡ Flash
         </button>
-        <button id="notchBtnExpand" class="pill-btn" onclick="toggleIsland(true)" title="Expand Full Engineering Cockpit">
-          ⤢ Open Cockpit
+        <button class="pill-btn" onclick="toggleTheme()" title="Switch Laptop Theme (Dark / Light)" id="notchThemeBtn">
+          <span id="themeBtnLabel">🌓 Theme</span>
+        </button>
+        <button id="notchBtnExpand" class="pill-btn pill-btn-primary" onclick="toggleIsland(true)" title="Expand Full Engineering Cockpit">
+          ⤢ Cockpit
         </button>
       </div>
     </div>
 
     <!-- ---------------------------------------------------------------------
-         2. EXPANDED STATE: FULL IOT ENGINEERING COMMAND CENTER
+         2. EXPANDED NATIVE COCKPIT HUD
          --------------------------------------------------------------------- -->
     <div class="cockpit-content" onclick="event.stopPropagation()">
       
       <!-- Cockpit Top Header -->
       <div class="cockpit-toolbar">
         <div class="cockpit-brand">
-          <span class="cockpit-logo-badge">APPLE DYNAMIC COCKPIT</span>
-          <span style="font-size: 13px; font-weight: 700; color: #fff;">ESP32-WROOM-32 + EC200U 4G</span>
+          <span class="cockpit-logo-badge">HARDWARE HUD</span>
+          <span style="font-size: 13px; font-weight: 700;">ESP32-WROOM-32 + EC200U 4G</span>
         </div>
 
         <!-- Port, Baud & Build Controls -->
         <div class="controls-cluster">
-          <select id="portSelect" title="Target Hardware COM Port" style="font-weight: 700; color: var(--apple-cyan); width: 210px;">
+          <select id="portSelect" title="Target Hardware COM Port" style="font-weight: 700; width: 200px;">
             <option value="">Scanning COM ports...</option>
           </select>
 
-          <button id="btnRefreshPorts" title="Re-scan COM ports" style="padding: 7px 10px;">🔄</button>
+          <button id="btnRefreshPorts" title="Re-scan COM ports" style="padding: 6px 10px;">🔄</button>
 
           <select id="baudSelect">
             <option value="115200" selected>115200 baud</option>
@@ -600,15 +657,16 @@
             <option value="230400">230400</option>
           </select>
 
-          <button id="btnConnect" class="btn-action-primary" style="padding: 7px 14px;">🔌 Connect</button>
+          <button id="btnConnect" class="btn-action-primary" style="padding: 6px 14px;">🔌 Connect</button>
           <button id="btnBuild" class="pill-btn" onclick="triggerBuild()">🔨 Build</button>
           <button id="btnUpload" class="btn-action-upload" onclick="triggerUpload()">⚡ Upload</button>
           <button id="btnResetESP" class="pill-btn" onclick="triggerReset()" title="Toggle DTR/RTS to restart ESP32">🔄 Reset</button>
-          <button id="btnFreePort" class="pill-btn" onclick="triggerFreePort()" title="Force kill conflicting processes locking COM port" style="color: var(--apple-orange);">🔓 Unlock</button>
+          <button id="btnFreePort" class="pill-btn" onclick="triggerFreePort()" title="Force kill conflicting processes locking COM port">🔓 Unlock</button>
+          <button class="pill-btn" onclick="toggleTheme()" title="Toggle Theme (Dark / Light)">🌓</button>
 
-          <!-- Collapse back to Camera Notch Pill -->
-          <button class="pill-btn" onclick="toggleIsland(false)" title="Minimize into Camera Notch Pill" style="background: rgba(255, 255, 255, 0.1);">
-            ⤡ Minimize Notch
+          <!-- Collapse back into Bezel -->
+          <button class="pill-btn" onclick="toggleIsland(false)" title="Minimize into Camera Bezel" style="font-weight: 700;">
+            ⤡ Minimize Bezel
           </button>
         </div>
       </div>
@@ -620,7 +678,7 @@
         <div class="module-card">
           <div class="card-header header-blue">
             <span>📡 Cellular & Soundbox</span>
-            <span id="csqBadge" style="font-size: 11px; color: var(--apple-cyan);">CSQ: --</span>
+            <span id="csqBadge" style="font-size: 11px; color: var(--accent-cyan);">CSQ: --</span>
           </div>
 
           <div class="card-body">
@@ -632,7 +690,7 @@
               </div>
               <div class="kpi-box">
                 <span class="kpi-label">SIM State</span>
-                <span id="kpiSim" class="kpi-value" style="color: var(--apple-green);">Active Matrix</span>
+                <span id="kpiSim" class="kpi-value" style="color: var(--accent-green);">Active Matrix</span>
               </div>
             </div>
 
@@ -651,7 +709,7 @@
             <!-- Audio & Soundbox Actions -->
             <span style="font-size: 10px; font-weight: 800; text-transform: uppercase; color: var(--text-muted); margin-top: 6px;">PCM5102 + TPA3116D2</span>
             <div class="btn-stack">
-              <button class="cmd-btn" onclick="sendCmd('play')" style="border-left: 3px solid var(--apple-purple);">🔔 Trigger Payment Alert <span class="code-tag">play</span></button>
+              <button class="cmd-btn" onclick="sendCmd('play')" style="border-left: 3px solid var(--accent-purple);">🔔 Trigger Payment Alert <span class="code-tag">play</span></button>
               <button class="cmd-btn" onclick="sendCmd('beep')">🔈 1kHz Feedback Chirp <span class="code-tag">beep</span></button>
               <div style="display: flex; gap: 6px;">
                 <button class="cmd-btn" onclick="sendCmd('vol 90')" style="flex: 1;">🔊 Vol 90%</button>
@@ -683,7 +741,7 @@
 
             <div class="term-input-bar">
               <input type="text" id="serialInputBox" class="term-input-box" placeholder="Send command or raw AT to ESP32 (e.g. test, status, AT+CPIN?)...">
-              <button onclick="submitSerialInput()" class="btn-action-primary" style="padding: 7px 16px;">Send ➔</button>
+              <button onclick="submitSerialInput()" class="btn-action-primary" style="padding: 6px 14px;">Send ➔</button>
             </div>
           </div>
         </div>
@@ -701,7 +759,7 @@
 
           <!-- Quick Code View (pinout.h / config.h) -->
           <div id="rightEditorPane" class="editor-wrapper">
-            <div style="padding: 6px 12px; background: #111116; border-bottom: 1px solid var(--island-border); display: flex; justify-content: space-between; align-items: center;">
+            <div style="padding: 6px 12px; background: var(--island-surface); border-bottom: 1px solid var(--island-border); display: flex; justify-content: space-between; align-items: center;">
               <div style="display: flex; gap: 6px;">
                 <button class="pill-btn" onclick="loadConfigFile('include/pinout.h')">pinout.h</button>
                 <button class="pill-btn" onclick="loadConfigFile('include/config.h')">config.h</button>
@@ -714,7 +772,7 @@
 
           <!-- PlatformIO Build & Flash Output -->
           <div id="rightBuildPane" class="build-console-box">
-            PlatformIO Fast Incremental Compiler Engine Ready.
+PlatformIO Fast Incremental Compiler Engine Ready.
 Click 'Build' (2-3s) or 'Upload' to flash ESP32 directly!
           </div>
         </div>
@@ -724,10 +782,10 @@ Click 'Build' (2-3s) or 'Upload' to flash ESP32 directly!
       <!-- Cockpit Bottom Statusbar -->
       <div class="cockpit-statusbar">
         <div>
-          <span>CONNECTED PORT:</span> <strong id="bottomPortBadge" style="color: var(--apple-cyan);">None</strong>
+          <span>CONNECTED PORT:</span> <strong id="bottomPortBadge" style="color: var(--accent-cyan);">None</strong>
         </div>
         <div style="display: flex; gap: 20px;">
-          <span>INCREMENTAL COMPILER: <strong style="color: var(--apple-green);">2.4s ACTIVE</strong></span>
+          <span>INCREMENTAL COMPILER: <strong style="color: var(--accent-green);">2.4s ACTIVE</strong></span>
           <span>FLASH PARTITION: <strong>3MB (Huge App)</strong></span>
           <span>TARGET: <strong>ESP32-WROOM-32 (240MHz)</strong></span>
         </div>
@@ -737,15 +795,13 @@ Click 'Build' (2-3s) or 'Upload' to flash ESP32 directly!
 
   </div>
 
-  <!-- Ambient Desktop Prompt behind Notch -->
-  <div id="desktopHint" class="desktop-hint" onclick="toggleIsland(true)" style="cursor: pointer;">
-    <div style="font-size: 34px; margin-bottom: 12px; opacity: 0.35;"></div>
-    <div style="font-size: 15px; font-weight: 600; color: rgba(255, 255, 255, 0.55); letter-spacing: 0.3px;">
-      Click the <span style="color: var(--apple-cyan); text-decoration: underline; cursor: pointer;">Dynamic Island</span> notch under your camera to open Cockpit
-    </div>
-    <div style="margin-top: 10px; font-size: 12px; color: rgba(255, 255, 255, 0.3); font-family: monospace;">
-      [ 🔨 Ctrl+B : Fast Build &nbsp;•&nbsp; ⚡ Ctrl+U : Flash ESP32 &nbsp;•&nbsp; 💾 Ctrl+S : Save &nbsp;•&nbsp; Esc : Minimize ]
-    </div>
+  <!-- Ambient Desktop Shortcut Dock Pill (When Collapsed) -->
+  <div id="desktopDockPill" class="desktop-dock-pill" onclick="toggleIsland(true)">
+    <span>⚡ <strong>IoT Box HUD</strong></span>
+    <span>•</span>
+    <span>[ <kbd>Ctrl+B</kbd> : Build ]</span>
+    <span>[ <kbd>Ctrl+U</kbd> : Flash ]</span>
+    <span>[ Click Camera Notch to Open ]</span>
   </div>
 
   <script>
@@ -773,20 +829,57 @@ Click 'Build' (2-3s) or 'Upload' to flash ESP32 directly!
     const buildStatusBadge = document.getElementById('buildStatusBadge');
     const chkAutoScroll = document.getElementById('chkAutoScroll');
     const bottomPortBadge = document.getElementById('bottomPortBadge');
+    const desktopDockPill = document.getElementById('desktopDockPill');
+
+    // 0. Laptop Native Theme Management (Dark Mica vs Light Acrylic)
+    function initTheme() {
+      const saved = localStorage.getItem('iot_box_theme');
+      if (saved) {
+        setTheme(saved);
+      } else {
+        const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+        setTheme(prefersDark ? 'dark' : 'light');
+      }
+
+      window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', e => {
+        if (!localStorage.getItem('iot_box_theme')) {
+          setTheme(e.matches ? 'dark' : 'light');
+        }
+      });
+    }
+
+    function toggleTheme() {
+      const isLight = document.body.classList.contains('theme-light');
+      const next = isLight ? 'dark' : 'light';
+      setTheme(next);
+      localStorage.setItem('iot_box_theme', next);
+    }
+
+    function setTheme(mode) {
+      const label = document.getElementById('themeBtnLabel');
+      if (mode === 'light') {
+        document.body.classList.add('theme-light');
+        if (label) label.textContent = '☀️ Light';
+        if (editor) editor.setOption('theme', 'default');
+      } else {
+        document.body.classList.remove('theme-light');
+        if (label) label.textContent = '🌙 Dark';
+        if (editor) editor.setOption('theme', 'dracula');
+      }
+    }
 
     // 1. Dynamic Island Expand & Collapse
     function toggleIsland(expandState) {
       isExpanded = (expandState !== undefined) ? expandState : !isExpanded;
-      const hint = document.getElementById('desktopHint');
       if (isExpanded) {
         dynamicIsland.classList.add('expanded');
-        if (hint) hint.classList.add('hidden');
+        if (desktopDockPill) desktopDockPill.classList.add('hidden');
         if (editor) {
           setTimeout(() => editor.refresh(), 300);
         }
       } else {
         dynamicIsland.classList.remove('expanded');
-        if (hint) hint.classList.remove('hidden');
+        if (desktopDockPill) desktopDockPill.classList.remove('hidden');
       }
     }
 
@@ -800,10 +893,11 @@ Click 'Build' (2-3s) or 'Upload' to flash ESP32 directly!
     function initEditor() {
       const textarea = document.getElementById('configCodeArea');
       if (typeof CodeMirror !== 'undefined') {
+        const isLight = document.body.classList.contains('theme-light');
         editor = CodeMirror.fromTextArea(textarea, {
           lineNumbers: true,
           mode: "text/x-c++src",
-          theme: "dracula",
+          theme: isLight ? "default" : "dracula",
           matchBrackets: true,
           indentUnit: 2,
           extraKeys: {
@@ -888,6 +982,7 @@ Click 'Build' (2-3s) or 'Upload' to flash ESP32 directly!
 
         if (ports.length === 0) {
           portSelect.innerHTML = '<option value="">No COM ports detected</option>';
+          islandPortLabel.textContent = "No Port Detected";
           return;
         }
 
@@ -942,7 +1037,7 @@ Click 'Build' (2-3s) or 'Upload' to flash ESP32 directly!
         if (data.status === 'ok') {
           isConnected = true;
           btnConnect.textContent = "Disconnect";
-          btnConnect.style.background = "var(--apple-red)";
+          btnConnect.style.background = "var(--accent-red)";
           islandStatusDot.classList.remove('offline');
           islandPortLabel.textContent = `${portName} Connected (${baud})`;
           bottomPortBadge.textContent = `${portName} @ ${baud} baud`;
@@ -950,7 +1045,7 @@ Click 'Build' (2-3s) or 'Upload' to flash ESP32 directly!
         } else {
           alert(data.error);
           btnConnect.textContent = "🔌 Connect";
-          btnConnect.style.background = "var(--apple-blue)";
+          btnConnect.style.background = "var(--accent-blue)";
         }
       } catch (err) {
         alert("Connect error: " + err.message);
@@ -965,7 +1060,7 @@ Click 'Build' (2-3s) or 'Upload' to flash ESP32 directly!
       } finally {
         isConnected = false;
         btnConnect.textContent = "🔌 Connect";
-        btnConnect.style.background = "var(--apple-blue)";
+        btnConnect.style.background = "var(--accent-blue)";
         islandStatusDot.classList.add('offline');
         islandPortLabel.textContent = "Disconnected";
         bottomPortBadge.textContent = "Disconnected";
@@ -978,7 +1073,7 @@ Click 'Build' (2-3s) or 'Upload' to flash ESP32 directly!
       switchRightTab('build');
       rightBuildPane.textContent = "🔨 Executing fast PlatformIO incremental compile...\n";
       buildStatusBadge.textContent = "(Compiling...)";
-      buildStatusBadge.style.color = "var(--apple-blue)";
+      buildStatusBadge.style.color = "var(--accent-blue)";
 
       try {
         const res = await fetch('/api/build', { method: 'POST' });
@@ -996,7 +1091,7 @@ Click 'Build' (2-3s) or 'Upload' to flash ESP32 directly!
       const portName = portSelect.value;
       rightBuildPane.textContent = `⚡ Executing fast PlatformIO upload to ESP32 [Target: ${portName || 'Auto'}]...\n`;
       buildStatusBadge.textContent = "(Flashing...)";
-      buildStatusBadge.style.color = "var(--apple-green)";
+      buildStatusBadge.style.color = "var(--accent-green)";
 
       try {
         const res = await fetch('/api/upload', {
@@ -1030,10 +1125,10 @@ Click 'Build' (2-3s) or 'Upload' to flash ESP32 directly!
 
             if (text.includes("SUCCEEDED") || text.includes("SUCCESS")) {
               buildStatusBadge.textContent = "✓ Succeeded";
-              buildStatusBadge.style.color = "var(--apple-green)";
+              buildStatusBadge.style.color = "var(--accent-green)";
             } else if (text.includes("FAILED") || text.includes("Error")) {
               buildStatusBadge.textContent = "✕ Failed";
-              buildStatusBadge.style.color = "var(--apple-red)";
+              buildStatusBadge.style.color = "var(--accent-red)";
             }
           } else {
             appendTerminalLine(text, type);
@@ -1148,6 +1243,7 @@ Click 'Build' (2-3s) or 'Upload' to flash ESP32 directly!
 
     // Startup Initialization
     window.addEventListener('DOMContentLoaded', async () => {
+      initTheme();
       initEditor();
       await loadPorts();
       await loadConfigFile('include/pinout.h');
