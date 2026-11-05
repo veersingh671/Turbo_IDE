@@ -49,7 +49,7 @@ IOT_BOX_FIRMWARE/
 
 ---
 
-## ⚡ Movable Apple Dynamic Island Desktop HUD
+## ⚡ Tiny Movable Dynamic Island & Translucent Glass HUD
 
 A **100% native, movable, floating Apple Dynamic Island widget** that sits right under your camera. It is **NOT an HTML webpage or browser window** — it is a frameless, transparent, always-on-top native desktop widget that you can **click and drag anywhere on your screen**:
 
@@ -59,18 +59,20 @@ notch
 *(or `studio`, `monitor`, `.\notch.cmd` in PowerShell / Command Prompt)*
 
 ###  How the Dynamic Island Works:
-1. **Floating OLED Pill (Collapsed Mode • 560px × 48px):**
-   * **Fully Movable & Draggable:** Click and drag the island anywhere on your screen!
-   * **Genuine Apple Island Design:** Pitch-black OLED body (`#000000`), smooth 24px rounded corners, TrueDepth camera lens cutout, and glowing emerald privacy dot (green = connected, red = offline).
-   * **100% Transparent Background:** Zero webpage borders or white margins — only the floating island pill exists on your screen!
-   * **Quick Capsules:** Includes live COM port badge (`COM3 Ready`), `🔨 2s Build`, `⚡ Flash`, `⤢ Cockpit`, and `✕` close button.
-2. **Sculpted Dynamic Island Cockpit (Expanded Mode • 1200px × 780px):**
-   * Click the pill or click **`⤢ Cockpit`** to expand into the sculpted Apple-style command center:
-     * **Top Apple Grab Handle:** Click and drag the grab handle or top bar to move the expanded cockpit across your screen.
-     * **Column 1 — Cellular 4G & Soundbox Suite:** CSQ signal meter, carrier badge (Airtel/Jio), SIM state tile, 16-step test suite (`test`), 4G speed benchmark (`speed`), 3-mode SIM solver (`sim`), ping (`net`), 2.2s PWRKEY pulse (`pwr`), audio payment chime test (`play`), 1kHz feedback chirp (`beep`), volume controls (`vol 90`, `vol 50`), and pop-free amplifier mute/unmute (`mute`, `unmute`).
-     * **Column 2 — Live Real-Time Serial Stream:** Timestamped serial terminal with automatic line color-coding (green `PASS`, red `FAIL`, orange `WARN`, cyan `INFO`), autoscroll toggle, export to `.log`, command history navigation (Up/Down arrow keys), and interactive AT command bar.
-     * **Column 3 — Quick Firmware Config & 2s Compiler Console:** Built-in editor to inspect/edit `include/pinout.h`, `include/config.h`, or `src/main.cpp` with `Ctrl+S` instant save, live PlatformIO incremental build output tab (compiles in **2 to 3 seconds**), one-click upload with automatic port suspension (eliminating `Access is denied` errors), hardware reset toggle (`DTR/RTS`), and port unlocking tool (`🔓 Unlock`).
-   * Press <kbd>Esc</kbd> or click **`⤡ Minimize`** to fold it back into the floating Dynamic Island pill.
+1. **Tiny Floating OLED Pill (Collapsed Mode • 240px × 38px):**
+   * **Super Compact:** Only 240px wide and 38px tall — sits discreetly under your webcam without blocking any apps.
+   * **Fully Movable & Draggable:** Click and drag the tiny pill anywhere on your screen with your mouse!
+   * **Dynamic Island Details:** Lens cutout, glowing emerald hardware status dot, `IoT Box` title, and active `COM3` chip.
+   * **100% Transparent Background:** Zero webpage canvas — only the tiny floating pill exists on your screen!
+   * **Quick Controls:** Click anywhere on the pill or click **`⤢`** to maximize; click **`✕`** to close.
+2. **Translucent Glass HUD with Tabs (Maximized Mode • 980px × 600px):**
+   * Maximizes into a sleek, compact **translucent frosted acrylic card** (`rgba(16, 16, 22, 0.88)`):
+     * **Movable when Maximized:** Click and drag the top grab handle or header bar to move the maximized HUD across your screen.
+     * **Translucent Tabs Design:**
+       * **Tab 1 — 📡 4G Cellular & Soundbox:** CSQ signal meter, carrier badge (Airtel/Jio), SIM state tile, 16-step test suite (`test`), 4G speed benchmark (`speed`), 3-mode SIM solver (`sim`), ping (`net`), 2.2s PWRKEY pulse (`pwr`), audio payment chime test (`play`), 1kHz feedback chirp (`beep`), volume controls (`vol 90`, `vol 50`), and pop-free amplifier mute/unmute (`mute`, `unmute`).
+       * **Tab 2 — 🔌 Live Serial Stream:** Timestamped serial terminal with colored ANSI logs (green `PASS`, red `FAIL`, orange `WARN`), autoscroll toggle, export to `.log`, command history navigation (Up/Down arrow keys), and interactive AT command bar.
+       * **Tab 3 — ⚙️ Firmware Config & Compiler:** Fast editor for `include/pinout.h`, `include/config.h`, or `src/main.cpp` with `Ctrl+S` instant save, live PlatformIO incremental build output tab (compiles in **2 to 3 seconds**), one-click upload with automatic port suspension (eliminating `Access is denied` errors), hardware reset toggle (`DTR/RTS`), and port unlocking tool (`🔓 Unlock`).
+   * Press <kbd>Esc</kbd> or click **`⤡ Minimize`** to collapse back into the tiny 240px island pill.
    * Click **`✕`** to close.
 
 ### ⌨️ Global Keyboard Shortcuts:

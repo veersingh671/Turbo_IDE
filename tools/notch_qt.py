@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """
-IoT Box - Genuine Apple Dynamic Island Desktop HUD
-A 100% Native, Draggable, Floating Dynamic Island Widget (No Webpage, No Browser).
-Positions directly under the laptop camera, fully movable, and expands into a sculpted engineering cockpit.
+IoT Box - Tiny Movable Dynamic Island & Translucent Glass HUD
+100% Native PyQt6 Desktop Widget (No HTML, No Webpage, No Browser).
+Starts as a TINY 240px x 38px floating Dynamic Island pill under camera.
+Fully movable/draggable anywhere on screen in both tiny and maximized states.
+Translucent frosted glass styling across all tabs, buttons, and panels.
 """
 
 import os
@@ -26,7 +28,7 @@ from PyQt6.QtWidgets import (
     QApplication, QWidget, QVBoxLayout, QHBoxLayout, QLabel,
     QPushButton, QComboBox, QCheckBox, QTextEdit, QPlainTextEdit,
     QStackedWidget, QFrame, QSplitter, QFileDialog, QMessageBox,
-    QLineEdit, QTabWidget, QGraphicsDropShadowEffect
+    QLineEdit, QTabWidget, QSizePolicy
 )
 from PyQt6.QtCore import Qt, QThread, pyqtSignal, QPoint, QSize
 from PyQt6.QtGui import (
@@ -41,8 +43,8 @@ PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 # SERIAL WORKER THREAD
 # -----------------------------------------------------------------------------
 class SerialReaderThread(QThread):
-    line_received = pyqtSignal(str, str)   # text, category ('ok', 'err', 'warn', 'info', 'sent')
-    status_changed = pyqtSignal(bool, str) # is_connected, message
+    line_received = pyqtSignal(str, str)
+    status_changed = pyqtSignal(bool, str)
 
     def __init__(self):
         super().__init__()
@@ -144,7 +146,7 @@ class BuildWorkerThread(QThread):
 
     def __init__(self, action="build", port=None):
         super().__init__()
-        self.action = action  # "build" or "upload"
+        self.action = action
         self.port = port
 
     def run(self):
@@ -189,71 +191,56 @@ class BuildWorkerThread(QThread):
 
 
 # -----------------------------------------------------------------------------
-# APPLE DYNAMIC ISLAND TRUE-DEPTH CAMERA LENS CUTOUT
+# MINI CAMERA LENS GRAPHIC
 # -----------------------------------------------------------------------------
-class AppleCameraCutout(QWidget):
+class MiniLensWidget(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setFixedSize(16, 16)
+        self.setFixedSize(12, 12)
 
     def paintEvent(self, event):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-
-        # TrueDepth outer lens aperture
         painter.setBrush(QBrush(QColor(5, 5, 8)))
-        painter.setPen(QPen(QColor(28, 28, 35), 1.5))
-        painter.drawEllipse(1, 1, 14, 14)
-
-        # Optic lens deep blue sheen
-        painter.setBrush(QBrush(QColor(10, 20, 32)))
+        painter.setPen(QPen(QColor(35, 35, 45), 1.2))
+        painter.drawEllipse(1, 1, 10, 10)
+        painter.setBrush(QBrush(QColor(10, 25, 40)))
         painter.setPen(Qt.PenStyle.NoPen)
-        painter.drawEllipse(3, 3, 10, 10)
-
-        # Specular glint
-        painter.setBrush(QBrush(QColor(255, 255, 255, 175)))
-        painter.drawEllipse(5, 4, 3, 3)
+        painter.drawEllipse(2, 2, 8, 8)
+        painter.setBrush(QBrush(QColor(255, 255, 255, 180)))
+        painter.drawEllipse(3, 3, 2, 2)
 
 
 # -----------------------------------------------------------------------------
-# DRAGGABLE HEADER / NOTCH BAR WIDGET
+# DRAGGABLE HEADER BAR WIDGET (For Maximized Mode)
 # -----------------------------------------------------------------------------
-class DraggableBarWidget(QWidget):
-    def __init__(self, main_window, is_notch=True):
+class DraggableHeaderBar(QWidget):
+    def __init__(self, main_win):
         super().__init__()
-        self.main_window = main_window
-        self.is_notch = is_notch
+        self.main_win = main_win
         self._press_pos = None
-        self._has_dragged = False
 
     def mousePressEvent(self, event):
         if event.button() == Qt.MouseButton.LeftButton:
             self._press_pos = event.globalPosition().toPoint()
-            self._has_dragged = False
             event.accept()
 
     def mouseMoveEvent(self, event):
         if event.buttons() == Qt.MouseButton.LeftButton and self._press_pos is not None:
             delta = event.globalPosition().toPoint() - self._press_pos
-            if delta.manhattanLength() > 4:
-                self._has_dragged = True
-                self.main_window.move(self.main_window.pos() + delta)
-                self._press_pos = event.globalPosition().toPoint()
-                event.accept()
-
-    def mouseReleaseEvent(self, event):
-        if event.button() == Qt.MouseButton.LeftButton:
-            if not self._has_dragged and self.is_notch:
-                self.main_window.toggle_notch(True)
-            self._press_pos = None
-            self._has_dragged = False
+            self.main_win.move(self.main_win.pos() + delta)
+            self._press_pos = event.globalPosition().toPoint()
             event.accept()
 
+    def mouseReleaseEvent(self, event):
+        self._press_pos = None
+        event.accept()
+
 
 # -----------------------------------------------------------------------------
-# MAIN NATIVE DYNAMIC ISLAND WINDOW
+# MAIN WINDOW: TINY DYNAMIC ISLAND & TRANSLUCENT HUD
 # -----------------------------------------------------------------------------
-class NativeDynamicIslandWindow(QWidget):
+class TinyDynamicIslandWindow(QWidget):
     def __init__(self):
         super().__init__()
         self.is_expanded = False
@@ -261,7 +248,10 @@ class NativeDynamicIslandWindow(QWidget):
         self.history = []
         self.history_idx = -1
 
-        # Background Services
+        self._drag_pos = None
+        self._press_global = None
+
+        # Background Serial Worker
         self.serial_thread = SerialReaderThread()
         self.serial_thread.line_received.connect(self.on_serial_line)
         self.serial_thread.status_changed.connect(self.on_serial_status)
@@ -274,308 +264,328 @@ class NativeDynamicIslandWindow(QWidget):
         )
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
 
-        # Screen Geometry Detection
+        # Screen Geometry
         screen = QApplication.primaryScreen().geometry()
         self.screen_w = screen.width()
         self.screen_h = screen.height()
 
-        # Dynamic Island Dimensions:
-        # Collapsed: Apple-style floating pill under camera (560px x 48px)
-        self.notch_w = 560
-        self.notch_h = 48
-        # Expanded: High-power sculpted Apple cockpit capsule (1180px x 760px)
-        self.cockpit_w = min(1200, self.screen_w - 40)
-        self.cockpit_h = min(780, self.screen_h - 60)
+        # Dimensions:
+        # TINY Pill: 240px wide, 38px high
+        self.pill_w = 240
+        self.pill_h = 38
+        # Maximized Glass HUD: 960px wide, 580px high (compact, not a full-screen page!)
+        self.hud_w = min(980, self.screen_w - 40)
+        self.hud_h = min(600, self.screen_h - 60)
 
-        # Initial Position: Floating centered 8px beneath camera
-        x = (self.screen_w - self.notch_w) // 2
-        self.setGeometry(x, 8, self.notch_w, self.notch_h)
+        # Start floating 10px below camera
+        x = (self.screen_w - self.pill_w) // 2
+        self.setGeometry(x, 10, self.pill_w, self.pill_h)
 
         self.init_ui()
         self.init_shortcuts()
         self.refresh_ports()
         self.load_config_file("include/pinout.h")
 
+    # -------------------------------------------------------------------------
+    # MOVABLE DRAG HANDLING (Anywhere on the Island)
+    # -------------------------------------------------------------------------
+    def mousePressEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton:
+            self._drag_pos = event.globalPosition().toPoint() - self.pos()
+            self._press_global = event.globalPosition().toPoint()
+            event.accept()
+
+    def mouseMoveEvent(self, event):
+        if event.buttons() == Qt.MouseButton.LeftButton and self._drag_pos is not None:
+            self.move(event.globalPosition().toPoint() - self._drag_pos)
+            event.accept()
+
+    def mouseReleaseEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton and self._press_global is not None:
+            moved = (event.globalPosition().toPoint() - self._press_global).manhattanLength()
+            # If tapped without dragging while in tiny pill mode, expand to HUD!
+            if moved < 5 and not self.is_expanded:
+                self.expand_hud()
+            self._drag_pos = None
+            self._press_global = None
+            event.accept()
+
     def init_ui(self):
         master_layout = QVBoxLayout(self)
         master_layout.setContentsMargins(0, 0, 0, 0)
         master_layout.setSpacing(0)
 
-        # Apple Dynamic Island Outer Black OLED Capsule
-        self.island_shell = QFrame(self)
-        self.island_shell.setObjectName("dynamicIslandShell")
-        self.update_shell_style(False)
+        # Translucent Acrylic Glass Capsule Shell
+        self.capsule = QFrame(self)
+        self.capsule.setObjectName("islandCapsule")
+        self.update_capsule_style(False)
 
-        shell_layout = QVBoxLayout(self.island_shell)
-        shell_layout.setContentsMargins(0, 0, 0, 0)
-        shell_layout.setSpacing(0)
+        capsule_layout = QVBoxLayout(self.capsule)
+        capsule_layout.setContentsMargins(0, 0, 0, 0)
+        capsule_layout.setSpacing(0)
 
-        # Stacked Pages
-        self.stack = QStackedWidget(self.island_shell)
-        shell_layout.addWidget(self.stack)
+        self.stack = QStackedWidget(self.capsule)
+        capsule_layout.addWidget(self.stack)
 
-        # Page 0: Floating Pill
-        self.build_floating_pill()
+        # Build Page 0: Tiny Pill (240x38)
+        self.build_tiny_pill()
 
-        # Page 1: Expanded Dynamic Island Cockpit
-        self.build_expanded_cockpit()
+        # Build Page 1: Maximized Translucent HUD (980x600)
+        self.build_maximized_hud()
 
         self.stack.setCurrentIndex(0)
-        master_layout.addWidget(self.island_shell)
+        master_layout.addWidget(self.capsule)
 
-    def update_shell_style(self, expanded):
-        rad = "34px" if expanded else "24px"
-        border_col = "rgba(255, 255, 255, 0.18)" if not expanded else "rgba(255, 255, 255, 0.22)"
-        self.island_shell.setStyleSheet(f"""
-            QFrame#dynamicIslandShell {{
-                background-color: #000000;
-                border: 1.5px solid {border_col};
+    def update_capsule_style(self, expanded):
+        rad = "26px" if expanded else "19px"
+        bg = "rgba(14, 14, 20, 0.90)" if expanded else "rgba(10, 10, 14, 0.94)"
+        self.capsule.setStyleSheet(f"""
+            QFrame#islandCapsule {{
+                background-color: {bg};
+                border: 1.5px solid rgba(255, 255, 255, 0.16);
                 border-radius: {rad};
             }}
         """)
 
     # -------------------------------------------------------------------------
-    # 1. COLLAPSED: FLOATING APPLE DYNAMIC ISLAND PILL
+    # 1. PAGE 0: TINY DYNAMIC ISLAND PILL (240px x 38px)
     # -------------------------------------------------------------------------
-    def build_floating_pill(self):
-        self.pill_bar = DraggableBarWidget(self, is_notch=True)
-        self.pill_bar.setFixedHeight(48)
-        self.pill_bar.setCursor(Qt.CursorShape.SizeAllCursor)
+    def build_tiny_pill(self):
+        self.tiny_widget = QWidget()
+        self.tiny_widget.setFixedHeight(38)
+        self.tiny_widget.setCursor(Qt.CursorShape.SizeAllCursor)
 
-        layout = QHBoxLayout(self.pill_bar)
-        layout.setContentsMargins(16, 0, 16, 0)
-        layout.setSpacing(10)
+        layout = QHBoxLayout(self.tiny_widget)
+        layout.setContentsMargins(12, 0, 10, 0)
+        layout.setSpacing(8)
 
-        # TrueDepth Camera Cutout
-        self.camera_lens = AppleCameraCutout()
-        layout.addWidget(self.camera_lens)
+        # Mini Lens
+        self.mini_lens = MiniLensWidget()
+        layout.addWidget(self.mini_lens)
 
-        # Privacy Indicator Status Dot (Green = Connected, Red = Offline)
-        self.privacy_dot = QLabel()
-        self.privacy_dot.setFixedSize(8, 8)
-        self.privacy_dot.setStyleSheet("background-color: #ff453a; border-radius: 4px;")
-        layout.addWidget(self.privacy_dot)
+        # Privacy LED Dot
+        self.mini_status_dot = QLabel()
+        self.mini_status_dot.setFixedSize(7, 7)
+        self.mini_status_dot.setStyleSheet("background-color: #ff453a; border-radius: 3.5px;")
+        layout.addWidget(self.mini_status_dot)
 
-        # Title & Port Badge
-        self.lbl_title = QLabel("IoT Box")
-        self.lbl_title.setStyleSheet("font-size: 13px; font-weight: 800; color: #ffffff; letter-spacing: 0.2px;")
-        layout.addWidget(self.lbl_title)
+        # Title
+        lbl_name = QLabel("IoT Box")
+        lbl_name.setStyleSheet("font-size: 12px; font-weight: 800; color: #ffffff;")
+        layout.addWidget(lbl_name)
 
-        self.lbl_port_chip = QLabel("Scanning...")
-        self.lbl_port_chip.setStyleSheet("font-size: 11px; color: #8e8e93; font-weight: 600;")
-        layout.addWidget(self.lbl_port_chip)
+        # Port Chip
+        self.mini_port_lbl = QLabel("COM3")
+        self.mini_port_lbl.setStyleSheet("""
+            background-color: rgba(255, 255, 255, 0.1);
+            color: #64d2ff; font-size: 10px; font-weight: 700;
+            padding: 2px 6px; border-radius: 8px;
+        """)
+        layout.addWidget(self.mini_port_lbl)
 
         layout.addStretch()
 
-        # Dynamic Island Capsule Pills
-        self.btn_notch_build = QPushButton("🔨 2s Build")
-        self.btn_notch_build.setStyleSheet("""
+        # Mini Expand Button
+        btn_exp = QPushButton("⤢")
+        btn_exp.setFixedSize(20, 20)
+        btn_exp.setToolTip("Expand Cockpit")
+        btn_exp.setStyleSheet("""
             QPushButton {
-                background-color: rgba(10, 132, 255, 0.2);
-                color: #64d2ff;
-                border: 1px solid rgba(10, 132, 255, 0.4);
-                border-radius: 12px;
-                padding: 4px 10px;
-                font-size: 11.5px;
-                font-weight: 700;
+                background-color: rgba(10, 132, 255, 0.25); color: #64d2ff;
+                border: none; border-radius: 10px; font-size: 11px; font-weight: 800;
             }
-            QPushButton:hover { background-color: rgba(10, 132, 255, 0.35); }
+            QPushButton:hover { background-color: #0a84ff; color: #fff; }
         """)
-        self.btn_notch_build.clicked.connect(self.trigger_build)
-        layout.addWidget(self.btn_notch_build)
+        btn_exp.clicked.connect(self.expand_hud)
+        layout.addWidget(btn_exp)
 
-        self.btn_notch_upload = QPushButton("⚡ Flash")
-        self.btn_notch_upload.setStyleSheet("""
+        # Mini Close Button
+        btn_cls = QPushButton("✕")
+        btn_cls.setFixedSize(20, 20)
+        btn_cls.setToolTip("Close Widget")
+        btn_cls.setStyleSheet("""
             QPushButton {
-                background-color: rgba(48, 209, 88, 0.2);
-                color: #30d158;
-                border: 1px solid rgba(48, 209, 88, 0.4);
-                border-radius: 12px;
-                padding: 4px 10px;
-                font-size: 11.5px;
-                font-weight: 700;
+                background-color: rgba(255, 255, 255, 0.08); color: #8e8e93;
+                border: none; border-radius: 10px; font-size: 10px; font-weight: 800;
             }
-            QPushButton:hover { background-color: rgba(48, 209, 88, 0.35); }
+            QPushButton:hover { background-color: rgba(255, 69, 58, 0.5); color: #fff; }
         """)
-        self.btn_notch_upload.clicked.connect(self.trigger_upload)
-        layout.addWidget(self.btn_notch_upload)
+        btn_cls.clicked.connect(self.close_app)
+        layout.addWidget(btn_cls)
 
-        self.btn_notch_expand = QPushButton("⤢ Cockpit")
-        self.btn_notch_expand.setStyleSheet("""
-            QPushButton {
-                background-color: #0a84ff;
-                color: #ffffff;
-                border: none;
-                border-radius: 12px;
-                padding: 4px 12px;
-                font-size: 11.5px;
-                font-weight: 800;
-            }
-            QPushButton:hover { background-color: #0071e3; }
-        """)
-        self.btn_notch_expand.clicked.connect(lambda: self.toggle_notch(True))
-        layout.addWidget(self.btn_notch_expand)
-
-        btn_close = QPushButton("✕")
-        btn_close.setFixedSize(22, 22)
-        btn_close.setStyleSheet("""
-            QPushButton {
-                background: rgba(255, 255, 255, 0.1);
-                color: #8e8e93;
-                border: none;
-                border-radius: 11px;
-                font-size: 11px;
-                font-weight: 800;
-            }
-            QPushButton:hover { background-color: rgba(255, 69, 58, 0.4); color: #fff; }
-        """)
-        btn_close.clicked.connect(self.close_app)
-        layout.addWidget(btn_close)
-
-        self.stack.addWidget(self.pill_bar)
+        self.stack.addWidget(self.tiny_widget)
 
     # -------------------------------------------------------------------------
-    # 2. EXPANDED: APPLE DYNAMIC ISLAND COCKPIT
+    # 2. PAGE 1: MAXIMIZED TRANSLUCENT HUD (980px x 600px)
     # -------------------------------------------------------------------------
-    def build_expanded_cockpit(self):
-        self.cockpit_widget = QWidget()
-        layout = QVBoxLayout(self.cockpit_widget)
-        layout.setContentsMargins(20, 10, 20, 16)
+    def build_maximized_hud(self):
+        self.hud_widget = QWidget()
+        layout = QVBoxLayout(self.hud_widget)
+        layout.setContentsMargins(18, 8, 18, 14)
         layout.setSpacing(10)
 
-        # Apple Grab Handle (Draggable Area)
+        # Grab Handle at Top Center (Movable)
         grab_row = QHBoxLayout()
         grab_row.addStretch()
-        self.grab_handle = QFrame()
-        self.grab_handle.setFixedSize(48, 4)
-        self.grab_handle.setStyleSheet("background-color: rgba(255, 255, 255, 0.28); border-radius: 2px;")
-        grab_row.addWidget(self.grab_handle)
+        grab_handle = QFrame()
+        grab_handle.setFixedSize(44, 4)
+        grab_handle.setStyleSheet("background-color: rgba(255, 255, 255, 0.3); border-radius: 2px;")
+        grab_row.addWidget(grab_handle)
         grab_row.addStretch()
         layout.addLayout(grab_row)
 
-        # Top Header Bar (Draggable)
-        top_bar = DraggableBarWidget(self, is_notch=False)
-        top_bar_layout = QHBoxLayout(top_bar)
-        top_bar_layout.setContentsMargins(0, 0, 0, 4)
-        top_bar_layout.setSpacing(10)
+        # Header Bar (Draggable across screen)
+        header_bar = DraggableHeaderBar(self)
+        h_layout = QHBoxLayout(header_bar)
+        h_layout.setContentsMargins(0, 0, 0, 2)
+        h_layout.setSpacing(8)
 
-        badge = QLabel("DYNAMIC COCKPIT")
+        badge = QLabel("DYNAMIC HUD")
         badge.setStyleSheet("""
             background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #0a84ff, stop:1 #bf5af2);
-            color: #fff; font-size: 10.5px; font-weight: 800; padding: 4px 9px; border-radius: 7px;
+            color: #fff; font-size: 10px; font-weight: 800; padding: 3px 8px; border-radius: 6px;
         """)
-        top_bar_layout.addWidget(badge)
+        h_layout.addWidget(badge)
 
         lbl_target = QLabel("ESP32-WROOM-32 + EC200U 4G")
-        lbl_target.setStyleSheet("font-size: 13px; font-weight: 700; color: #fff;")
-        top_bar_layout.addWidget(lbl_target)
+        lbl_target.setStyleSheet("font-size: 12.5px; font-weight: 700; color: #fff;")
+        h_layout.addWidget(lbl_target)
 
-        top_bar_layout.addStretch()
+        h_layout.addStretch()
 
-        # Hardware Port Selector
+        # Translucent COM Port Selector
         self.cb_ports = QComboBox()
-        self.cb_ports.setFixedWidth(200)
-        self.cb_ports.setStyleSheet(self.get_input_qss())
-        top_bar_layout.addWidget(self.cb_ports)
+        self.cb_ports.setFixedWidth(180)
+        self.cb_ports.setStyleSheet(self.get_translucent_input_qss())
+        h_layout.addWidget(self.cb_ports)
 
         btn_refresh = QPushButton("🔄")
-        btn_refresh.setFixedWidth(30)
-        btn_refresh.setStyleSheet(self.get_pill_qss())
+        btn_refresh.setFixedWidth(28)
+        btn_refresh.setStyleSheet(self.get_translucent_pill_qss())
         btn_refresh.clicked.connect(self.refresh_ports)
-        top_bar_layout.addWidget(btn_refresh)
+        h_layout.addWidget(btn_refresh)
 
         # Baud
         self.cb_baud = QComboBox()
         self.cb_baud.addItems(["115200", "9600", "57600", "230400"])
-        self.cb_baud.setStyleSheet(self.get_input_qss())
-        top_bar_layout.addWidget(self.cb_baud)
+        self.cb_baud.setStyleSheet(self.get_translucent_input_qss())
+        h_layout.addWidget(self.cb_baud)
 
-        # Connect / Disconnect
+        # Connect Button
         self.btn_connect = QPushButton("🔌 Connect")
         self.btn_connect.setStyleSheet("""
             QPushButton {
                 background-color: #0a84ff; color: #fff; border: none;
-                border-radius: 9px; padding: 6px 14px; font-weight: 700; font-size: 12px;
+                border-radius: 8px; padding: 5px 12px; font-weight: 700; font-size: 11.5px;
             }
             QPushButton:hover { background-color: #0071e3; }
         """)
         self.btn_connect.clicked.connect(self.toggle_connection)
-        top_bar_layout.addWidget(self.btn_connect)
+        h_layout.addWidget(self.btn_connect)
 
-        # Action Buttons
+        # Fast Build
         btn_build = QPushButton("🔨 Build")
-        btn_build.setStyleSheet(self.get_pill_qss())
+        btn_build.setStyleSheet(self.get_translucent_pill_qss())
         btn_build.clicked.connect(self.trigger_build)
-        top_bar_layout.addWidget(btn_build)
+        h_layout.addWidget(btn_build)
 
-        btn_upload = QPushButton("⚡ Flash")
+        # Fast Upload
+        btn_upload = QPushButton("⚡ Upload")
         btn_upload.setStyleSheet("""
             QPushButton {
                 background-color: #30d158; color: #000; border: none;
-                border-radius: 9px; padding: 6px 14px; font-weight: 800; font-size: 12px;
+                border-radius: 8px; padding: 5px 12px; font-weight: 800; font-size: 11.5px;
             }
             QPushButton:hover { background-color: #28b84d; }
         """)
         btn_upload.clicked.connect(self.trigger_upload)
-        top_bar_layout.addWidget(btn_upload)
+        h_layout.addWidget(btn_upload)
 
+        # Hardware Reset
         btn_reset = QPushButton("🔄 Reset")
-        btn_reset.setStyleSheet(self.get_pill_qss())
+        btn_reset.setStyleSheet(self.get_translucent_pill_qss())
         btn_reset.clicked.connect(self.trigger_reset)
-        top_bar_layout.addWidget(btn_reset)
+        h_layout.addWidget(btn_reset)
 
+        # Unlock Port
         btn_unlock = QPushButton("🔓 Unlock")
-        btn_unlock.setStyleSheet(self.get_pill_qss())
+        btn_unlock.setStyleSheet(self.get_translucent_pill_qss())
         btn_unlock.clicked.connect(self.free_conflicting_ports)
-        top_bar_layout.addWidget(btn_unlock)
+        h_layout.addWidget(btn_unlock)
 
+        # Minimize back to Tiny Island
         btn_min = QPushButton("⤡ Minimize")
         btn_min.setStyleSheet("""
             QPushButton {
-                background-color: rgba(255, 255, 255, 0.1); color: #fff; border: 1px solid rgba(255,255,255,0.15);
-                border-radius: 9px; padding: 6px 14px; font-weight: 700; font-size: 12px;
+                background-color: rgba(255, 255, 255, 0.12); color: #fff;
+                border: 1px solid rgba(255, 255, 255, 0.18); border-radius: 8px;
+                padding: 5px 12px; font-weight: 700; font-size: 11.5px;
             }
-            QPushButton:hover { background-color: rgba(255, 255, 255, 0.2); }
+            QPushButton:hover { background-color: rgba(255, 255, 255, 0.22); }
         """)
-        btn_min.clicked.connect(lambda: self.toggle_notch(False))
-        top_bar_layout.addWidget(btn_min)
+        btn_min.clicked.connect(self.collapse_hud)
+        h_layout.addWidget(btn_min)
 
+        # Close
         btn_close_top = QPushButton("✕")
-        btn_close_top.setFixedSize(28, 28)
+        btn_close_top.setFixedSize(26, 26)
         btn_close_top.setStyleSheet("""
             QPushButton {
                 background-color: rgba(255, 69, 58, 0.2); color: #ff453a;
-                border: 1px solid rgba(255, 69, 58, 0.4); border-radius: 9px; font-size: 13px; font-weight: 800;
+                border: 1px solid rgba(255, 69, 58, 0.4); border-radius: 8px;
+                font-size: 12px; font-weight: 800;
             }
             QPushButton:hover { background-color: rgba(255, 69, 58, 0.4); }
         """)
         btn_close_top.clicked.connect(self.close_app)
-        top_bar_layout.addWidget(btn_close_top)
+        h_layout.addWidget(btn_close_top)
 
-        layout.addWidget(top_bar)
+        layout.addWidget(header_bar)
 
-        # 3-Column Cockpit Splitter
-        splitter = QSplitter(Qt.Orientation.Horizontal)
-        splitter.setHandleWidth(8)
+        # Translucent Tab Widget
+        self.tabs_main = QTabWidget()
+        self.tabs_main.setStyleSheet("""
+            QTabWidget::pane {
+                border: 1px solid rgba(255, 255, 255, 0.1);
+                border-radius: 16px;
+                background-color: rgba(18, 18, 26, 0.65);
+            }
+            QTabBar::tab {
+                background: rgba(255, 255, 255, 0.06);
+                color: #8e8e93;
+                padding: 7px 18px;
+                border-top-left-radius: 10px;
+                border-top-right-radius: 10px;
+                font-size: 11.5px;
+                font-weight: 700;
+                margin-right: 4px;
+            }
+            QTabBar::tab:selected {
+                background: rgba(10, 132, 255, 0.85);
+                color: #ffffff;
+            }
+            QTabBar::tab:hover:!selected {
+                background: rgba(255, 255, 255, 0.12);
+            }
+        """)
 
-        # Col 1: Cellular & Audio Suite
-        col1 = self.build_col_cellular()
-        splitter.addWidget(col1)
+        # Tab 1: Cellular & Audio Cockpit
+        tab_cellular = self.build_tab_cellular()
+        self.tabs_main.addTab(tab_cellular, "📡 4G Cellular & Soundbox")
 
-        # Col 2: Live Serial Terminal
-        col2 = self.build_col_terminal()
-        splitter.addWidget(col2)
+        # Tab 2: Live Serial Terminal
+        tab_terminal = self.build_tab_terminal()
+        self.tabs_main.addTab(tab_terminal, "🔌 Live Serial Stream")
 
-        # Col 3: Quick Config & Build Output
-        col3 = self.build_col_config_and_build()
-        splitter.addWidget(col3)
+        # Tab 3: Firmware Config & Build Console
+        tab_config = self.build_tab_config_and_build()
+        self.tabs_main.addTab(tab_config, "⚙️ Firmware Config & Compiler")
 
-        splitter.setSizes([320, 520, 360])
-        layout.addWidget(splitter)
+        layout.addWidget(self.tabs_main)
 
-        # Bottom Floating Island Statusbar
+        # Bottom Floating Statusbar
         sb_layout = QHBoxLayout()
-        sb_layout.setContentsMargins(4, 2, 4, 0)
+        sb_layout.setContentsMargins(6, 2, 6, 0)
         self.sb_port = QLabel("PORT: Disconnected")
         self.sb_port.setStyleSheet("font-size: 11px; color: #64d2ff; font-weight: 600;")
         sb_layout.addWidget(self.sb_port)
@@ -591,33 +601,36 @@ class NativeDynamicIslandWindow(QWidget):
         sb_layout.addWidget(sb_part)
 
         layout.addLayout(sb_layout)
-        self.stack.addWidget(self.cockpit_widget)
+        self.stack.addWidget(self.hud_widget)
 
     # -------------------------------------------------------------------------
-    # MODULE 1: CELLULAR & SOUNDBOX
+    # TAB 1: CELLULAR & SOUNDBOX
     # -------------------------------------------------------------------------
-    def build_col_cellular(self):
-        box = QFrame()
-        box.setStyleSheet(self.get_card_qss())
-        layout = QVBoxLayout(box)
+    def build_tab_cellular(self):
+        panel = QWidget()
+        layout = QHBoxLayout(panel)
         layout.setContentsMargins(14, 14, 14, 14)
-        layout.setSpacing(10)
+        layout.setSpacing(14)
 
-        header = QLabel("📡 CELLULAR & SOUNDBOX")
-        header.setStyleSheet("font-size: 11px; font-weight: 800; color: #64d2ff; letter-spacing: 0.5px;")
-        layout.addWidget(header)
+        # Left Sub-Column: 4G Cellular Diagnostics
+        col_cell = QFrame()
+        col_cell.setStyleSheet(self.get_translucent_card_qss())
+        lay_cell = QVBoxLayout(col_cell)
+        lay_cell.setContentsMargins(12, 12, 12, 12)
+        lay_cell.setSpacing(8)
 
-        # Telemetry KPIs
+        lbl_c_hdr = QLabel("📡 4G LTE QUECTEL EC200U")
+        lbl_c_hdr.setStyleSheet("font-size: 11px; font-weight: 800; color: #64d2ff;")
+        lay_cell.addWidget(lbl_c_hdr)
+
         kpi_row = QHBoxLayout()
-        self.lbl_csq = self.create_kpi_tile("CSQ SIGNAL", "Waiting...", "#64d2ff")
+        self.lbl_csq = self.create_kpi_tile("SIGNAL CSQ", "Waiting...", "#64d2ff")
         self.lbl_carrier = self.create_kpi_tile("CARRIER", "Airtel 4G", "#ffffff")
+        self.lbl_sim = self.create_kpi_tile("SIM STATE", "Active Matrix", "#30d158")
         kpi_row.addWidget(self.lbl_csq)
         kpi_row.addWidget(self.lbl_carrier)
-        layout.addLayout(kpi_row)
-
-        lbl_diag = QLabel("4G DIAGNOSTIC SUITE")
-        lbl_diag.setStyleSheet("font-size: 9.5px; font-weight: 800; color: #8e8e93; margin-top: 4px;")
-        layout.addWidget(lbl_diag)
+        kpi_row.addWidget(self.lbl_sim)
+        lay_cell.addLayout(kpi_row)
 
         diag_btns = [
             ("⚡ 16-Step Test Suite", "test"),
@@ -632,21 +645,31 @@ class NativeDynamicIslandWindow(QWidget):
             btn = QPushButton(f"{title}  [{cmd}]")
             btn.setStyleSheet(self.get_cmd_btn_qss())
             btn.clicked.connect(lambda _, c=cmd: self.serial_thread.send_cmd(c))
-            layout.addWidget(btn)
+            lay_cell.addWidget(btn)
 
-        lbl_audio = QLabel("PCM5102 + TPA3116D2 AUDIO")
-        lbl_audio.setStyleSheet("font-size: 9.5px; font-weight: 800; color: #8e8e93; margin-top: 6px;")
-        layout.addWidget(lbl_audio)
+        lay_cell.addStretch()
+        layout.addWidget(col_cell)
 
-        btn_play = QPushButton("🔔 Payment Alert Chime [play]")
+        # Right Sub-Column: Soundbox Audio
+        col_audio = QFrame()
+        col_audio.setStyleSheet(self.get_translucent_card_qss())
+        lay_audio = QVBoxLayout(col_audio)
+        lay_audio.setContentsMargins(12, 12, 12, 12)
+        lay_audio.setSpacing(8)
+
+        lbl_a_hdr = QLabel("🔔 PCM5102 + TPA3116D2 SOUNDBOX")
+        lbl_a_hdr.setStyleSheet("font-size: 11px; font-weight: 800; color: #bf5af2;")
+        lay_audio.addWidget(lbl_a_hdr)
+
+        btn_play = QPushButton("🔔 Trigger Payment Alert Chime [play]")
         btn_play.setStyleSheet(self.get_cmd_btn_qss("#bf5af2"))
         btn_play.clicked.connect(lambda: self.serial_thread.send_cmd("play"))
-        layout.addWidget(btn_play)
+        lay_audio.addWidget(btn_play)
 
         btn_beep = QPushButton("🔈 1kHz Feedback Chirp [beep]")
         btn_beep.setStyleSheet(self.get_cmd_btn_qss())
         btn_beep.clicked.connect(lambda: self.serial_thread.send_cmd("beep"))
-        layout.addWidget(btn_beep)
+        lay_audio.addWidget(btn_beep)
 
         vol_row = QHBoxLayout()
         btn_v90 = QPushButton("🔊 Vol 90%")
@@ -657,7 +680,7 @@ class NativeDynamicIslandWindow(QWidget):
         btn_v50.clicked.connect(lambda: self.serial_thread.send_cmd("vol 50"))
         vol_row.addWidget(btn_v90)
         vol_row.addWidget(btn_v50)
-        layout.addLayout(vol_row)
+        lay_audio.addLayout(vol_row)
 
         mute_row = QHBoxLayout()
         btn_mute = QPushButton("🔇 Mute Amp")
@@ -668,47 +691,48 @@ class NativeDynamicIslandWindow(QWidget):
         btn_unmute.clicked.connect(lambda: self.serial_thread.send_cmd("unmute"))
         mute_row.addWidget(btn_mute)
         mute_row.addWidget(btn_unmute)
-        layout.addLayout(mute_row)
+        lay_audio.addLayout(mute_row)
 
-        layout.addStretch()
-        return box
+        lay_audio.addStretch()
+        layout.addWidget(col_audio)
+
+        return panel
 
     def create_kpi_tile(self, label, val, color):
         tile = QFrame()
         tile.setStyleSheet("""
             QFrame {
-                background-color: #16161f;
+                background-color: rgba(28, 28, 38, 0.6);
                 border: 1px solid rgba(255, 255, 255, 0.08);
-                border-radius: 12px;
-                padding: 6px;
+                border-radius: 10px;
+                padding: 4px;
             }
         """)
         lay = QVBoxLayout(tile)
-        lay.setContentsMargins(8, 6, 8, 6)
+        lay.setContentsMargins(6, 4, 6, 4)
         lay.setSpacing(2)
 
         lbl = QLabel(label)
-        lbl.setStyleSheet("font-size: 9px; font-weight: 700; color: #8e8e93;")
+        lbl.setStyleSheet("font-size: 8.5px; font-weight: 700; color: #8e8e93;")
         lay.addWidget(lbl)
 
         v = QLabel(val)
-        v.setStyleSheet(f"font-size: 13.5px; font-weight: 800; color: {color}; font-family: monospace;")
+        v.setStyleSheet(f"font-size: 12.5px; font-weight: 800; color: {color}; font-family: monospace;")
         lay.addWidget(v)
         return tile
 
     # -------------------------------------------------------------------------
-    # MODULE 2: LIVE SERIAL STREAM
+    # TAB 2: LIVE SERIAL STREAM
     # -------------------------------------------------------------------------
-    def build_col_terminal(self):
-        box = QFrame()
-        box.setStyleSheet(self.get_card_qss())
-        layout = QVBoxLayout(box)
+    def build_tab_terminal(self):
+        panel = QWidget()
+        layout = QVBoxLayout(panel)
         layout.setContentsMargins(14, 14, 14, 14)
         layout.setSpacing(8)
 
         top = QHBoxLayout()
-        lbl = QLabel("🔌 LIVE SERIAL STREAM")
-        lbl.setStyleSheet("font-size: 11px; font-weight: 800; color: #30d158; letter-spacing: 0.5px;")
+        lbl = QLabel("🔌 LIVE ESP32 SERIAL MONITOR")
+        lbl.setStyleSheet("font-size: 11px; font-weight: 800; color: #30d158;")
         top.addWidget(lbl)
         top.addStretch()
 
@@ -718,23 +742,23 @@ class NativeDynamicIslandWindow(QWidget):
         top.addWidget(self.chk_autoscroll)
 
         btn_clear = QPushButton("🗑 Clear")
-        btn_clear.setStyleSheet(self.get_pill_qss())
+        btn_clear.setStyleSheet(self.get_translucent_pill_qss())
         btn_clear.clicked.connect(lambda: self.terminal.clear())
         top.addWidget(btn_clear)
 
-        btn_export = QPushButton("💾 Export")
-        btn_export.setStyleSheet(self.get_pill_qss())
+        btn_export = QPushButton("💾 Export .log")
+        btn_export.setStyleSheet(self.get_translucent_pill_qss())
         btn_export.clicked.connect(self.export_log)
         top.addWidget(btn_export)
 
         layout.addLayout(top)
 
-        # Terminal Box
+        # Terminal Console
         self.terminal = QTextEdit()
         self.terminal.setReadOnly(True)
         self.terminal.setStyleSheet("""
             QTextEdit {
-                background-color: #08080c;
+                background-color: rgba(8, 8, 12, 0.85);
                 color: #d1d1d6;
                 font-family: 'JetBrains Mono', 'Consolas', monospace;
                 font-size: 11.5px;
@@ -749,7 +773,7 @@ class NativeDynamicIslandWindow(QWidget):
         input_bar = QHBoxLayout()
         self.cmd_input = QLineEdit()
         self.cmd_input.setPlaceholderText("Send command or raw AT to ESP32 (e.g. test, status, AT+CPIN?)...")
-        self.cmd_input.setStyleSheet(self.get_input_qss())
+        self.cmd_input.setStyleSheet(self.get_translucent_input_qss())
         self.cmd_input.returnPressed.connect(self.send_user_command)
         input_bar.addWidget(self.cmd_input)
 
@@ -765,59 +789,40 @@ class NativeDynamicIslandWindow(QWidget):
         input_bar.addWidget(btn_send)
 
         layout.addLayout(input_bar)
-        return box
+        return panel
 
     # -------------------------------------------------------------------------
-    # MODULE 3: QUICK CONFIG & COMPILER OUTPUT
+    # TAB 3: QUICK CONFIG & BUILD OUTPUT
     # -------------------------------------------------------------------------
-    def build_col_config_and_build(self):
-        box = QFrame()
-        box.setStyleSheet(self.get_card_qss())
-        layout = QVBoxLayout(box)
+    def build_tab_config_and_build(self):
+        panel = QWidget()
+        layout = QVBoxLayout(panel)
         layout.setContentsMargins(14, 14, 14, 14)
         layout.setSpacing(8)
 
-        self.tabs_right = QTabWidget()
-        self.tabs_right.setStyleSheet("""
-            QTabWidget::pane {
-                border: 1px solid rgba(255, 255, 255, 0.08);
-                border-radius: 12px;
-                background-color: #08080c;
-            }
-            QTabBar::tab {
-                background: rgba(255, 255, 255, 0.06);
-                color: #8e8e93;
-                padding: 6px 14px;
-                border-top-left-radius: 8px;
-                border-top-right-radius: 8px;
-                font-size: 11px;
-                font-weight: 700;
-            }
-            QTabBar::tab:selected {
-                background: #0a84ff;
-                color: #ffffff;
-            }
-        """)
+        splitter = QSplitter(Qt.Orientation.Horizontal)
+        splitter.setHandleWidth(8)
 
-        # Tab 1: Config Editor
-        tab_editor = QWidget()
-        lay_ed = QVBoxLayout(tab_editor)
-        lay_ed.setContentsMargins(6, 6, 6, 6)
+        # Left: Config Editor
+        box_ed = QFrame()
+        box_ed.setStyleSheet(self.get_translucent_card_qss())
+        lay_ed = QVBoxLayout(box_ed)
+        lay_ed.setContentsMargins(10, 10, 10, 10)
         lay_ed.setSpacing(6)
 
         file_bar = QHBoxLayout()
         btn_pin = QPushButton("pinout.h")
-        btn_pin.setStyleSheet(self.get_pill_qss())
+        btn_pin.setStyleSheet(self.get_translucent_pill_qss())
         btn_pin.clicked.connect(lambda: self.load_config_file("include/pinout.h"))
         file_bar.addWidget(btn_pin)
 
         btn_cfg = QPushButton("config.h")
-        btn_cfg.setStyleSheet(self.get_pill_qss())
+        btn_cfg.setStyleSheet(self.get_translucent_pill_qss())
         btn_cfg.clicked.connect(lambda: self.load_config_file("include/config.h"))
         file_bar.addWidget(btn_cfg)
 
         btn_main = QPushButton("main.cpp")
-        btn_main.setStyleSheet(self.get_pill_qss())
+        btn_main.setStyleSheet(self.get_translucent_pill_qss())
         btn_main.clicked.connect(lambda: self.load_config_file("src/main.cpp"))
         file_bar.addWidget(btn_main)
 
@@ -827,75 +832,79 @@ class NativeDynamicIslandWindow(QWidget):
         btn_save.setStyleSheet("""
             QPushButton {
                 background-color: rgba(10, 132, 255, 0.25); color: #64d2ff;
-                border: 1px solid #0a84ff; border-radius: 7px; padding: 4px 10px; font-weight: 700;
+                border: 1px solid #0a84ff; border-radius: 6px; padding: 4px 10px; font-weight: 700;
             }
             QPushButton:hover { background-color: #0a84ff; color: #fff; }
         """)
         btn_save.clicked.connect(self.save_config_file)
         file_bar.addWidget(btn_save)
-
         lay_ed.addLayout(file_bar)
 
         self.editor_text = QPlainTextEdit()
         self.editor_text.setStyleSheet("""
             QPlainTextEdit {
-                background-color: #08080c;
+                background-color: rgba(8, 8, 12, 0.9);
                 color: #f8f8f2;
                 font-family: 'JetBrains Mono', 'Consolas', monospace;
                 font-size: 11px;
-                line-height: 1.4;
-                border: none;
-                padding: 8px;
+                border: 1px solid rgba(255, 255, 255, 0.08);
+                border-radius: 8px;
+                padding: 6px;
             }
         """)
         lay_ed.addWidget(self.editor_text)
-        self.tabs_right.addTab(tab_editor, "⚙️ Quick Config")
+        splitter.addWidget(box_ed)
 
-        # Tab 2: Build Output
+        # Right: PlatformIO Incremental Build Output
+        box_bld = QFrame()
+        box_bld.setStyleSheet(self.get_translucent_card_qss())
+        lay_bld = QVBoxLayout(box_bld)
+        lay_bld.setContentsMargins(10, 10, 10, 10)
+        lay_bld.setSpacing(6)
+
+        lbl_bld = QLabel("🔨 PLATFORMIO INCREMENTAL COMPILER OUTPUT")
+        lbl_bld.setStyleSheet("font-size: 10.5px; font-weight: 800; color: #64d2ff;")
+        lay_bld.addWidget(lbl_bld)
+
         self.build_console = QTextEdit()
         self.build_console.setReadOnly(True)
         self.build_console.setStyleSheet("""
             QTextEdit {
-                background-color: #08080c;
+                background-color: rgba(8, 8, 12, 0.9);
                 color: #c7c7cc;
                 font-family: 'JetBrains Mono', 'Consolas', monospace;
                 font-size: 11px;
-                border: none;
-                padding: 10px;
+                border: 1px solid rgba(255, 255, 255, 0.08);
+                border-radius: 8px;
+                padding: 8px;
             }
         """)
-        self.tabs_right.addTab(self.build_console, "🔨 Build Console")
+        lay_bld.addWidget(self.build_console)
+        splitter.addWidget(box_bld)
 
-        layout.addWidget(self.tabs_right)
-        return box
+        splitter.setSizes([480, 480])
+        layout.addWidget(splitter)
+        return panel
 
     # -------------------------------------------------------------------------
     # RESIZING & DOCKING (EXPAND / COLLAPSE)
     # -------------------------------------------------------------------------
-    def toggle_notch(self, expand_state=None):
-        if expand_state is not None:
-            self.is_expanded = expand_state
-        else:
-            self.is_expanded = not self.is_expanded
-
+    def expand_hud(self):
+        self.is_expanded = True
         cur_x = self.x()
-        if self.is_expanded:
-            # Expand to dynamic island cockpit
-            w = self.cockpit_w
-            h = self.cockpit_h
-            # Keep near current x if user dragged it, or center
-            x = max(10, min(cur_x, self.screen_w - w - 10))
-            self.setGeometry(x, 10, w, h)
-            self.update_shell_style(True)
-            self.stack.setCurrentIndex(1)
-        else:
-            # Collapse to floating pill
-            w = self.notch_w
-            h = self.notch_h
-            x = max(10, min(cur_x, self.screen_w - w - 10))
-            self.setGeometry(x, 8, w, h)
-            self.update_shell_style(False)
-            self.stack.setCurrentIndex(0)
+        # Keep near current x if user dragged it, or center
+        x = max(10, min(cur_x, self.screen_w - self.hud_w - 10))
+        self.setGeometry(x, 10, self.hud_w, self.hud_h)
+        self.update_capsule_style(True)
+        self.stack.setCurrentIndex(1)
+
+    def collapse_hud(self):
+        self.is_expanded = False
+        cur_x = self.x()
+        x = max(10, min(cur_x, self.screen_w - self.pill_w - 10))
+        self.setGeometry(x, 10, self.pill_w, self.pill_h)
+        self.update_capsule_style(False)
+        self.stack.setCurrentIndex(0)
 
     def close_app(self):
         self.serial_thread.disconnect_port()
@@ -917,22 +926,24 @@ class NativeDynamicIslandWindow(QWidget):
 
         if selected_idx >= 0:
             self.cb_ports.setCurrentIndex(selected_idx)
-            self.lbl_port_chip.setText(f"{self.cb_ports.currentData()} Ready")
-            self.sb_port.setText(f"PORT: {self.cb_ports.currentData()} (Ready)")
+            port_name = self.cb_ports.currentData()
+            self.mini_port_lbl.setText(port_name)
+            self.sb_port.setText(f"PORT: {port_name} (Ready)")
         elif ports:
             self.cb_ports.setCurrentIndex(0)
-            self.lbl_port_chip.setText(f"{self.cb_ports.currentData()} Ready")
-            self.sb_port.setText(f"PORT: {self.cb_ports.currentData()} (Ready)")
+            port_name = self.cb_ports.currentData()
+            self.mini_port_lbl.setText(port_name)
+            self.sb_port.setText(f"PORT: {port_name} (Ready)")
         else:
             self.cb_ports.addItem("No COM ports", None)
-            self.lbl_port_chip.setText("No COM ports")
+            self.mini_port_lbl.setText("No Port")
             self.sb_port.setText("PORT: None")
 
     def toggle_connection(self):
         if self.serial_thread.running:
             self.serial_thread.disconnect_port()
             self.btn_connect.setText("🔌 Connect")
-            self.btn_connect.setStyleSheet("background-color: #0a84ff; color: #fff; border-radius: 9px; padding: 6px 14px; font-weight: 700;")
+            self.btn_connect.setStyleSheet("background-color: #0a84ff; color: #fff; border-radius: 8px; padding: 5px 12px; font-weight: 700;")
         else:
             port = self.cb_ports.currentData()
             baud = int(self.cb_baud.currentText())
@@ -942,16 +953,24 @@ class NativeDynamicIslandWindow(QWidget):
             ok, msg = self.serial_thread.connect_port(port, baud)
             if ok:
                 self.btn_connect.setText("Disconnect")
-                self.btn_connect.setStyleSheet("background-color: #ff453a; color: #fff; border-radius: 9px; padding: 6px 14px; font-weight: 700;")
+                self.btn_connect.setStyleSheet("background-color: #ff453a; color: #fff; border-radius: 8px; padding: 5px 12px; font-weight: 700;")
 
     def on_serial_status(self, connected, label):
         if connected:
-            self.privacy_dot.setStyleSheet("background-color: #30d158; border-radius: 4px;")
-            self.lbl_port_chip.setText(label)
+            self.mini_status_dot.setStyleSheet("background-color: #30d158; border-radius: 3.5px;")
+            self.mini_port_lbl.setStyleSheet("""
+                background-color: rgba(48, 209, 88, 0.2);
+                color: #30d158; font-size: 10px; font-weight: 700;
+                padding: 2px 6px; border-radius: 8px;
+            """)
             self.sb_port.setText(f"PORT: {label}")
         else:
-            self.privacy_dot.setStyleSheet("background-color: #ff453a; border-radius: 4px;")
-            self.lbl_port_chip.setText("Disconnected")
+            self.mini_status_dot.setStyleSheet("background-color: #ff453a; border-radius: 3.5px;")
+            self.mini_port_lbl.setStyleSheet("""
+                background-color: rgba(255, 255, 255, 0.1);
+                color: #8e8e93; font-size: 10px; font-weight: 700;
+                padding: 2px 6px; border-radius: 8px;
+            """)
             self.sb_port.setText("PORT: Disconnected")
 
     def on_serial_line(self, text, cat):
@@ -977,7 +996,7 @@ class NativeDynamicIslandWindow(QWidget):
             self.terminal.setTextCursor(cursor)
             self.terminal.ensureCursorVisible()
 
-        # Update Telemetry KPIs dynamically
+        # Dynamic CSQ detection
         if "CSQ:" in text:
             import re
             m = re.search(r"CSQ:\s*(\d+)", text)
@@ -1013,7 +1032,7 @@ class NativeDynamicIslandWindow(QWidget):
     # BUILD & FLASH
     # -------------------------------------------------------------------------
     def trigger_build(self):
-        self.tabs_right.setCurrentIndex(1)
+        self.tabs_main.setCurrentIndex(2)
         self.build_console.clear()
         self.build_console.append("🔨 Starting fast PlatformIO incremental compile...\n")
         self.build_worker = BuildWorkerThread(action="build")
@@ -1022,10 +1041,9 @@ class NativeDynamicIslandWindow(QWidget):
         self.build_worker.start()
 
     def trigger_upload(self):
-        self.tabs_right.setCurrentIndex(1)
+        self.tabs_main.setCurrentIndex(2)
         self.build_console.clear()
 
-        # Release COM port before upload
         was_connected = self.serial_thread.running
         port = self.cb_ports.currentData()
         if was_connected:
@@ -1056,7 +1074,6 @@ class NativeDynamicIslandWindow(QWidget):
         if os.path.exists(full_path):
             with open(full_path, "r", encoding="utf-8", errors="replace") as f:
                 self.editor_text.setPlainText(f.read())
-            self.tabs_right.setTabText(0, f"⚙️ {os.path.basename(rel_path)}")
 
     def save_config_file(self):
         full_path = os.path.join(PROJECT_ROOT, self.active_file_path)
@@ -1068,49 +1085,49 @@ class NativeDynamicIslandWindow(QWidget):
             QMessageBox.critical(self, "Save Error", str(e))
 
     # -------------------------------------------------------------------------
-    # SHORTCUTS & QSS STYLES
+    # SHORTCUTS & TRANSLUCENT QSS STYLES
     # -------------------------------------------------------------------------
     def init_shortcuts(self):
         QShortcut(QKeySequence("Ctrl+B"), self, self.trigger_build)
         QShortcut(QKeySequence("Ctrl+U"), self, self.trigger_upload)
         QShortcut(QKeySequence("Ctrl+S"), self, self.save_config_file)
-        QShortcut(QKeySequence("Escape"), self, lambda: self.toggle_notch(False))
+        QShortcut(QKeySequence("Escape"), self, self.collapse_hud)
 
-    def get_card_qss(self):
+    def get_translucent_card_qss(self):
         return """
             QFrame {
-                background-color: #121218;
+                background-color: rgba(22, 22, 30, 0.6);
                 border: 1px solid rgba(255, 255, 255, 0.08);
-                border-radius: 18px;
+                border-radius: 14px;
             }
         """
 
-    def get_pill_qss(self):
+    def get_translucent_pill_qss(self):
         return """
             QPushButton {
                 background-color: rgba(255, 255, 255, 0.08);
                 color: #ffffff;
                 border: 1px solid rgba(255, 255, 255, 0.14);
-                border-radius: 9px;
-                padding: 5px 12px;
-                font-size: 11.5px;
+                border-radius: 8px;
+                padding: 5px 11px;
+                font-size: 11px;
                 font-weight: 600;
             }
             QPushButton:hover {
                 background-color: rgba(255, 255, 255, 0.16);
-                border-color: rgba(255, 255, 255, 0.3);
+                border-color: rgba(255, 255, 255, 0.28);
             }
         """
 
-    def get_input_qss(self):
+    def get_translucent_input_qss(self):
         return """
             QLineEdit, QComboBox {
-                background-color: #181822;
+                background-color: rgba(18, 18, 26, 0.8);
                 color: #ffffff;
                 border: 1px solid rgba(255, 255, 255, 0.14);
-                border-radius: 9px;
-                padding: 5px 10px;
-                font-size: 12px;
+                border-radius: 8px;
+                padding: 4px 8px;
+                font-size: 11.5px;
             }
             QLineEdit:focus, QComboBox:focus {
                 border-color: #0a84ff;
@@ -1121,19 +1138,19 @@ class NativeDynamicIslandWindow(QWidget):
         extra = f"border-left: 3px solid {border_left};" if border_left else ""
         return f"""
             QPushButton {{
-                background-color: #1a1a24;
+                background-color: rgba(26, 26, 36, 0.7);
                 color: #ffffff;
                 border: 1px solid rgba(255, 255, 255, 0.08);
                 {extra}
-                border-radius: 10px;
-                padding: 6px 11px;
-                font-size: 11.5px;
+                border-radius: 9px;
+                padding: 6px 10px;
+                font-size: 11px;
                 font-weight: 600;
                 text-align: left;
             }}
             QPushButton:hover {{
-                background-color: #242432;
-                border-color: rgba(255, 255, 255, 0.22);
+                background-color: rgba(38, 38, 52, 0.85);
+                border-color: rgba(255, 255, 255, 0.2);
             }}
         """
 
@@ -1142,15 +1159,16 @@ def main():
     app = QApplication(sys.argv)
     app.setStyle("Fusion")
 
-    window = NativeDynamicIslandWindow()
+    window = TinyDynamicIslandWindow()
     window.show()
 
     print("=" * 72)
-    print("      [IOT BOX] NATIVE DYNAMIC ISLAND HUD READY      ")
+    print("      [IOT BOX] TINY MOVABLE DYNAMIC ISLAND READY      ")
     print("=" * 72)
-    print(" [OK] Native Movable Apple Dynamic Island floating under camera.")
-    print(" [OK] Drag with mouse anywhere • Pinned Always-On-Top • No HTML / No Page.")
-    print(" [TIP] Click pill to expand into Cockpit; Press [Esc] to minimize.")
+    print(" [OK] Tiny Dynamic Island (240x38) floating under camera.")
+    print(" [OK] Fully Movable / Draggable across screen.")
+    print(" [OK] Translucent Glass HUD with Tabs (No Webpage / No Browser).")
+    print(" [TIP] Click pill to maximize tabs; Press [Esc] to minimize.")
     print("=" * 72)
 
     sys.exit(app.exec())
