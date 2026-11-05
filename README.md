@@ -49,22 +49,32 @@ IOT_BOX_FIRMWARE/
 
 ---
 
-## ⚡ IoT Box Studio (All-In-One Fast IDE & Monitor Overlay)
+## ⚡ Apple Dynamic Island Engineering Cockpit (All-In-One Fast IDE & Monitor)
 
-Instead of the slow compile times of Arduino IDE or the command-line setup of PlatformIO, launch the all-in-one **IoT Box Studio** with a single command:
+Designed for modern IoT hardware engineers who want instant access without navigating complex menus or dealing with slow compiler overhead. Launch the entire interface with a single command:
 
 ```powershell
 studio
 ```
-*(or `.\studio` from PowerShell or Command Prompt)*
+*(or `monitor`, or `.\studio.cmd` / `.\monitor.cmd` in PowerShell / Command Prompt)*
 
-### Features of IoT Box Studio:
-* **Blazing Fast Incremental Compilation:** Powered directly by PlatformIO Core — recompiles in **2 to 3 seconds**!
-* **Integrated Code Editor:** Project file explorer (`include/pinout.h`, `src/main.cpp`, `config.h`, etc.) with C++ syntax highlighting, line numbers, tabs, and `Ctrl+S` instant save.
-* **1-Click Verify (Ctrl+B):** Checks syntax and compiles your code with live compiler progress.
-* **1-Click Upload (Ctrl+U):** Automatically suspends the serial monitor, flashes the ESP32 via USB, and seamlessly reconnects the serial monitor. Zero port-locking headaches!
-* **Integrated Serial Monitor & Diagnostics:** Built directly into the bottom console panel with quick-action buttons (`test`, `speed`, `sim`, `play`, `vol+`, `vol-`, `mute`, `status`), timestamps, autoscroll, and AT command bar.
-* **Clean Light Theme:** High-contrast professional light theme running as a standalone desktop window without browser toolbars.
+###  How the Dynamic Island Works:
+1. **Camera Notch Pill (Collapsed State):**
+   * Appears at the top-center of your screen directly below your laptop/monitor camera bezel.
+   * Features a simulated camera lens, pulsing hardware connection status dot, and live COM port indicator.
+   * Features quick-action pills right in the notch: `🔨 2s Build`, `⚡ Flash ESP32`, and `⤢ Open Cockpit`.
+2. **Spring-Expanded IoT Cockpit (Expanded State):**
+   * Click the camera pill or click `⤢ Open Cockpit` to trigger an Apple-style fluid spring animation (`cubic-bezier(0.16, 1, 0.3, 1)`), opening into a full **3-column Engineering Cockpit**:
+     * **Column 1 — Cellular 4G & Soundbox Suite:** Live CSQ signal meter, carrier badge (Airtel/Jio), SIM state tile, 16-step test suite (`test`), 4G speed benchmark (`speed`), 3-mode SIM solver (`sim`), ping (`net`), 2.2s PWRKEY pulse (`pwr`), audio payment chime test (`play`), 1kHz feedback chirp (`beep`), volume controls (`vol 90`, `vol 50`), and pop-free amplifier mute/unmute (`mute`, `unmute`).
+     * **Column 2 — Live Real-Time Serial Stream:** Timestamped serial terminal with automatic line color-coding (green `PASS`, red `FAIL`, orange `WARN`, cyan `INFO`), autoscroll toggle, export to `.log`, command history navigation (Up/Down arrow keys), and interactive AT command bar.
+     * **Column 3 — Quick Firmware Config & 2s Compiler Console:** Built-in Dracula CodeMirror editor to inspect/edit `include/pinout.h`, `include/config.h`, or `src/main.cpp` with `Ctrl+S` instant save, live PlatformIO incremental build output tab (compiles in **2 to 3 seconds**), one-click upload with automatic port suspension (eliminating `Access is denied` errors), hardware reset toggle (`DTR/RTS`), and port unlocking tool (`🔓 Unlock`).
+   * Press `Esc` or click `⤡ Minimize Notch` to smoothly collapse the cockpit back into the camera notch pill at any time.
+
+### Keyboard Shortcuts:
+* `Ctrl + B`: Fast incremental build (2–3 seconds).
+* `Ctrl + U`: Flash ESP32 over USB.
+* `Ctrl + S`: Save active configuration file (`pinout.h` / `config.h`).
+* `Escape`: Minimize back to Camera Notch Pill.
 
 ---
 
@@ -75,7 +85,7 @@ studio
 2. Select **File > Open Folder...** and select `IOT_BOX_FIRMWARE`.
 3. Connect your ESP32 board via USB.
 4. Click the **Build** (✓) or **Upload** (➔) button in the bottom status bar.
-5. Open the **Serial Monitor** at **115200 baud** (or use the standalone Desktop UI Monitor below).
+5. Open the **Serial Monitor** at **115200 baud** (or launch `studio` / `monitor`).
 
 ---
 
