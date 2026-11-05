@@ -28,7 +28,7 @@ from PyQt6.QtWidgets import (
     QApplication, QWidget, QVBoxLayout, QHBoxLayout, QLabel,
     QPushButton, QComboBox, QCheckBox, QTextEdit, QPlainTextEdit,
     QFrame, QSplitter, QFileDialog, QMessageBox,
-    QLineEdit, QTabWidget, QSizePolicy
+    QLineEdit, QTabWidget, QSizePolicy, QMenu, QGraphicsDropShadowEffect
 )
 from PyQt6.QtCore import Qt, QThread, pyqtSignal, QPoint, QSize, QTimer, QPropertyAnimation, QRect, QEasingCurve
 from PyQt6.QtGui import (
@@ -446,6 +446,10 @@ class TinyPillWidget(QWidget):
         self.setCursor(Qt.CursorShape.PointingHandCursor)
 
     def mousePressEvent(self, event):
+        if event.button() == Qt.MouseButton.RightButton:
+            self.main_win.show_transparency_menu(event.globalPosition().toPoint())
+            event.accept()
+            return
         self.main_win.start_drag(event)
 
     def mouseMoveEvent(self, event):
@@ -462,6 +466,7 @@ class TinyDynamicIslandWindow(QWidget):
     def __init__(self):
         super().__init__()
         self.is_expanded = False
+        self.notch_alpha = 0.18  # Sleek crystal-clear transparent glass default
         self.active_file_path = "include/pinout.h"
         self.history = []
         self.history_idx = -1
@@ -640,16 +645,112 @@ class TinyDynamicIslandWindow(QWidget):
         self.setFixedSize(self.pill_w, self.pill_h)
         self.capsule.setFixedSize(self.pill_w, self.pill_h)
 
-    def update_capsule_style(self, expanded):
-        rad = "22px" if expanded else "19px"
-        bg = "rgba(14, 14, 20, 0.92)" if expanded else "rgba(10, 10, 14, 0.95)"
-        self.capsule.setStyleSheet(f"""
-            QFrame#islandCapsule {{
-                background-color: {bg};
-                border: 1.5px solid rgba(255, 255, 255, 0.16);
-                border-radius: {rad};
-            }}
+    def set_notch_alpha(self, alpha):
+        self.notch_alpha = alpha
+        self.update_capsule_style(self.is_expanded)
+
+    def show_transparency_menu(self, global_pos):
+        menu = QMenu(self)
+        menu.setStyleSheet("""
+            QMenu {
+                background-color: rgba(22, 22, 32, 0.95);
+                color: #ffffff;
+                border: 1px solid rgba(255, 255, 255, 0.20);
+                border-radius: 12px;
+                padding: 6px;
+            }
+            QMenu::item {
+                padding: 6px 18px;
+                border-radius: 6px;
+                font-size: 11px;
+                font-weight: 600;
+            }
+            QMenu::item:selected {
+                background-color: #0a84ff;
+                color: #ffffff;
+            }
+            QMenu::separator {
+                height: 1px;
+                background-color: rgba(255, 255, 255, 0.12);
+                margin: 4px 8px;
+            }
         """)
+
+        cur = getattr(self, "notch_alpha", 0.18)
+        c1 = "  ✓" if abs(cur - 0.08) < 0.03 else ""
+        c2 = "  ✓" if abs(cur - 0.18) < 0.03 else ""
+        c3 = "  ✓" if abs(cur - 0.35) < 0.03 else ""
+        c4 = "  ✓" if abs(cur - 0.75) < 0.03 else ""
+
+        a1 = menu.addAction(f"💎 Ultra Clear Glass (8%){c1}")
+        a2 = menu.addAction(f"🔮 Crystal Tint (18% - Default){c2}")
+        a3 = menu.addAction(f"🌫️ Frosted Glass (35%){c3}")
+        a4 = menu.addAction(f"⬛ Solid Dark (75%){c4}")
+        menu.addSeparator()
+        a_snap = menu.addAction("🎯 Snap Under Camera (Ctrl+0)")
+        a_switch = menu.addAction("🖥️ Switch Monitor (Ctrl+M)")
+        if not self.is_expanded:
+            a_exp = menu.addAction("⤢ Expand Studio")
+        else:
+            a_exp = menu.addAction("⤡ Minimize to Notch (Esc)")
+
+        action = menu.exec(global_pos)
+        if action == a1:
+            self.set_notch_alpha(0.08)
+        elif action == a2:
+            self.set_notch_alpha(0.18)
+        elif action == a3:
+            self.set_notch_alpha(0.35)
+        elif action == a4:
+            self.set_notch_alpha(0.75)
+        elif action == a_snap:
+            self.snap_to_camera(True)
+        elif action == a_switch:
+            self.switch_screen()
+        elif action == a_exp:
+            if not self.is_expanded:
+                self.expand_hud()
+            else:
+                self.collapse_hud()
+
+    def update_capsule_style(self, expanded):
+        if expanded:
+            # Translucent Frosted Glass HUD (Expanded Studio)
+            self.capsule.setStyleSheet("""
+                QFrame#islandCapsule {
+                    background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
+                        stop:0 rgba(255, 255, 255, 0.10),
+                        stop:0.04 rgba(14, 16, 26, 0.72),
+                        stop:1 rgba(8, 10, 18, 0.68));
+                    border: 1.2px solid rgba(255, 255, 255, 0.16);
+                    border-top: 1.5px solid rgba(255, 255, 255, 0.35);
+                    border-radius: 22px;
+                }
+            """)
+        else:
+            # 100% Transparent Dynamic Island Camera Notch Glass
+            alpha = getattr(self, "notch_alpha", 0.18)
+            hover_alpha = min(0.55, alpha + 0.16)
+            self.capsule.setStyleSheet(f"""
+                QFrame#islandCapsule {{
+                    background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
+                        stop:0 rgba(255, 255, 255, 0.15),
+                        stop:0.10 rgba(14, 16, 26, {alpha:.2f}),
+                        stop:1 rgba(6, 8, 16, {alpha * 0.85:.2f}));
+                    border: 1px solid rgba(255, 255, 255, 0.22);
+                    border-top: 1.5px solid rgba(255, 255, 255, 0.45);
+                    border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+                    border-radius: 19px;
+                }}
+                QFrame#islandCapsule:hover {{
+                    background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
+                        stop:0 rgba(255, 255, 255, 0.25),
+                        stop:0.10 rgba(22, 26, 42, {hover_alpha:.2f}),
+                        stop:1 rgba(10, 14, 26, {hover_alpha * 0.9:.2f}));
+                    border: 1px solid rgba(100, 210, 255, 0.55);
+                    border-top: 1.5px solid rgba(100, 210, 255, 0.85);
+                }}
+            """)
 
     # -------------------------------------------------------------------------
     # 1. PAGE 0: TINY DYNAMIC ISLAND PILL (215px x 38px, ~2" x 1", CUTE & ALIVE)
@@ -671,10 +772,15 @@ class TinyDynamicIslandWindow(QWidget):
         self.mini_status_dot.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
         layout.addWidget(self.mini_status_dot)
 
-        # 3. Title Label
+        # 3. Title Label (with crisp text drop shadow for legibility over bright wallpapers)
         self.lbl_name = QLabel("IoT Box")
         self.lbl_name.setStyleSheet("font-size: 11px; font-weight: 800; color: #ffffff;")
         self.lbl_name.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+        effect = QGraphicsDropShadowEffect(self)
+        effect.setBlurRadius(6)
+        effect.setColor(QColor(0, 0, 0, 220))
+        effect.setOffset(0, 1)
+        self.lbl_name.setGraphicsEffect(effect)
         layout.addWidget(self.lbl_name)
 
         # 4. Cute Mini Equalizer (Dances during serial / audio playback)
@@ -682,10 +788,11 @@ class TinyDynamicIslandWindow(QWidget):
         self.mini_eq.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
         layout.addWidget(self.mini_eq)
 
-        # 5. Port Chip
+        # 5. Port Chip (Glass pill border)
         self.mini_port_lbl = QLabel("COM3")
         self.mini_port_lbl.setStyleSheet("""
-            background-color: rgba(255, 255, 255, 0.12);
+            background-color: rgba(0, 0, 0, 0.35);
+            border: 1px solid rgba(255, 255, 255, 0.20);
             color: #64d2ff; font-size: 9.5px; font-weight: 700;
             padding: 1px 6px; border-radius: 7px;
         """)
@@ -769,6 +876,12 @@ class TinyDynamicIslandWindow(QWidget):
         top_bar_layout.addStretch()
 
         # Window controls (cleanly spaced, safely separated from tools!)
+        btn_glass = QPushButton("🔮 Glass")
+        btn_glass.setToolTip("Adjust Notch & HUD Glass Transparency")
+        btn_glass.setStyleSheet(self.get_translucent_pill_qss())
+        btn_glass.clicked.connect(lambda: self.show_transparency_menu(btn_glass.mapToGlobal(QPoint(0, btn_glass.height() + 4))))
+        top_bar_layout.addWidget(btn_glass)
+
         btn_snap = QPushButton("🎯 Snap Under Camera")
         btn_snap.setToolTip("Center island under the laptop webcam (Ctrl+0)")
         btn_snap.setStyleSheet(self.get_translucent_pill_qss())
@@ -1613,6 +1726,7 @@ class TinyDynamicIslandWindow(QWidget):
         QShortcut(QKeySequence("Ctrl+S"), self, self.save_config_file)
         QShortcut(QKeySequence("Ctrl+M"), self, self.switch_screen)
         QShortcut(QKeySequence("Ctrl+0"), self, lambda: self.snap_to_camera(True))
+        QShortcut(QKeySequence("Ctrl+G"), self, lambda: self.show_transparency_menu(self.pos() + QPoint(100, 30)))
         QShortcut(QKeySequence("Escape"), self, self.collapse_hud)
 
     def get_translucent_card_qss(self):
