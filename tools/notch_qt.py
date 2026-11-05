@@ -193,24 +193,220 @@ class BuildWorkerThread(QThread):
 
 
 # -----------------------------------------------------------------------------
-# MINI CAMERA LENS GRAPHIC
+# AUDIO FEEDBACK & SOUNDBOX CHIME ENGINE
 # -----------------------------------------------------------------------------
-class MiniLensWidget(QWidget):
+def play_sound_async(kind):
+    def _worker():
+        import winsound
+        try:
+            if kind == "pop":
+                winsound.Beep(920, 35)
+            elif kind == "expand":
+                winsound.Beep(620, 35)
+                winsound.Beep(980, 50)
+            elif kind == "collapse":
+                winsound.Beep(980, 35)
+                winsound.Beep(620, 45)
+            elif kind == "paytm_success":
+                # Paytm / PhonePe Soundbox 4-note ascending payment melody
+                winsound.Beep(784, 90)   # G5
+                winsound.Beep(1046, 90)  # C6
+                winsound.Beep(1318, 90)  # E6
+                winsound.Beep(1568, 180) # G6
+            elif kind == "upi_dingdong":
+                # 2-tone melodic payment alert ding-dong
+                winsound.Beep(1046, 120) # C6
+                winsound.Beep(1318, 220) # E6
+            elif kind == "battery_low":
+                # Warning descending beep
+                winsound.Beep(880, 100)
+                winsound.Beep(440, 200)
+            elif kind == "beep1k":
+                winsound.Beep(1000, 300)
+            elif kind == "fanfare":
+                winsound.Beep(523, 70)
+                winsound.Beep(659, 70)
+                winsound.Beep(784, 140)
+        except Exception:
+            pass
+    threading.Thread(target=_worker, daemon=True).start()
+
+
+def format_bytes(num):
+    for unit in ['B', 'KB', 'MB', 'GB']:
+        if abs(num) < 1024.0:
+            return f"{num:3.1f} {unit}"
+        num /= 1024.0
+    return f"{num:.1f} TB"
+
+
+# -----------------------------------------------------------------------------
+# CUTE ALIVE COMPANION LENS (Animated Breathing & Blinking Eye)
+# -----------------------------------------------------------------------------
+class CuteAliveLensWidget(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setFixedSize(12, 12)
+        self.setFixedSize(16, 16)
+        self.is_blinking = False
+        self.glow_phase = 0.0
+        self.mood = "NORMAL"  # "NORMAL", "HAPPY", "BUSY"
+
+        # 50ms breathing pulse timer
+        self.anim_timer = QTimer(self)
+        self.anim_timer.timeout.connect(self._step_anim)
+        self.anim_timer.start(50)
+
+        # Natural blink timer (every 3.8s)
+        self.blink_timer = QTimer(self)
+        self.blink_timer.timeout.connect(self._do_blink)
+        self.blink_timer.start(3800)
+
+    def _step_anim(self):
+        self.glow_phase += 0.12
+        self.update()
+
+    def _do_blink(self):
+        self.is_blinking = True
+        self.update()
+        QTimer.singleShot(130, self._end_blink)
+
+    def _end_blink(self):
+        self.is_blinking = False
+        self.update()
+
+    def set_mood(self, mood):
+        self.mood = mood
+        self.update()
+
+    def paintEvent(self, event):
+        import math
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+
+        # 1. Subtle living breathing halo
+        alpha = int(120 + 70 * math.sin(self.glow_phase))
+        if self.mood == "HAPPY":
+            halo_color = QColor(48, 209, 88, alpha)
+        elif self.mood == "BUSY":
+            halo_color = QColor(191, 90, 242, alpha)
+        else:
+            halo_color = QColor(10, 132, 255, alpha)
+
+        painter.setBrush(QBrush(halo_color))
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.drawEllipse(0, 0, 16, 16)
+
+        # 2. Dark glass eye base
+        painter.setBrush(QBrush(QColor(8, 10, 16)))
+        painter.setPen(QPen(QColor(35, 40, 55), 1))
+        painter.drawEllipse(2, 2, 12, 12)
+
+        # 3. Cute Eye / Pupil Expression
+        if self.is_blinking:
+            # Cute sleepy closed eyelid curve
+            painter.setPen(QPen(QColor(220, 240, 255), 1.5))
+            painter.drawLine(4, 8, 12, 8)
+        else:
+            # Iris
+            if self.mood == "HAPPY":
+                iris_color = QColor(48, 209, 88)
+            elif self.mood == "BUSY":
+                iris_color = QColor(191, 90, 242)
+            else:
+                iris_color = QColor(100, 210, 255)
+
+            painter.setBrush(QBrush(iris_color))
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.drawEllipse(4, 4, 8, 8)
+
+            # Deep center pupil
+            painter.setBrush(QBrush(QColor(5, 7, 12)))
+            painter.drawEllipse(5, 5, 5, 5)
+
+            # Cute sparkle reflection dot
+            painter.setBrush(QBrush(QColor(255, 255, 255, 240)))
+            painter.drawEllipse(5, 5, 2, 2)
+            painter.drawEllipse(8, 7, 1, 1)
+
+
+# -----------------------------------------------------------------------------
+# CUTE MINI EQUALIZER / TELEMETRY DANCE BARS (Dynamic Island Live Activity)
+# -----------------------------------------------------------------------------
+class MiniEqualizerWidget(QWidget):
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setFixedSize(13, 14)
+        self.phase = 0.0
+        self.is_active = False
+
+        self.timer = QTimer(self)
+        self.timer.timeout.connect(self._step)
+        self.timer.start(75)
+
+    def trigger_activity(self):
+        self.is_active = True
+        QTimer.singleShot(1400, lambda: setattr(self, 'is_active', False))
+
+    def _step(self):
+        self.phase += 0.35 if self.is_active else 0.12
+        self.update()
+
+    def paintEvent(self, event):
+        import math
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setPen(Qt.PenStyle.NoPen)
+
+        # 3 dancing bars
+        amp = 7 if self.is_active else 3
+        h1 = 3 + int(amp * (math.sin(self.phase) + 1) / 2)
+        h2 = 3 + int((amp + 2) * (math.sin(self.phase + 1.2) + 1) / 2)
+        h3 = 3 + int(amp * (math.sin(self.phase + 2.4) + 1) / 2)
+
+        bar_color = QColor(48, 209, 88) if self.is_active else QColor(100, 210, 255, 160)
+        painter.setBrush(QBrush(bar_color))
+        painter.drawRoundedRect(1, 14 - h1, 2, h1, 1, 1)
+        painter.drawRoundedRect(5, 14 - h2, 2, h2, 1, 1)
+        painter.drawRoundedRect(9, 14 - h3, 2, h3, 1, 1)
+
+
+# -----------------------------------------------------------------------------
+# 5-BAR CELLULAR SIGNAL RF WIDGET
+# -----------------------------------------------------------------------------
+class SignalRFBarsWidget(QWidget):
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setFixedSize(30, 18)
+        self.csq = 18
+
+    def set_csq(self, csq):
+        self.csq = csq
+        self.update()
 
     def paintEvent(self, event):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        painter.setBrush(QBrush(QColor(5, 5, 8)))
-        painter.setPen(QPen(QColor(35, 35, 45), 1.2))
-        painter.drawEllipse(1, 1, 10, 10)
-        painter.setBrush(QBrush(QColor(10, 25, 40)))
         painter.setPen(Qt.PenStyle.NoPen)
-        painter.drawEllipse(2, 2, 8, 8)
-        painter.setBrush(QBrush(QColor(255, 255, 255, 180)))
-        painter.drawEllipse(3, 3, 2, 2)
+
+        bars_lit = 0
+        if self.csq >= 26:
+            bars_lit = 5
+        elif self.csq >= 20:
+            bars_lit = 4
+        elif self.csq >= 15:
+            bars_lit = 3
+        elif self.csq >= 10:
+            bars_lit = 2
+        elif self.csq > 0:
+            bars_lit = 1
+
+        for i in range(5):
+            h = 4 + i * 3
+            y = 18 - h
+            x = i * 6
+            color = QColor(48, 209, 88) if (i < bars_lit) else QColor(255, 255, 255, 35)
+            painter.setBrush(QBrush(color))
+            painter.drawRoundedRect(x, y, 4, h, 1.5, 1.5)
 
 
 # -----------------------------------------------------------------------------
@@ -262,11 +458,14 @@ class TinyDynamicIslandWindow(QWidget):
         self.history = []
         self.history_idx = -1
 
-        # Smooth drag variables
+        # Smooth drag & telemetry variables
         self._is_dragging = False
         self._drag_start_global = None
         self._drag_start_win = None
         self.anim = None
+        self.anim_snap = None
+        self.bytes_rx = 0
+        self.bytes_tx = 0
 
         # Background Serial Worker
         self.serial_thread = SerialReaderThread()
@@ -281,23 +480,82 @@ class TinyDynamicIslandWindow(QWidget):
         )
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
 
-        # Screen Geometry
-        screen = QApplication.primaryScreen().geometry()
-        self.screen_w = screen.width()
-        self.screen_h = screen.height()
-
         # Dimensions:
-        # TINY Pill: 200px wide, 38px high (Exact ~2" x 1" camera notch)
-        self.pill_w = 200
+        # TINY Pill: 215px wide, 38px high (~2" x 1" camera notch with cute alive eye & equalizer)
+        self.pill_w = 215
         self.pill_h = 38
         # Maximized Glass HUD: 960px wide, 580px high
-        self.hud_w = min(960, self.screen_w - 40)
-        self.hud_h = min(580, self.screen_h - 60)
+        self.hud_w = 960
+        self.hud_h = 580
 
         self.init_ui()
         self.init_shortcuts()
         self.refresh_ports()
         self.load_config_file("include/pinout.h")
+
+        # Automatically center directly under the laptop camera on primary screen!
+        self.snap_to_camera(animate=False)
+
+    # -------------------------------------------------------------------------
+    # DUAL-MONITOR MULTI-SCREEN SYSTEM
+    # -------------------------------------------------------------------------
+    def get_current_screen(self):
+        center = self.geometry().center()
+        screen = QApplication.screenAt(center)
+        if not screen:
+            screen = QApplication.screenAt(self.pos())
+        if not screen:
+            screen = QApplication.primaryScreen()
+        return screen
+
+    def snap_to_camera(self, animate=True):
+        """Automatically centers the Dynamic Island directly under the laptop camera on the primary display."""
+        primary = QApplication.primaryScreen()
+        p_geo = primary.geometry()
+
+        target_w = self.hud_w if self.is_expanded else self.pill_w
+        target_h = self.hud_h if self.is_expanded else self.pill_h
+        target_x = p_geo.x() + (p_geo.width() - target_w) // 2
+        target_y = p_geo.y() + 8
+        target_rect = QRect(target_x, target_y, target_w, target_h)
+
+        if animate:
+            play_sound_async("pop")
+            self.anim_snap = QPropertyAnimation(self, b"geometry")
+            self.anim_snap.setDuration(220)
+            self.anim_snap.setStartValue(self.geometry())
+            self.anim_snap.setEndValue(target_rect)
+            self.anim_snap.setEasingCurve(QEasingCurve.Type.OutCubic)
+            self.anim_snap.start()
+        else:
+            self.setGeometry(target_rect)
+
+    def switch_screen(self):
+        """Smoothly flips the notch between the primary laptop screen and external monitor (LG UltraGear)."""
+        screens = QApplication.screens()
+        if len(screens) < 2:
+            self.snap_to_camera(True)
+            return
+
+        cur_screen = self.get_current_screen()
+        # Toggle between laptop and secondary monitor
+        other_screen = screens[1] if cur_screen == screens[0] else screens[0]
+        o_geo = other_screen.geometry()
+
+        target_w = self.hud_w if self.is_expanded else self.pill_w
+        target_h = self.hud_h if self.is_expanded else self.pill_h
+        target_h = self.height()
+        target_x = o_geo.x() + (o_geo.width() - target_w) // 2
+        target_y = o_geo.y() + 8
+        target_rect = QRect(target_x, target_y, target_w, target_h)
+
+        play_sound_async("pop")
+        self.anim_snap = QPropertyAnimation(self, b"geometry")
+        self.anim_snap.setDuration(240)
+        self.anim_snap.setStartValue(self.geometry())
+        self.anim_snap.setEndValue(target_rect)
+        self.anim_snap.setEasingCurve(QEasingCurve.Type.OutCubic)
+        self.anim_snap.start()
 
     # -------------------------------------------------------------------------
     # UNIFIED SMOOTH DRAG & EXPAND SYSTEM
@@ -363,11 +621,9 @@ class TinyDynamicIslandWindow(QWidget):
 
         master_layout.addWidget(self.capsule)
 
-        # Strictly lock window and capsule to 200x38 floating 10px below camera
-        x = (self.screen_w - self.pill_w) // 2
+        # Strictly lock window and capsule to 215x38
         self.setFixedSize(self.pill_w, self.pill_h)
         self.capsule.setFixedSize(self.pill_w, self.pill_h)
-        self.setGeometry(x, 10, self.pill_w, self.pill_h)
 
     def update_capsule_style(self, expanded):
         rad = "22px" if expanded else "19px"
@@ -381,32 +637,37 @@ class TinyDynamicIslandWindow(QWidget):
         """)
 
     # -------------------------------------------------------------------------
-    # 1. PAGE 0: TINY DYNAMIC ISLAND PILL (200px x 38px, ~2" x 1")
+    # 1. PAGE 0: TINY DYNAMIC ISLAND PILL (215px x 38px, ~2" x 1", CUTE & ALIVE)
     # -------------------------------------------------------------------------
     def build_tiny_pill(self):
         layout = QHBoxLayout(self.tiny_widget)
         layout.setContentsMargins(10, 0, 8, 0)
         layout.setSpacing(6)
 
-        # Mini Lens
-        self.mini_lens = MiniLensWidget()
+        # 1. Cute Alive Animated Companion Eye (Breathing & Blinking)
+        self.mini_lens = CuteAliveLensWidget()
         self.mini_lens.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
         layout.addWidget(self.mini_lens)
 
-        # Privacy LED Dot
+        # 2. Glowing Privacy Status LED Dot
         self.mini_status_dot = QLabel()
         self.mini_status_dot.setFixedSize(6, 6)
         self.mini_status_dot.setStyleSheet("background-color: #ff453a; border-radius: 3px;")
         self.mini_status_dot.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
         layout.addWidget(self.mini_status_dot)
 
-        # Title
+        # 3. Title Label
         self.lbl_name = QLabel("IoT Box")
         self.lbl_name.setStyleSheet("font-size: 11px; font-weight: 800; color: #ffffff;")
         self.lbl_name.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
         layout.addWidget(self.lbl_name)
 
-        # Port Chip
+        # 4. Cute Mini Equalizer (Dances during serial / audio playback)
+        self.mini_eq = MiniEqualizerWidget()
+        self.mini_eq.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+        layout.addWidget(self.mini_eq)
+
+        # 5. Port Chip
         self.mini_port_lbl = QLabel("COM3")
         self.mini_port_lbl.setStyleSheet("""
             background-color: rgba(255, 255, 255, 0.12);
@@ -546,6 +807,19 @@ class TinyDynamicIslandWindow(QWidget):
         btn_unlock.clicked.connect(self.free_conflicting_ports)
         h_layout.addWidget(btn_unlock)
 
+        # Multi-Monitor Snap & Switch
+        btn_snap = QPushButton("🎯 Snap Under Camera")
+        btn_snap.setToolTip("Snap back directly under the laptop camera on primary monitor")
+        btn_snap.setStyleSheet(self.get_translucent_pill_qss())
+        btn_snap.clicked.connect(lambda: self.snap_to_camera(True))
+        h_layout.addWidget(btn_snap)
+
+        btn_switch = QPushButton("🖥️ Switch Monitor")
+        btn_switch.setToolTip("Toggle between Laptop screen and external LG UltraGear monitor")
+        btn_switch.setStyleSheet(self.get_translucent_pill_qss())
+        btn_switch.clicked.connect(self.switch_screen)
+        h_layout.addWidget(btn_switch)
+
         # Minimize back to Tiny Island
         btn_min = QPushButton("⤡ Minimize")
         btn_min.setStyleSheet("""
@@ -657,9 +931,11 @@ class TinyDynamicIslandWindow(QWidget):
 
         kpi_row = QHBoxLayout()
         self.lbl_csq = self.create_kpi_tile("SIGNAL CSQ", "Waiting...", "#64d2ff")
+        self.rf_bars = SignalRFBarsWidget()
         self.lbl_carrier = self.create_kpi_tile("CARRIER", "Airtel 4G", "#ffffff")
         self.lbl_sim = self.create_kpi_tile("SIM STATE", "Active Matrix", "#30d158")
         kpi_row.addWidget(self.lbl_csq)
+        kpi_row.addWidget(self.rf_bars)
         kpi_row.addWidget(self.lbl_carrier)
         kpi_row.addWidget(self.lbl_sim)
         lay_cell.addLayout(kpi_row)
@@ -682,26 +958,31 @@ class TinyDynamicIslandWindow(QWidget):
         lay_cell.addStretch()
         layout.addWidget(col_cell)
 
-        # Right Sub-Column: Soundbox Audio
+        # Right Sub-Column: Soundbox Audio Studio
         col_audio = QFrame()
         col_audio.setStyleSheet(self.get_translucent_card_qss())
         lay_audio = QVBoxLayout(col_audio)
         lay_audio.setContentsMargins(12, 12, 12, 12)
         lay_audio.setSpacing(8)
 
-        lbl_a_hdr = QLabel("🔔 PCM5102 + TPA3116D2 SOUNDBOX")
+        lbl_a_hdr = QLabel("🔔 SOUNDBOX AUDIO & UPI VOICE STUDIO")
         lbl_a_hdr.setStyleSheet("font-size: 11px; font-weight: 800; color: #bf5af2;")
         lay_audio.addWidget(lbl_a_hdr)
 
-        btn_play = QPushButton("🔔 Trigger Payment Alert Chime [play]")
-        btn_play.setStyleSheet(self.get_cmd_btn_qss("#bf5af2"))
-        btn_play.clicked.connect(lambda: self.serial_thread.send_cmd("play"))
-        lay_audio.addWidget(btn_play)
-
-        btn_beep = QPushButton("🔈 1kHz Feedback Chirp [beep]")
-        btn_beep.setStyleSheet(self.get_cmd_btn_qss())
-        btn_beep.clicked.connect(lambda: self.serial_thread.send_cmd("beep"))
-        lay_audio.addWidget(btn_beep)
+        sound_btns = [
+            ("💰 ₹100 Payment Received (Paytm/PhonePe)", "paytm_success", "play"),
+            ("🔔 UPI 2-Tone Ding-Dong Alert", "upi_dingdong", "play"),
+            ("🌐 4G Network Online Ready Fanfare", "fanfare", "play"),
+            ("⚠️ Soundbox Battery Low Alert (15%)", "battery_low", "play"),
+            ("🔈 1kHz Reference Hardware Chirp", "beep1k", "beep"),
+        ]
+        for title, sound_id, cmd in sound_btns:
+            btn = QPushButton(f"{title}  [{cmd}]")
+            btn.setStyleSheet(self.get_cmd_btn_qss("#bf5af2" if "Payment" in title or "UPI" in title else None))
+            def _make_trigger(sid=sound_id, c=cmd):
+                return lambda: self.trigger_soundbox_melody(sid, c)
+            btn.clicked.connect(_make_trigger(sound_id, cmd))
+            lay_audio.addWidget(btn)
 
         vol_row = QHBoxLayout()
         btn_v90 = QPushButton("🔊 Vol 90%")
@@ -730,6 +1011,11 @@ class TinyDynamicIslandWindow(QWidget):
 
         return panel
 
+    def trigger_soundbox_melody(self, sound_id, cmd):
+        play_sound_async(sound_id)
+        self.serial_thread.send_cmd(cmd)
+        self.mini_eq.trigger_activity()
+
     def create_kpi_tile(self, label, val, color):
         tile = QFrame()
         tile.setStyleSheet("""
@@ -754,7 +1040,7 @@ class TinyDynamicIslandWindow(QWidget):
         return tile
 
     # -------------------------------------------------------------------------
-    # TAB 2: LIVE SERIAL STREAM
+    # TAB 2: LIVE SERIAL STREAM & QUICK AT MACROS
     # -------------------------------------------------------------------------
     def build_tab_terminal(self):
         panel = QWidget()
@@ -767,6 +1053,13 @@ class TinyDynamicIslandWindow(QWidget):
         lbl.setStyleSheet("font-size: 11px; font-weight: 800; color: #30d158;")
         top.addWidget(lbl)
         top.addStretch()
+
+        self.lbl_traffic = QLabel("RX: 0.0 B | TX: 0.0 B")
+        self.lbl_traffic.setStyleSheet("""
+            color: #64d2ff; font-size: 10px; font-weight: 700;
+            background: rgba(10, 132, 255, 0.16); padding: 3px 8px; border-radius: 6px;
+        """)
+        top.addWidget(self.lbl_traffic)
 
         self.chk_autoscroll = QCheckBox("Autoscroll")
         self.chk_autoscroll.setChecked(True)
@@ -822,7 +1115,32 @@ class TinyDynamicIslandWindow(QWidget):
         input_bar.addWidget(btn_send)
 
         layout.addLayout(input_bar)
-        return panel
+
+        # Quick AT Macro bar
+        macro_row = QHBoxLayout()
+        macro_row.setSpacing(6)
+        macros = [
+            ("SIM PIN?", "AT+CPIN?"),
+            ("Signal CSQ", "AT+CSQ"),
+            ("Network", "AT+CREG?"),
+            ("4G Band", "AT+QNWINFO"),
+            ("Battery CBC", "AT+CBC"),
+            ("Ping Google", 'AT+QPING=1,"8.8.8.8"')
+        ]
+        for name, cmd in macros:
+            m_btn = QPushButton(name)
+            m_btn.setStyleSheet("""
+                QPushButton {
+                    background-color: rgba(255, 255, 255, 0.06); color: #64d2ff;
+                    border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 6px;
+                    padding: 3px 8px; font-size: 10.5px; font-weight: 700;
+                }
+                QPushButton:hover { background-color: rgba(10, 132, 255, 0.3); color: #fff; }
+            """)
+            m_btn.clicked.connect(lambda _, c=cmd: self.serial_thread.send_cmd(c))
+            macro_row.addWidget(m_btn)
+        macro_row.addStretch()
+        layout.addLayout(macro_row)
 
     # -------------------------------------------------------------------------
     # TAB 3: QUICK CONFIG & BUILD OUTPUT
@@ -920,18 +1238,24 @@ class TinyDynamicIslandWindow(QWidget):
         return panel
 
     # -------------------------------------------------------------------------
-    # RESIZING & DOCKING (SMOOTH SPRING EXPAND / COLLAPSE ANIMATION)
+    # RESIZING & DOCKING (MULTI-MONITOR SPRING EXPAND / COLLAPSE ANIMATION)
     # -------------------------------------------------------------------------
     def expand_hud(self):
         if self.is_expanded:
             return
         self.is_expanded = True
+        play_sound_async("expand")
 
-        target_w = self.hud_w
-        target_h = self.hud_h
+        # Stay on the EXACT SAME active monitor screen!
+        cur_screen = self.get_current_screen()
+        s_geo = cur_screen.geometry()
+
+        target_w = min(self.hud_w, s_geo.width() - 40)
+        target_h = min(self.hud_h, s_geo.height() - 60)
         cur_mid_x = self.x() + self.width() // 2
-        target_x = max(10, min(cur_mid_x - target_w // 2, self.screen_w - target_w - 10))
-        target_y = min(self.y(), self.screen_h - target_h - 10)
+
+        target_x = max(s_geo.x() + 10, min(cur_mid_x - target_w // 2, s_geo.x() + s_geo.width() - target_w - 10))
+        target_y = max(s_geo.y() + 8, min(self.y(), s_geo.y() + s_geo.height() - target_h - 10))
         target_rect = QRect(target_x, target_y, target_w, target_h)
         start_rect = self.geometry()
 
@@ -962,12 +1286,18 @@ class TinyDynamicIslandWindow(QWidget):
         if not self.is_expanded:
             return
         self.is_expanded = False
+        play_sound_async("collapse")
+
+        # Collapse strictly on the SAME active monitor screen!
+        cur_screen = self.get_current_screen()
+        s_geo = cur_screen.geometry()
 
         target_w = self.pill_w
         target_h = self.pill_h
         cur_mid_x = self.x() + self.width() // 2
-        target_x = max(10, min(cur_mid_x - target_w // 2, self.screen_w - target_w - 10))
-        target_y = 10
+
+        target_x = max(s_geo.x() + 10, min(cur_mid_x - target_w // 2, s_geo.x() + s_geo.width() - target_w - 10))
+        target_y = max(s_geo.y() + 8, min(self.y(), s_geo.y() + s_geo.height() - target_h - 10))
         target_rect = QRect(target_x, target_y, target_w, target_h)
         start_rect = self.geometry()
 
@@ -1046,6 +1376,7 @@ class TinyDynamicIslandWindow(QWidget):
 
     def on_serial_status(self, connected, label):
         if connected:
+            self.mini_lens.set_mood("HAPPY")
             self.mini_status_dot.setStyleSheet("background-color: #30d158; border-radius: 3px;")
             self.mini_port_lbl.setStyleSheet("""
                 background-color: rgba(48, 209, 88, 0.2);
@@ -1054,6 +1385,7 @@ class TinyDynamicIslandWindow(QWidget):
             """)
             self.sb_port.setText(f"PORT: {label}")
         else:
+            self.mini_lens.set_mood("NORMAL")
             self.mini_status_dot.setStyleSheet("background-color: #ff453a; border-radius: 3px;")
             self.mini_port_lbl.setStyleSheet("""
                 background-color: rgba(255, 255, 255, 0.1);
@@ -1085,13 +1417,19 @@ class TinyDynamicIslandWindow(QWidget):
             self.terminal.setTextCursor(cursor)
             self.terminal.ensureCursorVisible()
 
+        self.bytes_rx += len(text)
+        self.lbl_traffic.setText(f"RX: {format_bytes(self.bytes_rx)} | TX: {format_bytes(self.bytes_tx)}")
+        self.mini_eq.trigger_activity()
+
         # Dynamic CSQ detection
         if "CSQ:" in text:
             m = re.search(r"CSQ:\s*(\d+)", text)
             if m:
                 try:
+                    val = int(m.group(1))
                     child = self.lbl_csq.findChildren(QLabel)[1]
-                    child.setText(f"{m.group(1)} / 31")
+                    child.setText(f"{val} / 31")
+                    self.rf_bars.set_csq(val)
                 except Exception:
                     pass
 
@@ -1100,7 +1438,10 @@ class TinyDynamicIslandWindow(QWidget):
         if cmd:
             self.history.append(cmd)
             self.history_idx = len(self.history)
+            self.bytes_tx += len(cmd) + 2
+            self.lbl_traffic.setText(f"RX: {format_bytes(self.bytes_rx)} | TX: {format_bytes(self.bytes_tx)}")
             self.serial_thread.send_cmd(cmd)
+            self.mini_eq.trigger_activity()
             self.cmd_input.clear()
 
     def trigger_reset(self):
@@ -1124,6 +1465,7 @@ class TinyDynamicIslandWindow(QWidget):
     # -------------------------------------------------------------------------
     def trigger_build(self):
         self.tabs_main.setCurrentIndex(2)
+        self.mini_lens.set_mood("BUSY")
         self.build_console.clear()
         self.build_console.append("🔨 Starting fast PlatformIO incremental compile...\n")
         self.build_worker = BuildWorkerThread(action="build")
@@ -1133,6 +1475,7 @@ class TinyDynamicIslandWindow(QWidget):
 
     def trigger_upload(self):
         self.tabs_main.setCurrentIndex(2)
+        self.mini_lens.set_mood("BUSY")
         self.build_console.clear()
 
         was_connected = self.serial_thread.running
@@ -1148,7 +1491,10 @@ class TinyDynamicIslandWindow(QWidget):
         self.upload_worker.start()
 
     def on_build_done(self, success, msg):
+        self.mini_lens.set_mood("HAPPY" if success else "NORMAL")
         self.build_console.append(f"\n{'='*50}\n[{msg}]\n{'='*50}\n")
+        if success:
+            play_sound_async("fanfare")
 
     def on_upload_done(self, success, msg, was_connected, port):
         self.on_build_done(success, msg)
@@ -1182,6 +1528,8 @@ class TinyDynamicIslandWindow(QWidget):
         QShortcut(QKeySequence("Ctrl+B"), self, self.trigger_build)
         QShortcut(QKeySequence("Ctrl+U"), self, self.trigger_upload)
         QShortcut(QKeySequence("Ctrl+S"), self, self.save_config_file)
+        QShortcut(QKeySequence("Ctrl+M"), self, self.switch_screen)
+        QShortcut(QKeySequence("Ctrl+0"), self, lambda: self.snap_to_camera(True))
         QShortcut(QKeySequence("Escape"), self, self.collapse_hud)
 
     def get_translucent_card_qss(self):
@@ -1254,12 +1602,13 @@ def main():
     window.show()
 
     print("=" * 72)
-    print("      [IOT BOX] TINY MOVABLE DYNAMIC ISLAND READY      ")
+    print("      [IOT BOX] CUTE ALIVE DYNAMIC ISLAND & HUD READY      ")
     print("=" * 72)
-    print(" [OK] Tiny Dynamic Island (200x38, ~2\" x 1\") floating under camera.")
-    print(" [OK] 100% Smooth Dragging anywhere across screen (No Sticking / Glitch).")
-    print(" [OK] Smooth Ease-Out Spring Animation to Maximized Translucent HUD.")
-    print(" [TIP] Click pill to maximize tabs; Press [Esc] or [Minimize] to collapse.")
+    print(" [OK] Cute Alive Island (215x38, ~2\" x 1\") with Breathing Eye & Equalizer.")
+    print(" [OK] Multi-Monitor Aware: Auto-centers under camera on primary screen.")
+    print(" [OK] Maximizes & Collapses strictly within the active monitor screen.")
+    print(" [OK] Features: 5-Bar Signal Meter, Soundbox Chimes, Traffic Counter, AT Macros.")
+    print(" [TIP] Click pill to expand; [Ctrl+0] Snap to Camera; [Ctrl+M] Switch Screen.")
     print("=" * 72)
 
     sys.exit(app.exec())
