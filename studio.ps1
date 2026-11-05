@@ -1,1 +1,1 @@
-python "$PSScriptRoot\tools\studio_app.py" @args
+& python "$PSScriptRoot\tools\notch_qt.py" @args
