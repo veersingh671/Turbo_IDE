@@ -49,34 +49,35 @@ IOT_BOX_FIRMWARE/
 
 ---
 
-## ⚡ Native Laptop Camera Notch & Engineering HUD
+## ⚡ Movable Apple Dynamic Island Desktop HUD
 
-A true **native Windows desktop overlay widget** that plugs directly under your laptop or computer camera bezel. It is **NOT an HTML browser page** — it is a frameless, transparent, always-on-top desktop widget that floats seamlessly above VS Code, your browser, and desktop apps:
+A **100% native, movable, floating Apple Dynamic Island widget** that sits right under your camera. It is **NOT an HTML webpage or browser window** — it is a frameless, transparent, always-on-top native desktop widget that you can **click and drag anywhere on your screen**:
 
 ```powershell
 notch
 ```
 *(or `studio`, `monitor`, `.\notch.cmd` in PowerShell / Command Prompt)*
 
-###  How the Camera Notch Works:
-1. **Docked Directly Under Your Screen's Camera (Collapsed Mode):**
-   * Plugs seamlessly onto your screen's top bezel (`top: 0`, `580px × 46px`).
-   * The window background is **100% transparent** — only the physical rounded notch pill is visible under your webcam!
-   * Stays **Always-On-Top** of your desktop while you write code in VS Code, browse schematics, or test hardware.
-   * Includes live hardware pulse dot, active COM port chip (`COM3 Detected (Ready)`), `🔨 2s Build`, `⚡ Flash`, `🌓 Theme`, `⤢ Cockpit`, and `✕` close button.
-2. **Fluid Spring Dropdown (Expanded Mode):**
-   * Clicking the notch pill or `⤢ Cockpit` dynamically expands the native desktop window down into the full **3-column Engineering Cockpit** (`1360px × 840px`):
-     * **Column 1 — Cellular 4G & Soundbox Suite:** Live CSQ signal meter, carrier badge (Airtel/Jio), SIM state tile, 16-step test suite (`test`), 4G speed benchmark (`speed`), 3-mode SIM solver (`sim`), ping (`net`), 2.2s PWRKEY pulse (`pwr`), audio payment chime test (`play`), 1kHz feedback chirp (`beep`), volume controls (`vol 90`, `vol 50`), and pop-free amplifier mute/unmute (`mute`, `unmute`).
+###  How the Dynamic Island Works:
+1. **Floating OLED Pill (Collapsed Mode • 560px × 48px):**
+   * **Fully Movable & Draggable:** Click and drag the island anywhere on your screen!
+   * **Genuine Apple Island Design:** Pitch-black OLED body (`#000000`), smooth 24px rounded corners, TrueDepth camera lens cutout, and glowing emerald privacy dot (green = connected, red = offline).
+   * **100% Transparent Background:** Zero webpage borders or white margins — only the floating island pill exists on your screen!
+   * **Quick Capsules:** Includes live COM port badge (`COM3 Ready`), `🔨 2s Build`, `⚡ Flash`, `⤢ Cockpit`, and `✕` close button.
+2. **Sculpted Dynamic Island Cockpit (Expanded Mode • 1200px × 780px):**
+   * Click the pill or click **`⤢ Cockpit`** to expand into the sculpted Apple-style command center:
+     * **Top Apple Grab Handle:** Click and drag the grab handle or top bar to move the expanded cockpit across your screen.
+     * **Column 1 — Cellular 4G & Soundbox Suite:** CSQ signal meter, carrier badge (Airtel/Jio), SIM state tile, 16-step test suite (`test`), 4G speed benchmark (`speed`), 3-mode SIM solver (`sim`), ping (`net`), 2.2s PWRKEY pulse (`pwr`), audio payment chime test (`play`), 1kHz feedback chirp (`beep`), volume controls (`vol 90`, `vol 50`), and pop-free amplifier mute/unmute (`mute`, `unmute`).
      * **Column 2 — Live Real-Time Serial Stream:** Timestamped serial terminal with automatic line color-coding (green `PASS`, red `FAIL`, orange `WARN`, cyan `INFO`), autoscroll toggle, export to `.log`, command history navigation (Up/Down arrow keys), and interactive AT command bar.
-     * **Column 3 — Quick Firmware Config & 2s Compiler Console:** Built-in Dracula / Light CodeMirror editor to inspect/edit `include/pinout.h`, `include/config.h`, or `src/main.cpp` with `Ctrl+S` instant save, live PlatformIO incremental build output tab (compiles in **2 to 3 seconds**), one-click upload with automatic port suspension (eliminating `Access is denied` errors), hardware reset toggle (`DTR/RTS`), and port unlocking tool (`🔓 Unlock`).
-   * Press <kbd>Esc</kbd> or click **`⤡ Minimize Bezel`** to fold it back up into the sleek camera notch at any time.
+     * **Column 3 — Quick Firmware Config & 2s Compiler Console:** Built-in editor to inspect/edit `include/pinout.h`, `include/config.h`, or `src/main.cpp` with `Ctrl+S` instant save, live PlatformIO incremental build output tab (compiles in **2 to 3 seconds**), one-click upload with automatic port suspension (eliminating `Access is denied` errors), hardware reset toggle (`DTR/RTS`), and port unlocking tool (`🔓 Unlock`).
+   * Press <kbd>Esc</kbd> or click **`⤡ Minimize`** to fold it back into the floating Dynamic Island pill.
    * Click **`✕`** to close.
 
 ### ⌨️ Global Keyboard Shortcuts:
 * `Ctrl + B`: Fast incremental build (2–3 seconds).
 * `Ctrl + U`: Flash ESP32 over USB.
 * `Ctrl + S`: Save active configuration file (`pinout.h` / `config.h`).
-* `Escape`: Minimize back into camera notch pill.
+* `Escape`: Minimize back into Dynamic Island pill.
 
 ---
 
