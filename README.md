@@ -49,32 +49,34 @@ IOT_BOX_FIRMWARE/
 
 ---
 
-## ⚡ Apple Dynamic Island Engineering Cockpit (All-In-One Fast IDE & Monitor)
+## ⚡ Native Laptop Camera Notch & Engineering HUD
 
-Designed for modern IoT hardware engineers who want instant access without navigating complex menus or dealing with slow compiler overhead. Launch the entire interface with a single command:
+A true **native Windows desktop overlay widget** that plugs directly under your laptop or computer camera bezel. It is **NOT an HTML browser page** — it is a frameless, transparent, always-on-top desktop widget that floats seamlessly above VS Code, your browser, and desktop apps:
 
 ```powershell
-studio
+notch
 ```
-*(or `monitor`, or `.\studio.cmd` / `.\monitor.cmd` in PowerShell / Command Prompt)*
+*(or `studio`, `monitor`, `.\notch.cmd` in PowerShell / Command Prompt)*
 
-###  How the Dynamic Island Works:
-1. **Camera Notch Pill (Collapsed State):**
-   * Appears at the top-center of your screen directly below your laptop/monitor camera bezel.
-   * Features a simulated camera lens, pulsing hardware connection status dot, and live COM port indicator.
-   * Features quick-action pills right in the notch: `🔨 2s Build`, `⚡ Flash ESP32`, and `⤢ Open Cockpit`.
-2. **Spring-Expanded IoT Cockpit (Expanded State):**
-   * Click the camera pill or click `⤢ Open Cockpit` to trigger an Apple-style fluid spring animation (`cubic-bezier(0.16, 1, 0.3, 1)`), opening into a full **3-column Engineering Cockpit**:
+###  How the Camera Notch Works:
+1. **Docked Directly Under Your Screen's Camera (Collapsed Mode):**
+   * Plugs seamlessly onto your screen's top bezel (`top: 0`, `580px × 46px`).
+   * The window background is **100% transparent** — only the physical rounded notch pill is visible under your webcam!
+   * Stays **Always-On-Top** of your desktop while you write code in VS Code, browse schematics, or test hardware.
+   * Includes live hardware pulse dot, active COM port chip (`COM3 Detected (Ready)`), `🔨 2s Build`, `⚡ Flash`, `🌓 Theme`, `⤢ Cockpit`, and `✕` close button.
+2. **Fluid Spring Dropdown (Expanded Mode):**
+   * Clicking the notch pill or `⤢ Cockpit` dynamically expands the native desktop window down into the full **3-column Engineering Cockpit** (`1360px × 840px`):
      * **Column 1 — Cellular 4G & Soundbox Suite:** Live CSQ signal meter, carrier badge (Airtel/Jio), SIM state tile, 16-step test suite (`test`), 4G speed benchmark (`speed`), 3-mode SIM solver (`sim`), ping (`net`), 2.2s PWRKEY pulse (`pwr`), audio payment chime test (`play`), 1kHz feedback chirp (`beep`), volume controls (`vol 90`, `vol 50`), and pop-free amplifier mute/unmute (`mute`, `unmute`).
      * **Column 2 — Live Real-Time Serial Stream:** Timestamped serial terminal with automatic line color-coding (green `PASS`, red `FAIL`, orange `WARN`, cyan `INFO`), autoscroll toggle, export to `.log`, command history navigation (Up/Down arrow keys), and interactive AT command bar.
-     * **Column 3 — Quick Firmware Config & 2s Compiler Console:** Built-in Dracula CodeMirror editor to inspect/edit `include/pinout.h`, `include/config.h`, or `src/main.cpp` with `Ctrl+S` instant save, live PlatformIO incremental build output tab (compiles in **2 to 3 seconds**), one-click upload with automatic port suspension (eliminating `Access is denied` errors), hardware reset toggle (`DTR/RTS`), and port unlocking tool (`🔓 Unlock`).
-   * Press `Esc` or click `⤡ Minimize Notch` to smoothly collapse the cockpit back into the camera notch pill at any time.
+     * **Column 3 — Quick Firmware Config & 2s Compiler Console:** Built-in Dracula / Light CodeMirror editor to inspect/edit `include/pinout.h`, `include/config.h`, or `src/main.cpp` with `Ctrl+S` instant save, live PlatformIO incremental build output tab (compiles in **2 to 3 seconds**), one-click upload with automatic port suspension (eliminating `Access is denied` errors), hardware reset toggle (`DTR/RTS`), and port unlocking tool (`🔓 Unlock`).
+   * Press <kbd>Esc</kbd> or click **`⤡ Minimize Bezel`** to fold it back up into the sleek camera notch at any time.
+   * Click **`✕`** to close.
 
-### Keyboard Shortcuts:
+### ⌨️ Global Keyboard Shortcuts:
 * `Ctrl + B`: Fast incremental build (2–3 seconds).
 * `Ctrl + U`: Flash ESP32 over USB.
 * `Ctrl + S`: Save active configuration file (`pinout.h` / `config.h`).
-* `Escape`: Minimize back to Camera Notch Pill.
+* `Escape`: Minimize back into camera notch pill.
 
 ---
 

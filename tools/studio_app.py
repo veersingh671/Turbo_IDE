@@ -416,6 +416,56 @@ def find_free_port(start_port):
             port += 1
     return start_port
 
+class DesktopNotchBridge:
+    def __init__(self, window=None):
+        self.window = window
+        self.is_expanded = False
+
+    def set_window(self, window):
+        self.window = window
+
+    def expand_notch(self):
+        if not self.window:
+            return {"status": "error", "message": "No window"}
+        try:
+            import webview
+            screen = self.window.screen or webview.screens[0]
+            sw = screen.width
+            sh = screen.height
+            w = min(1360, sw - 40)
+            h = min(840, sh - 60)
+            x = (sw - w) // 2
+            y = 0
+            self.window.resize(w, h)
+            self.window.move(x, y)
+            self.is_expanded = True
+            return {"status": "ok", "expanded": True, "w": w, "h": h}
+        except Exception as e:
+            return {"status": "error", "error": str(e)}
+
+    def collapse_notch(self):
+        if not self.window:
+            return {"status": "error", "message": "No window"}
+        try:
+            import webview
+            screen = self.window.screen or webview.screens[0]
+            sw = screen.width
+            w = 580
+            h = 46
+            x = (sw - w) // 2
+            y = 0
+            self.window.resize(w, h)
+            self.window.move(x, y)
+            self.is_expanded = False
+            return {"status": "ok", "expanded": False, "w": w, "h": h}
+        except Exception as e:
+            return {"status": "error", "error": str(e)}
+
+    def close_app(self):
+        if self.window:
+            self.window.destroy()
+        return {"status": "ok"}
+
 def launch_desktop_window(url):
     edge_paths = [
         os.path.expandvars(r"%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe"),
@@ -445,25 +495,60 @@ def main():
     url = f"http://127.0.0.1:{actual_port}/"
 
     print("=" * 72)
-    print("      ⚡ IOT BOX STUDIO: FAST PLATFORMIO IDE & MONITOR OVERLAY      ")
+    print("      ⚡ IOT BOX NATIVE CAMERA NOTCH & ENGINEERING COCKPIT      ")
     print("=" * 72)
-    print(f" [OK] Local Studio Server running on: {url}")
+    print(f" [OK] Local Server running on: {url}")
     print(f" [OK] Project Directory: {PROJECT_ROOT}")
     print(" [OK] Fast PlatformIO Incremental Build Engine Connected.")
-    print(" [OK] Launching standalone desktop Studio window...")
-    print(" [TIP] Press Ctrl+C in this terminal to shut down Studio.")
+    print(" [OK] Plugging Native Transparent Notch directly under camera...")
+    print(" [TIP] Press Ctrl+C in this terminal or click ✕ on the notch to close.")
     print("=" * 72)
 
     ThreadingHTTPServer.allow_reuse_address = True
     httpd = ThreadingHTTPServer(("127.0.0.1", actual_port), StudioHandler)
 
-    threading.Thread(target=lambda: (time.sleep(0.4), launch_desktop_window(url)), daemon=True).start()
+    # Start background HTTP/SSE server thread
+    server_thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+    server_thread.start()
 
+    # Launch Native Always-On-Top Frameless Transparent Camera Notch
+    bridge = DesktopNotchBridge()
     try:
-        httpd.serve_forever()
-    except KeyboardInterrupt:
+        import webview
+        screen = webview.screens[0]
+        sw = screen.width
+        w = 580
+        h = 46
+        x = (sw - w) // 2
+        y = 0
+
+        win = webview.create_window(
+            title='IoT Box Notch',
+            url=url,
+            width=w,
+            height=h,
+            x=x,
+            y=0,
+            frameless=True,
+            on_top=True,
+            transparent=True,
+            easy_drag=False,
+            js_api=bridge
+        )
+        bridge.set_window(win)
+        webview.start(debug=False)
+    except Exception as e:
+        print(f" [WARN] Native pywebview notch notice: {e}")
+        print(" [INFO] Falling back to desktop window overlay...")
+        launch_desktop_window(url)
+        try:
+            while True:
+                time.sleep(1)
+        except KeyboardInterrupt:
+            pass
+    finally:
         hub.disconnect_serial()
-        print("\n[OK] IoT Box Studio shut down cleanly.")
+        print("\n[OK] IoT Box Native Notch shut down cleanly.")
         sys.exit(0)
 
 if __name__ == '__main__':

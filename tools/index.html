@@ -76,9 +76,10 @@
     }
 
     body {
-      background: var(--laptop-wallpaper-tint);
+      background: transparent !important;
       color: var(--text-pure);
       height: 100vh;
+      width: 100vw;
       overflow: hidden;
       display: flex;
       flex-direction: column;
@@ -87,7 +88,6 @@
       padding: 0;
       margin: 0;
       user-select: none;
-      transition: background 0.35s ease, color 0.35s ease;
     }
 
     /* -------------------------------------------------------------------------
@@ -98,7 +98,7 @@
       backdrop-filter: var(--island-glass-blur);
       border: 1px solid var(--island-border);
       border-top: none; /* Flush with laptop physical top bezel */
-      box-shadow: 0 16px 45px rgba(0, 0, 0, 0.35), var(--top-rim-shadow);
+      box-shadow: 0 16px 45px rgba(0, 0, 0, 0.45), var(--top-rim-shadow);
       position: relative;
       z-index: 100;
       cursor: pointer;
@@ -107,16 +107,13 @@
       flex-direction: column;
       transform-origin: top center;
 
-      /* Collapsed Notch State */
+      /* Fits 100% of native transparent window */
       top: 0;
-      width: 580px;
-      height: 44px;
+      width: 100vw;
+      height: 100vh;
       border-radius: 0 0 20px 20px; /* Seamless drop-down from laptop bezel */
-      transition: width 0.45s var(--spring-easing), 
-                  height 0.45s var(--spring-easing), 
-                  border-radius 0.45s var(--spring-easing),
-                  box-shadow 0.45s var(--spring-easing),
-                  margin-top 0.45s var(--spring-easing),
+      transition: border-radius 0.35s var(--spring-easing), 
+                  box-shadow 0.35s var(--spring-easing),
                   background 0.3s ease;
     }
 
@@ -243,14 +240,14 @@
        2. EXPANDED NATIVE COCKPIT HUD
        ------------------------------------------------------------------------- */
     .dynamic-island.expanded {
-      width: calc(100vw - 32px);
-      max-width: 1360px;
-      height: calc(100vh - 20px);
-      margin-top: 10px;
-      border-radius: 20px;
+      width: 100vw;
+      height: 100vh;
+      margin-top: 0;
+      border-radius: 0 0 24px 24px;
       border: 1px solid var(--island-border);
+      border-top: none;
       cursor: default;
-      box-shadow: 0 30px 80px rgba(0, 0, 0, 0.5), var(--top-rim-shadow);
+      box-shadow: 0 30px 80px rgba(0, 0, 0, 0.55), var(--top-rim-shadow);
     }
 
     .cockpit-content {
@@ -627,6 +624,9 @@
         <button id="notchBtnExpand" class="pill-btn pill-btn-primary" onclick="toggleIsland(true)" title="Expand Full Engineering Cockpit">
           ⤢ Cockpit
         </button>
+        <button class="pill-btn" onclick="closeApp()" title="Close Notch" style="color: var(--accent-red); font-weight: 800; padding: 4px 8px;">
+          ✕
+        </button>
       </div>
     </div>
 
@@ -667,6 +667,9 @@
           <!-- Collapse back into Bezel -->
           <button class="pill-btn" onclick="toggleIsland(false)" title="Minimize into Camera Bezel" style="font-weight: 700;">
             ⤡ Minimize Bezel
+          </button>
+          <button class="pill-btn" onclick="closeApp()" title="Close Application" style="color: var(--accent-red); font-weight: 700;">
+            ✕ Close
           </button>
         </div>
       </div>
@@ -869,18 +872,33 @@ Click 'Build' (2-3s) or 'Upload' to flash ESP32 directly!
     }
 
     // 1. Dynamic Island Expand & Collapse
-    function toggleIsland(expandState) {
+    async function toggleIsland(expandState) {
       isExpanded = (expandState !== undefined) ? expandState : !isExpanded;
-      if (isExpanded) {
-        dynamicIsland.classList.add('expanded');
-        if (desktopDockPill) desktopDockPill.classList.add('hidden');
-        if (editor) {
-          setTimeout(() => editor.refresh(), 300);
+      if (window.pywebview && window.pywebview.api) {
+        try {
+          if (isExpanded) {
+            await window.pywebview.api.expand_notch();
+          } else {
+            await window.pywebview.api.collapse_notch();
+          }
+        } catch (e) {
+          console.warn("pywebview toggle error:", e);
         }
-      } else {
-        dynamicIsland.classList.remove('expanded');
-        if (desktopDockPill) desktopDockPill.classList.remove('hidden');
       }
+      dynamicIsland.classList.toggle('expanded', isExpanded);
+      if (isExpanded && editor) {
+        setTimeout(() => editor.refresh(), 250);
+      }
+    }
+
+    async function closeApp() {
+      if (window.pywebview && window.pywebview.api) {
+        try {
+          await window.pywebview.api.close_app();
+          return;
+        } catch (e) {}
+      }
+      window.close();
     }
 
     function handleIslandClick(e) {
