@@ -49,9 +49,28 @@ IOT_BOX_FIRMWARE/
 
 ---
 
-## 🚀 How to Build & Flash
+## ⚡ IoT Box Studio (All-In-One Fast IDE & Monitor Overlay)
 
-### Option A: VS Code with PlatformIO (Recommended)
+Instead of the slow compile times of Arduino IDE or the command-line setup of PlatformIO, launch the all-in-one **IoT Box Studio** with a single command:
+
+```powershell
+studio
+```
+*(or `.\studio` from PowerShell or Command Prompt)*
+
+### Features of IoT Box Studio:
+* **Blazing Fast Incremental Compilation:** Powered directly by PlatformIO Core — recompiles in **2 to 3 seconds**!
+* **Integrated Code Editor:** Project file explorer (`include/pinout.h`, `src/main.cpp`, `config.h`, etc.) with C++ syntax highlighting, line numbers, tabs, and `Ctrl+S` instant save.
+* **1-Click Verify (Ctrl+B):** Checks syntax and compiles your code with live compiler progress.
+* **1-Click Upload (Ctrl+U):** Automatically suspends the serial monitor, flashes the ESP32 via USB, and seamlessly reconnects the serial monitor. Zero port-locking headaches!
+* **Integrated Serial Monitor & Diagnostics:** Built directly into the bottom console panel with quick-action buttons (`test`, `speed`, `sim`, `play`, `vol+`, `vol-`, `mute`, `status`), timestamps, autoscroll, and AT command bar.
+* **Clean Light Theme:** High-contrast professional light theme running as a standalone desktop window without browser toolbars.
+
+---
+
+## 🚀 Alternative Ways to Build & Flash
+
+### Option A: VS Code with PlatformIO (Command Line / Extension)
 1. Open **VS Code** with the **PlatformIO IDE** extension installed.
 2. Select **File > Open Folder...** and select `IOT_BOX_FIRMWARE`.
 3. Connect your ESP32 board via USB.
