@@ -1,0 +1,44 @@
+[data-theme="light"] {
+  /* Main backgrounds */
+  --bg-main: #FFFFFF;
+  --bg-sidebar: #F3F3F3;
+  --bg-activity: #2C2C2C;
+  --bg-panel: #F8F8F8;
+  --bg-titlebar: #DDDDDD;
+  --bg-editor-tab: #ECECEC;
+  --bg-editor-active: #FFFFFF;
+  --bg-hover: #E8E8E8;
+  --bg-selected: #C4DCFF;
+  --bg-input: #FFFFFF;
+
+  /* Borders */
+  --border-primary: #E5E5E5;
+  --border-secondary: #D4D4D4;
+  --border-focus: #007ACC;
+
+  /* Typography */
+  --text-primary: #333333;
+  --text-secondary: #616161;
+  --text-muted: #888888;
+  --text-disabled: #A0A0A0;
+
+  /* Accent */
+  --accent-primary: #007ACC;
+  --accent-hover: #1177BB;
+  --accent-active: #005A9E;
+
+  /* Semantic colors */
+  --success: #388E3C;
+  --warning: #B78103;
+  --error: #D32F2F;
+  --info: #1976D2;
+
+  /* Editor syntax */
+  --syntax-keyword: #0000FF;
+  --syntax-function: #795E26;
+  --syntax-string: #A31515;
+  --syntax-comment: #008000;
+  --syntax-variable: #001080;
+  --syntax-number: #098658;
+  --syntax-type: #267F99;
+}

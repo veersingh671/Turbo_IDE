@@ -1,0 +1,34 @@
+@import '../themes/tokens.css';
+@import '../themes/dark.css';
+@import '../themes/light.css';
+@import './typography.css';
+@import './layout.css';
+@import './animations.css';
+@import '@xterm/xterm/css/xterm.css';
+@import 'uplot/dist/uPlot.min.css';
+
+/* Buttons and interactive states */
+button {
+  cursor: pointer;
+  border: none;
+  background: none;
+  outline: none;
+  color: inherit;
+}
+
+button:focus-visible, input:focus-visible, select:focus-visible {
+  outline: 1px solid var(--border-focus);
+}
+
+input, select {
+  background-color: var(--bg-main);
+  border: 1px solid var(--border-primary);
+  color: var(--text-primary);
+  padding: 4px 8px;
+  border-radius: var(--radius-small);
+  font-size: 13px;
+}
+
+input:focus, select:focus {
+  border-color: var(--border-focus);
+}

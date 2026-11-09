@@ -1,0 +1,32 @@
+export interface BoardConfig {
+  board: string;
+  platform: string;
+  framework: string;
+  environment: string;
+  uploadProtocol: string;
+  uploadSpeed: number;
+  port: string;
+}
+
+export interface BuildProgress {
+  status: 'idle' | 'building' | 'success' | 'failed';
+  stage: string;
+  percentage: number;
+  totalTimeSeconds: number;
+  ramUsageBytes?: number;
+  ramMaxBytes?: number;
+  flashUsageBytes?: number;
+  flashMaxBytes?: number;
+  logs: string[];
+}
+
+export interface LibraryItem {
+  id: string;
+  name: string;
+  version: string;
+  author: string;
+  description: string;
+  isInstalled: boolean;
+  installedVersion?: string;
+  homepage?: string;
+}

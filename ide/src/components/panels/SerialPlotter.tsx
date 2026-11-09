@@ -1,0 +1,207 @@
+import React, { useEffect, useRef, useState } from 'react';
+import uPlot from 'uplot';
+import { usePanelStore } from '../../stores/panelStore';
+import { Play, Pause, Trash2, Download } from 'lucide-react';
+import { IconButton } from '../common/IconButton';
+import { notificationService } from '../../services/notificationService';
+
+export const SerialPlotter: React.FC = () => {
+  const { plotData, plotChannels, isPlotterRunning, setIsPlotterRunning, clearPlotData } = usePanelStore();
+  const containerRef = useRef<HTMLDivElement>(null);
+  const uplotInstance = useRef<uPlot | null>(null);
+  const [visibleChannels, setVisibleChannels] = useState<{ [key: number]: boolean }>({
+    0: true,
+    1: true,
+    2: true,
+  });
+
+  const colors = ['#007ACC', '#CCA700', '#4CAF50', '#F14C4C', '#AF52DE'];
+
+  useEffect(() => {
+    if (!containerRef.current) return;
+
+    const width = containerRef.current.clientWidth || 600;
+    const height = containerRef.current.clientHeight || 180;
+
+    const seriesConfig: uPlot.Series[] = [
+      { label: 'Time', value: (u, v) => (v == null ? '-' : new Date(v).toLocaleTimeString()) },
+      ...plotChannels.map((name, i) => ({
+        label: name,
+        stroke: colors[i % colors.length],
+        width: 1.5,
+        show: visibleChannels[i] ?? true,
+      })),
+    ];
+
+    const opts: uPlot.Options = {
+      width,
+      height,
+      cursor: { show: true },
+      scales: {
+        x: { time: true },
+        y: { auto: true },
+      },
+      series: seriesConfig,
+      axes: [
+        {
+          scale: 'x',
+          stroke: '#9D9D9D',
+          grid: { stroke: 'rgba(255,255,255,0.06)' },
+          ticks: { stroke: '#9D9D9D' },
+        },
+        {
+          scale: 'y',
+          stroke: '#9D9D9D',
+          grid: { stroke: 'rgba(255,255,255,0.06)' },
+          ticks: { stroke: '#9D9D9D' },
+        },
+      ],
+    };
+
+    // Format data matrix: [timestamps, channel1, channel2, channel3]
+    const timestamps = plotData.map((d) => d.time);
+    const channelValues = plotChannels.map((_, i) =>
+      plotData.map((d) => (d.values[i] !== undefined ? d.values[i] : 0))
+    );
+    const data: uPlot.AlignedData = [timestamps, ...channelValues];
+
+    const u = new uPlot(opts, data, containerRef.current);
+    uplotInstance.current = u;
+
+    const handleResize = () => {
+      if (containerRef.current && uplotInstance.current) {
+        uplotInstance.current.setSize({
+          width: containerRef.current.clientWidth,
+          height: containerRef.current.clientHeight,
+        });
+      }
+    };
+    window.addEventListener('resize', handleResize);
+
+    return () => {
+      window.removeEventListener('resize', handleResize);
+      u.destroy();
+      uplotInstance.current = null;
+    };
+  }, []); // Initialize once on mount
+
+  // Update uPlot with new streaming data
+  useEffect(() => {
+    if (!uplotInstance.current || !isPlotterRunning) return;
+
+    const timestamps = plotData.map((d) => d.time);
+    const channelValues = plotChannels.map((_, i) =>
+      plotData.map((d) => (d.values[i] !== undefined ? d.values[i] : 0))
+    );
+    const data: uPlot.AlignedData = [timestamps, ...channelValues];
+
+    if (timestamps.length > 0) {
+      uplotInstance.current.setData(data);
+    }
+  }, [plotData, isPlotterRunning, plotChannels]);
+
+  const toggleChannel = (idx: number) => {
+    const next = !visibleChannels[idx];
+    setVisibleChannels((prev) => ({ ...prev, [idx]: next }));
+    if (uplotInstance.current) {
+      uplotInstance.current.setSeries(idx + 1, { show: next });
+    }
+  };
+
+  const handleExportCSV = () => {
+    if (plotData.length === 0) {
+      notificationService.warning('No data to export');
+      return;
+    }
+    const headers = ['Timestamp', ...plotChannels].join(',');
+    const rows = plotData.map(
+      (d) => `${new Date(d.time).toISOString()},${d.values.join(',')}`
+    );
+    const csv = [headers, ...rows].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `plotter-data-${Date.now()}.csv`;
+    a.click();
+    notificationService.success('Plot data exported as CSV');
+  };
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', height: '100%', backgroundColor: 'var(--bg-panel)' }}>
+      {/* Plotter Header Toolbar */}
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          padding: '4px 10px',
+          borderBottom: '1px solid var(--border-secondary)',
+          backgroundColor: 'var(--bg-sidebar)',
+          gap: '8px',
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <span style={{ fontSize: '11px', color: 'var(--text-secondary)', fontWeight: 600 }}>
+            SERIAL PLOTTER (uPlot Engine)
+          </span>
+
+          {/* Channel Legend & Toggles */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+            {plotChannels.map((name, i) => (
+              <div
+                key={name}
+                onClick={() => toggleChannel(i)}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '4px',
+                  padding: '2px 6px',
+                  borderRadius: '3px',
+                  backgroundColor: visibleChannels[i] ? 'var(--bg-hover)' : 'transparent',
+                  cursor: 'pointer',
+                  fontSize: '11px',
+                  opacity: visibleChannels[i] ? 1 : 0.4,
+                }}
+              >
+                <div
+                  style={{
+                    width: '8px',
+                    height: '8px',
+                    borderRadius: '50%',
+                    backgroundColor: colors[i % colors.length],
+                  }}
+                />
+                <span style={{ color: 'var(--text-primary)' }}>{name}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+          <IconButton
+            size="sm"
+            title={isPlotterRunning ? 'Pause Stream' : 'Resume Stream'}
+            icon={isPlotterRunning ? <Pause size={13} /> : <Play size={13} color="var(--warning)" />}
+            onClick={() => setIsPlotterRunning(!isPlotterRunning)}
+          />
+          <IconButton size="sm" title="Export CSV" icon={<Download size={13} />} onClick={handleExportCSV} />
+          <IconButton size="sm" title="Clear Graph" icon={<Trash2 size={13} />} onClick={clearPlotData} />
+        </div>
+      </div>
+
+      {/* Chart Canvas */}
+      <div
+        ref={containerRef}
+        style={{
+          flex: 1,
+          width: '100%',
+          minHeight: 0,
+          position: 'relative',
+          padding: '4px',
+          overflow: 'hidden',
+        }}
+      />
+    </div>
+  );
+};

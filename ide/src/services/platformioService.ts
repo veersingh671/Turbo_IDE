@@ -1,0 +1,67 @@
+import { SerialPortInfo } from '../types/device';
+
+export interface IDEBackend {
+  openProject(): Promise<void>;
+  buildProject(environment?: string): Promise<void>;
+  uploadFirmware(environment?: string, port?: string): Promise<void>;
+  cleanProject(): Promise<void>;
+  listSerialPorts(): Promise<SerialPortInfo[]>;
+  connectSerial(port: string, baudRate: number): Promise<void>;
+  disconnectSerial(): Promise<void>;
+  installLibrary(library: string): Promise<void>;
+}
+
+declare global {
+  interface Window {
+    ideBackend?: IDEBackend;
+  }
+}
+
+class PlatformIOService implements IDEBackend {
+  private isElectron = typeof window !== 'undefined' && Boolean(window.ideBackend);
+
+  async openProject(): Promise<void> {
+    if (this.isElectron) return window.ideBackend!.openProject();
+    console.log('[MockPlatformIO] Project opened');
+  }
+
+  async buildProject(environment?: string): Promise<void> {
+    if (this.isElectron) return window.ideBackend!.buildProject(environment);
+    console.log(`[MockPlatformIO] Building env: ${environment || 'esp32dev'}`);
+  }
+
+  async uploadFirmware(environment?: string, port?: string): Promise<void> {
+    if (this.isElectron) return window.ideBackend!.uploadFirmware(environment, port);
+    console.log(`[MockPlatformIO] Uploading env ${environment} to ${port}`);
+  }
+
+  async cleanProject(): Promise<void> {
+    if (this.isElectron) return window.ideBackend!.cleanProject();
+    console.log('[MockPlatformIO] Project cleaned');
+  }
+
+  async listSerialPorts(): Promise<SerialPortInfo[]> {
+    if (this.isElectron) return window.ideBackend!.listSerialPorts();
+    return [
+      { port: 'COM5', manufacturer: 'Silicon Labs', description: 'CP210x USB to UART Bridge' },
+      { port: 'COM3', manufacturer: 'FTDI', description: 'FT232R USB UART' },
+    ];
+  }
+
+  async connectSerial(port: string, baudRate: number): Promise<void> {
+    if (this.isElectron) return window.ideBackend!.connectSerial(port, baudRate);
+    console.log(`[MockPlatformIO] Connected to ${port} @ ${baudRate}`);
+  }
+
+  async disconnectSerial(): Promise<void> {
+    if (this.isElectron) return window.ideBackend!.disconnectSerial();
+    console.log('[MockPlatformIO] Disconnected serial');
+  }
+
+  async installLibrary(library: string): Promise<void> {
+    if (this.isElectron) return window.ideBackend!.installLibrary(library);
+    console.log(`[MockPlatformIO] Installed library: ${library}`);
+  }
+}
+
+export const platformioService = new PlatformIOService();

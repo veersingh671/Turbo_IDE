@@ -1,0 +1,97 @@
+import React, { useState } from 'react';
+import { usePanelStore } from '../../stores/panelStore';
+import { Trash2, Copy, Download, Search } from 'lucide-react';
+import { IconButton } from '../common/IconButton';
+import { notificationService } from '../../services/notificationService';
+
+export const OutputPanel: React.FC = () => {
+  const { outputLogs, clearOutput } = usePanelStore();
+  const [filterQuery, setFilterQuery] = useState('');
+
+  const filteredLogs = outputLogs.filter((log) =>
+    log.toLowerCase().includes(filterQuery.toLowerCase())
+  );
+
+  const handleCopy = () => {
+    navigator.clipboard.writeText(outputLogs.join('\n'));
+    notificationService.success('Logs copied to clipboard');
+  };
+
+  const handleExport = () => {
+    const blob = new Blob([outputLogs.join('\n')], { type: 'text/plain' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `platformio-output-${Date.now()}.log`;
+    a.click();
+    notificationService.info('Exported output logs');
+  };
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
+      {/* Toolbar */}
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          padding: '4px 10px',
+          borderBottom: '1px solid var(--border-secondary)',
+          backgroundColor: 'var(--bg-panel)',
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <span style={{ fontSize: '11px', color: 'var(--text-secondary)', fontWeight: 600 }}>
+            CHANNEL: PlatformIO Core
+          </span>
+          <div style={{ position: 'relative' }}>
+            <input
+              type="text"
+              placeholder="Filter logs..."
+              value={filterQuery}
+              onChange={(e) => setFilterQuery(e.target.value)}
+              style={{
+                height: '22px',
+                padding: '2px 6px 2px 22px',
+                fontSize: '11px',
+                width: '180px',
+              }}
+            />
+            <Search
+              size={12}
+              color="var(--text-muted)"
+              style={{ position: 'absolute', left: '6px', top: '5px' }}
+            />
+          </div>
+        </div>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+          <IconButton size="sm" title="Copy All" icon={<Copy size={13} />} onClick={handleCopy} />
+          <IconButton size="sm" title="Export Log File" icon={<Download size={13} />} onClick={handleExport} />
+          <IconButton size="sm" title="Clear Output" icon={<Trash2 size={13} />} onClick={clearOutput} />
+        </div>
+      </div>
+
+      {/* Log lines */}
+      <div
+        style={{
+          flex: 1,
+          overflowY: 'auto',
+          padding: '8px 12px',
+          fontFamily: 'var(--font-code)',
+          fontSize: '12px',
+          lineHeight: '1.5',
+          color: 'var(--text-primary)',
+          whiteSpace: 'pre-wrap',
+          wordBreak: 'break-all',
+        }}
+      >
+        {filteredLogs.map((log, idx) => (
+          <div key={idx} style={{ opacity: log.startsWith('[PlatformIO]') ? 0.8 : 1 }}>
+            {log}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+};

@@ -1,6 +1,12 @@
+# PlatformIO and IDE caches
 .pio/
 .vscode/
 __pycache__/
 *.pyc
 *.pyo
 .DS_Store
+
+# Node / Electron dependencies and build output
+node_modules/
+dist/
+*.log

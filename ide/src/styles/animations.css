@@ -1,0 +1,26 @@
+/* Subtle transitions matching VS Code specifications (120-180ms) */
+.transition-fast {
+  transition: all 150ms ease;
+}
+
+.transition-bg {
+  transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease;
+}
+
+@keyframes spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.animate-spin {
+  animation: spin 1s linear infinite;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.animate-fadeIn {
+  animation: fadeIn 150ms ease-out;
+}

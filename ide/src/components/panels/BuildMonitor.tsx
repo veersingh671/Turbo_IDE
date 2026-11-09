@@ -1,0 +1,157 @@
+import React from 'react';
+import { useProjectStore } from '../../stores/projectStore';
+import { Hammer, CheckCircle, AlertCircle, Loader2 } from 'lucide-react';
+import { Button } from '../common/Button';
+
+export const BuildMonitor: React.FC = () => {
+  const { buildProgress, boardConfig, startBuild, cleanBuild } = useProjectStore();
+
+  const ramPercent = buildProgress.ramUsageBytes && buildProgress.ramMaxBytes
+    ? Math.round((buildProgress.ramUsageBytes / buildProgress.ramMaxBytes) * 100)
+    : 0;
+
+  const flashPercent = buildProgress.flashUsageBytes && buildProgress.flashMaxBytes
+    ? Math.round((buildProgress.flashUsageBytes / buildProgress.flashMaxBytes) * 100)
+    : 0;
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', height: '100%', padding: '10px', gap: '10px' }}>
+      {/* Top summary header */}
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          paddingBottom: '8px',
+          borderBottom: '1px solid var(--border-secondary)',
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <Hammer size={16} color="var(--accent-primary)" />
+          <span style={{ fontWeight: 600, fontSize: '13px' }}>
+            BUILD MONITOR: {boardConfig.environment} ({boardConfig.board})
+          </span>
+          <span
+            style={{
+              fontSize: '11px',
+              padding: '2px 6px',
+              borderRadius: '3px',
+              backgroundColor:
+                buildProgress.status === 'success'
+                  ? 'rgba(76, 175, 80, 0.2)'
+                  : buildProgress.status === 'building'
+                  ? 'rgba(0, 122, 204, 0.2)'
+                  : 'var(--bg-hover)',
+              color:
+                buildProgress.status === 'success'
+                  ? 'var(--success)'
+                  : buildProgress.status === 'building'
+                  ? 'var(--accent-primary)'
+                  : 'var(--text-secondary)',
+              fontWeight: 500,
+            }}
+          >
+            {buildProgress.status.toUpperCase()}
+          </span>
+        </div>
+
+        <div style={{ display: 'flex', gap: '6px' }}>
+          <Button size="sm" variant="secondary" onClick={cleanBuild}>
+            Clean
+          </Button>
+          <Button
+            size="sm"
+            variant="primary"
+            loading={buildProgress.status === 'building'}
+            onClick={startBuild}
+          >
+            Rebuild
+          </Button>
+        </div>
+      </div>
+
+      {/* Progress Bar & Stage */}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px' }}>
+          <span style={{ color: 'var(--text-primary)', fontWeight: 500 }}>
+            {buildProgress.stage}
+          </span>
+          <span style={{ color: 'var(--text-muted)' }}>{buildProgress.percentage}%</span>
+        </div>
+        <div
+          style={{
+            height: '6px',
+            backgroundColor: 'var(--bg-main)',
+            borderRadius: '3px',
+            overflow: 'hidden',
+          }}
+        >
+          <div
+            style={{
+              height: '100%',
+              width: `${buildProgress.percentage}%`,
+              backgroundColor:
+                buildProgress.status === 'failed'
+                  ? 'var(--error)'
+                  : buildProgress.status === 'success'
+                  ? 'var(--success)'
+                  : 'var(--accent-primary)',
+              transition: 'width 200ms ease',
+            }}
+          />
+        </div>
+      </div>
+
+      {/* Hardware Memory Gauges (RAM & Flash) */}
+      <div style={{ display: 'flex', gap: '16px', padding: '6px 0' }}>
+        {/* RAM usage */}
+        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '4px' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px' }}>
+            <span style={{ color: 'var(--text-secondary)' }}>RAM: {ramPercent}%</span>
+            <span style={{ color: 'var(--text-muted)' }}>
+              {Math.round((buildProgress.ramUsageBytes || 0) / 1024)} KB / {Math.round((buildProgress.ramMaxBytes || 0) / 1024)} KB
+            </span>
+          </div>
+          <div style={{ height: '4px', backgroundColor: 'var(--bg-main)', borderRadius: '2px', overflow: 'hidden' }}>
+            <div style={{ height: '100%', width: `${ramPercent}%`, backgroundColor: 'var(--accent-primary)' }} />
+          </div>
+        </div>
+
+        {/* Flash usage */}
+        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '4px' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px' }}>
+            <span style={{ color: 'var(--text-secondary)' }}>Flash: {flashPercent}%</span>
+            <span style={{ color: 'var(--text-muted)' }}>
+              {Math.round((buildProgress.flashUsageBytes || 0) / 1024)} KB / {Math.round((buildProgress.flashMaxBytes || 0) / 1024)} KB
+            </span>
+          </div>
+          <div style={{ height: '4px', backgroundColor: 'var(--bg-main)', borderRadius: '2px', overflow: 'hidden' }}>
+            <div style={{ height: '100%', width: `${flashPercent}%`, backgroundColor: 'var(--warning)' }} />
+          </div>
+        </div>
+      </div>
+
+      {/* Build Logs console */}
+      <div
+        style={{
+          flex: 1,
+          backgroundColor: 'var(--bg-main)',
+          border: '1px solid var(--border-secondary)',
+          borderRadius: 'var(--radius-small)',
+          padding: '8px 10px',
+          overflowY: 'auto',
+          fontFamily: 'var(--font-code)',
+          fontSize: '11px',
+          lineHeight: '1.4',
+          color: 'var(--text-primary)',
+        }}
+      >
+        {buildProgress.logs.map((l, idx) => (
+          <div key={idx} style={{ color: l.includes('SUCCESS') ? 'var(--success)' : 'inherit' }}>
+            {l}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+};

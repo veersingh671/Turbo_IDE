@@ -1,0 +1,45 @@
+body, button, input, select, textarea {
+  font-family: var(--font-ui);
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--text-primary);
+  -webkit-font-smoothing: antialiased;
+}
+
+code, pre, .font-mono, .monaco-editor, .xterm {
+  font-family: var(--font-code) !important;
+}
+
+.text-title {
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.text-section {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.text-sidebar-heading {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--text-secondary);
+}
+
+.text-body {
+  font-size: 13px;
+}
+
+.text-code {
+  font-size: 14px;
+}
+
+.text-small {
+  font-size: 12px;
+}
+
+.text-muted {
+  color: var(--text-muted);
+}

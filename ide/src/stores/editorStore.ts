@@ -1,0 +1,143 @@
+import { create } from 'zustand';
+import { EditorFile, CursorPosition, ProblemItem } from '../types/editor';
+
+interface EditorStore {
+  openFiles: EditorFile[];
+  activeFilePath: string | null;
+  cursorPosition: CursorPosition;
+  problems: ProblemItem[];
+  openFile: (file: Omit<EditorFile, 'isDirty'> & { isDirty?: boolean }) => void;
+  closeFile: (path: string) => void;
+  closeOtherFiles: (path: string) => void;
+  closeAllFiles: () => void;
+  updateFileContent: (path: string, content: string) => void;
+  saveFile: (path: string) => void;
+  saveAll: () => void;
+  setActiveFile: (path: string) => void;
+  setCursorPosition: (pos: CursorPosition) => void;
+  setProblems: (problems: ProblemItem[]) => void;
+  clearProblems: () => void;
+}
+
+const INITIAL_FILES: EditorFile[] = [
+  {
+    path: 'src/main.cpp',
+    name: 'main.cpp',
+    language: 'cpp',
+    isDirty: false,
+    content: `#include <Arduino.h>
+
+// IOT BOX FIRMWARE - Core Initialization
+void setup() {
+  Serial.begin(115200);
+  delay(1000);
+  Serial.println("[SYSTEM] ESP32 IoT Box initialized.");
+  Serial.println("[SYSTEM] Ready for telemetry and sensor acquisition.");
+  pinMode(LED_BUILTIN, OUTPUT);
+}
+
+void loop() {
+  digitalWrite(LED_BUILTIN, HIGH);
+  delay(500);
+  digitalWrite(LED_BUILTIN, LOW);
+  delay(500);
+
+  // Simulated telemetry for the Serial Plotter (Channel 1, Channel 2, Channel 3)
+  float temp = 24.5 + sin(millis() / 2000.0) * 3.5;
+  float humidity = 55.0 + cos(millis() / 3000.0) * 10.0;
+  float pressure = 1013.25 + sin(millis() / 5000.0) * 5.0;
+
+  Serial.printf("%.2f,%.2f,%.2f\\n", temp, humidity, pressure);
+}
+`,
+  },
+  {
+    path: 'platformio.ini',
+    name: 'platformio.ini',
+    language: 'ini',
+    isDirty: false,
+    content: `[env:esp32dev]
+platform = espressif32
+board = esp32dev
+framework = arduino
+monitor_speed = 115200
+upload_speed = 921600
+build_flags = 
+    -D CORE_DEBUG_LEVEL=3
+lib_deps = 
+    bblanchon/ArduinoJson @ ^6.21.3
+    knolleary/PubSubClient @ ^2.8
+`,
+  },
+];
+
+export const useEditorStore = create<EditorStore>((set, get) => ({
+  openFiles: INITIAL_FILES,
+  activeFilePath: 'src/main.cpp',
+  cursorPosition: { lineNumber: 1, column: 1 },
+  problems: [
+    {
+      id: 'p1',
+      severity: 'info',
+      message: 'LED_BUILTIN may be defined as GPIO 2 on standard ESP32 boards.',
+      file: 'src/main.cpp',
+      line: 9,
+      column: 11,
+      source: 'C/C++ IntelliSense',
+    },
+  ],
+
+  openFile: (file) =>
+    set((state) => {
+      const existing = state.openFiles.find((f) => f.path === file.path);
+      if (existing) {
+        return { activeFilePath: file.path };
+      }
+      return {
+        openFiles: [...state.openFiles, { ...file, isDirty: file.isDirty ?? false }],
+        activeFilePath: file.path,
+      };
+    }),
+
+  closeFile: (path) =>
+    set((state) => {
+      const newFiles = state.openFiles.filter((f) => f.path !== path);
+      let newActive = state.activeFilePath;
+      if (state.activeFilePath === path) {
+        newActive = newFiles.length > 0 ? newFiles[newFiles.length - 1].path : null;
+      }
+      return { openFiles: newFiles, activeFilePath: newActive };
+    }),
+
+  closeOtherFiles: (path) =>
+    set((state) => ({
+      openFiles: state.openFiles.filter((f) => f.path === path),
+      activeFilePath: path,
+    })),
+
+  closeAllFiles: () => set({ openFiles: [], activeFilePath: null }),
+
+  updateFileContent: (path, content) =>
+    set((state) => ({
+      openFiles: state.openFiles.map((f) =>
+        f.path === path ? { ...f, content, isDirty: true } : f
+      ),
+    })),
+
+  saveFile: (path) =>
+    set((state) => ({
+      openFiles: state.openFiles.map((f) =>
+        f.path === path ? { ...f, isDirty: false } : f
+      ),
+    })),
+
+  saveAll: () =>
+    set((state) => ({
+      openFiles: state.openFiles.map((f) => ({ ...f, isDirty: false })),
+    })),
+
+  setActiveFile: (path) => set({ activeFilePath: path }),
+  setCursorPosition: (pos) => set({ cursorPosition: pos }),
+  setProblems: (problems) => set({ problems }),
+  clearProblems: () => set({ problems: [] }),
+}));
