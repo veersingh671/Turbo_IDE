@@ -49,6 +49,30 @@ IOT_BOX_FIRMWARE/
 
 ---
 
+## ⚡ IoT Micro IDE (Universal Microcontroller Studio & One-Click Env Maker)
+
+A native, high-performance Windows IDE for ESP32 and Microcontroller development with **Universal .ino support, One-Click Environment Maker, integrated interactive terminal, multi-tab code editor, 2–3s incremental compiler, and hardware diagnostic suite**:
+
+```powershell
+ide
+```
+*(or `.\ide.ps1`, `.\ide.cmd` in PowerShell / Command Prompt, or double-click `ide.cmd`)*
+
+### 🌟 Key Capabilities:
+* **⚡ Universal 1-Click Environment Maker:** Open **ANY standalone `.ino` file** or folder without hardcoding! The IDE auto-detects if `platformio.ini` is missing and automatically creates the optimized configuration with `src_dir = .` for your selected board in 1 click!
+* **🎛️ Board Presets Dropdown:** Instant 1-click profiles for **ESP32**, **ESP32-S3**, **ESP32-C3**, **ESP8266 NodeMCU**, **Arduino Uno**, **Arduino Nano**, **Arduino Mega**, **RP2040 Raspberry Pi Pico**, and **STM32 BluePill**!
+* **🖱️ Drag-and-Drop:** Drag and drop any `.ino`, `.cpp`, or project folder directly into the IDE to start editing and flashing immediately!
+* **💻 Integrated Terminal:** Interactive embedded PowerShell / CMD shell with pre-configured PlatformIO environment (`pio run`, `pio run -t upload`, `git`, `python`). Includes quick-action chips and command history.
+* **📝 Code Editor:** C++ / Arduino / FreeRTOS syntax highlighting, line numbers gutter, smart auto-indentation, and in-file search & replace (<kbd>Ctrl + F</kbd> / <kbd>F3</kbd>).
+* **⚡ 2–3 Second Builds:** Direct integration with PlatformIO Core incremental compiler with ANSI color output and real-time execution stopwatch.
+* **🔌 Smart COM Port Auto-Release:** Automatically pauses the Serial Monitor before flashing and reconnects afterwards, completely eliminating `Access is denied` COM port collisions!
+* **🔄 Microcontroller Hardware Reset:** One-click pulse of DTR and RTS lines to restart the microcontroller without unplugging or pressing buttons on the PCB.
+* **📁 Project Workspace Explorer:** Full file tree with right-click context menu (New File, New Folder, Rename, Delete, Reveal in File Explorer).
+* **📚 Built-in Library Manager:** Easily accessible via the top toolbar button `[ 📚 Libraries ]` or shortcut <kbd>Ctrl + Shift + L</kbd>. Features 1-click install from a catalog of 20+ popular embedded libraries (`ArduinoJson`, `PubSubClient`, `ESPAsyncWebServer`, `FastLED`, `Adafruit OLED/TFT`, `DHT`, `GPS`), custom name search, and `.zip` library import!
+* **📡 Diagnostic Macro Console:** Quick-action buttons for `AT+CSQ`, `AT+CPIN?`, network registration, audio playback, volume presets, and automated test suites.
+
+---
+
 ## ⚡ Tiny Movable Dynamic Island & Translucent Glass HUD
 
 A **100% native, movable, floating Apple Dynamic Island widget** that sits right under your camera. It is **NOT an HTML webpage or browser window** — it is a frameless, transparent, always-on-top native desktop widget that you can **click and drag anywhere on your screen**:

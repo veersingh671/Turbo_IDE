@@ -196,6 +196,102 @@ class BuildWorkerThread(QThread):
 
 
 # -----------------------------------------------------------------------------
+# BACKGROUND HARDWARE PORT AUTO-SEARCH / DETECTOR THREAD
+# -----------------------------------------------------------------------------
+class PortScannerThread(QThread):
+    # Emits: (ports_list, best_port_device, is_changed, is_new_device, device_desc)
+    ports_changed = pyqtSignal(list, str, bool, bool, str)
+    search_tick = pyqtSignal(int)
+
+    def __init__(self, interval_ms=1000):
+        super().__init__()
+        self.interval_ms = interval_ms
+        self.running = True
+        self.enabled = True
+        self._last_devices = set()
+        self._tick = 0
+        self._force_requested = False
+
+    def set_enabled(self, enabled):
+        self.enabled = enabled
+        if enabled:
+            self._force_requested = True
+
+    def force_scan(self):
+        self._force_requested = True
+
+    def stop(self):
+        self.running = False
+        self.wait(350)
+
+    @staticmethod
+    def score_port(p):
+        """
+        Rank serial ports to prioritize real ESP32 devkits / USB UART bridges
+        over virtual or Bluetooth COM ports.
+        """
+        desc = (p.description or "").upper()
+        hwid = (p.hwid or "").upper()
+
+        # Penalize Bluetooth and virtual ports
+        if "BTHENUM" in hwid or "BLUETOOTH" in desc or "BTH" in hwid:
+            return -50
+
+        # Native Espressif USB / JTAG (ESP32-S2/S3/C3)
+        if "303A" in hwid or "ESPRESSIF" in desc or "ESP32" in desc:
+            return 100
+        # WCH CH340 / CH341 (standard ESP32 DevKit / NodeMCU)
+        if "1A86" in hwid or "CH340" in desc or "CH341" in desc or "CH9102" in desc:
+            return 90
+        # Silicon Labs CP210x (ESP32 DevKit-C, etc.)
+        if "10C4" in hwid or "CP210" in desc or "SILICON LABS" in desc:
+            return 85
+        # FTDI FT232R / FT2232
+        if "0403" in hwid or "FTDI" in desc:
+            return 80
+        # Prolific / other UART bridges
+        if "067B" in hwid or "PL2303" in desc:
+            return 70
+        # Generic USB Serial / ACM
+        if "USB" in desc or "UART" in desc or "SERIAL" in desc:
+            return 60
+        return 20
+
+    def _select_best_port(self, ports):
+        if not ports:
+            return "", ""
+        ranked = sorted(ports, key=self.score_port, reverse=True)
+        if ranked and self.score_port(ranked[0]) > 0:
+            best = ranked[0]
+            clean_desc = best.description.split('(')[0].strip() if best.description else "USB Serial"
+            return best.device, clean_desc
+        first = ports[0]
+        return first.device, (first.description.split('(')[0].strip() if first.description else "Serial Port")
+
+    def run(self):
+        first_run = True
+        while self.running:
+            if self.enabled or self._force_requested:
+                try:
+                    ports = list(list_ports.comports())
+                    curr_devices = {p.device for p in ports}
+
+                    if first_run or self._force_requested or curr_devices != self._last_devices:
+                        is_new = bool(curr_devices - self._last_devices) if not first_run and not self._force_requested else bool(curr_devices)
+                        self._last_devices = curr_devices
+                        self._force_requested = False
+                        best_device, best_desc = self._select_best_port(ports)
+                        self.ports_changed.emit(ports, best_device, True, is_new, best_desc)
+                        first_run = False
+
+                    self._tick += 1
+                    self.search_tick.emit(self._tick)
+                except Exception:
+                    pass
+            self.msleep(self.interval_ms)
+
+
+# -----------------------------------------------------------------------------
 # AUDIO FEEDBACK & SOUNDBOX CHIME ENGINE
 # -----------------------------------------------------------------------------
 def play_sound_async(kind):
@@ -480,10 +576,22 @@ class TinyDynamicIslandWindow(QWidget):
         self.bytes_rx = 0
         self.bytes_tx = 0
 
+        # Hardware COM Port Auto-Detection & Monitoring
+        self.auto_search_enabled = True
+        self.auto_connect_enabled = False
+        self.cached_ports = []
+        self.detected_port = None
+        self.detected_desc = ""
+
         # Background Serial Worker
         self.serial_thread = SerialReaderThread()
         self.serial_thread.line_received.connect(self.on_serial_line)
         self.serial_thread.status_changed.connect(self.on_serial_status)
+
+        # Background Port Auto-Scanner Thread (continuous real-time detection)
+        self.port_scanner = PortScannerThread(interval_ms=1000)
+        self.port_scanner.ports_changed.connect(self.on_ports_changed)
+        self.port_scanner.search_tick.connect(self.on_search_tick)
 
         # Window Flags: Frameless, Always on Top, Tool Window
         self.setWindowFlags(
@@ -495,16 +603,16 @@ class TinyDynamicIslandWindow(QWidget):
         QApplication.setQuitOnLastWindowClosed(False)
 
         # Dimensions:
-        # TINY Pill: 215px wide, 38px high (~2" x 1" camera notch with cute alive eye & equalizer)
-        self.pill_w = 215
+        # TINY Pill: 250px wide, 38px high (~2.5" x 1" camera notch with cute alive eye, equalizer & auto port search)
+        self.pill_w = 250
         self.pill_h = 38
-        # Maximized Glass HUD: 1040px wide, 640px high (Spacious, beautifully structured!)
-        self.hud_w = 1040
+        # Maximized Glass HUD: 1060px wide, 640px high (Spacious, beautifully structured!)
+        self.hud_w = 1060
         self.hud_h = 640
 
         self.init_ui()
         self.init_shortcuts()
-        self.refresh_ports()
+        self.port_scanner.start()
         self.load_config_file("include/pinout.h")
 
         # Automatically center directly under the laptop camera on primary screen!
@@ -689,6 +797,13 @@ class TinyDynamicIslandWindow(QWidget):
         menu.addSeparator()
         a_snap = menu.addAction("🎯 Snap Under Camera (Ctrl+0)")
         a_switch = menu.addAction("🖥️ Switch Monitor (Ctrl+M)")
+        menu.addSeparator()
+        a_rescan = menu.addAction("🔍 Search Ports Now (F5)")
+        auto_lbl = "⚡ Auto Port Search: ACTIVE ✓" if self.auto_search_enabled else "⚡ Auto Port Search: Paused"
+        a_auto = menu.addAction(auto_lbl)
+        autoconn_lbl = "🔌 Auto-Connect on Detection: ON ✓" if self.auto_connect_enabled else "🔌 Auto-Connect on Detection: OFF"
+        a_autoconn = menu.addAction(autoconn_lbl)
+        menu.addSeparator()
         if not self.is_expanded:
             a_exp = menu.addAction("⤢ Expand Studio")
         else:
@@ -707,6 +822,12 @@ class TinyDynamicIslandWindow(QWidget):
             self.snap_to_camera(True)
         elif action == a_switch:
             self.switch_screen()
+        elif action == a_rescan:
+            self.force_port_rescan()
+        elif action == a_auto:
+            self.toggle_auto_search()
+        elif action == a_autoconn:
+            self.toggle_auto_connect()
         elif action == a_exp:
             if not self.is_expanded:
                 self.expand_hud()
@@ -788,14 +909,16 @@ class TinyDynamicIslandWindow(QWidget):
         self.mini_eq.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
         layout.addWidget(self.mini_eq)
 
-        # 5. Port Chip (Glass pill border)
-        self.mini_port_lbl = QLabel("COM3")
+        # 5. Port Chip (Dynamic Glass Pill badge in Notch)
+        self.mini_port_lbl = QLabel("🔍 Searching...")
+        self.mini_port_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.mini_port_lbl.setStyleSheet("""
-            background-color: rgba(0, 0, 0, 0.35);
-            border: 1px solid rgba(255, 255, 255, 0.20);
-            color: #64d2ff; font-size: 9.5px; font-weight: 700;
+            background-color: rgba(255, 159, 10, 0.16);
+            border: 1px solid rgba(255, 159, 10, 0.45);
+            color: #ff9f0a; font-size: 9px; font-weight: 700;
             padding: 1px 6px; border-radius: 7px;
         """)
+        self.mini_port_lbl.setToolTip("Auto Port Search: Active\nScanning for ESP32 / USB Serial device...")
         self.mini_port_lbl.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
         layout.addWidget(self.mini_port_lbl)
 
@@ -944,7 +1067,7 @@ class TinyDynamicIslandWindow(QWidget):
         tb_layout.addWidget(lbl_b)
 
         self.cb_boards = QComboBox()
-        self.cb_boards.setFixedWidth(200)
+        self.cb_boards.setFixedWidth(180)
         self.cb_boards.setStyleSheet(self.get_translucent_input_qss())
         self.cb_boards.addItem("ESP32 Dev Module (WROOM)", "esp32dev")
         self.cb_boards.addItem("ESP32-S3 DevKit-C", "esp32-s3-devkitc-1")
@@ -960,20 +1083,49 @@ class TinyDynamicIslandWindow(QWidget):
         tb_layout.addWidget(lbl_p)
 
         self.cb_ports = QComboBox()
-        self.cb_ports.setFixedWidth(160)
+        self.cb_ports.setFixedWidth(150)
         self.cb_ports.setStyleSheet(self.get_translucent_input_qss())
+        self.cb_ports.currentIndexChanged.connect(self.on_port_combo_changed)
         tb_layout.addWidget(self.cb_ports)
 
         btn_refresh = QPushButton("🔄")
         btn_refresh.setFixedWidth(28)
-        btn_refresh.setToolTip("Refresh COM ports")
+        btn_refresh.setToolTip("Force immediate hardware port rescan (F5)")
         btn_refresh.setStyleSheet(self.get_translucent_pill_qss())
-        btn_refresh.clicked.connect(self.refresh_ports)
+        btn_refresh.clicked.connect(self.force_port_rescan)
         tb_layout.addWidget(btn_refresh)
+
+        # Auto Search Toggle Pill Button
+        self.btn_auto_search = QPushButton("🔍 Auto: ON")
+        self.btn_auto_search.setToolTip("Auto Port Search: ON (Continuously scanning for plugged devices). Click to toggle.")
+        self.btn_auto_search.setStyleSheet("""
+            QPushButton {
+                background-color: rgba(10, 132, 255, 0.22);
+                color: #64d2ff;
+                border: 1px solid rgba(100, 210, 255, 0.6);
+                border-radius: 8px;
+                padding: 5px 8px;
+                font-size: 11px;
+                font-weight: 700;
+            }
+            QPushButton:hover {
+                background-color: rgba(10, 132, 255, 0.38);
+            }
+        """)
+        self.btn_auto_search.clicked.connect(self.toggle_auto_search)
+        tb_layout.addWidget(self.btn_auto_search)
+
+        # Auto-Connect Checkbox
+        self.chk_auto_connect = QCheckBox("⚡ Auto-Connect")
+        self.chk_auto_connect.setToolTip("Automatically connect serial when ESP32 is detected")
+        self.chk_auto_connect.setStyleSheet("color: #8e8e93; font-size: 11px; font-weight: 600;")
+        self.chk_auto_connect.setChecked(self.auto_connect_enabled)
+        self.chk_auto_connect.toggled.connect(self.on_auto_connect_toggled)
+        tb_layout.addWidget(self.chk_auto_connect)
 
         # Baud
         self.cb_baud = QComboBox()
-        self.cb_baud.setFixedWidth(90)
+        self.cb_baud.setFixedWidth(85)
         self.cb_baud.addItems(["115200", "9600", "57600", "230400", "921600"])
         self.cb_baud.setStyleSheet(self.get_translucent_input_qss())
         tb_layout.addWidget(self.cb_baud)
@@ -1512,8 +1664,16 @@ class TinyDynamicIslandWindow(QWidget):
             QMessageBox.StandardButton.No
         )
         if reply == QMessageBox.StandardButton.Yes:
+            if hasattr(self, "port_scanner"):
+                self.port_scanner.stop()
             self.serial_thread.disconnect_port()
             QApplication.quit()
+
+    def closeEvent(self, event):
+        if hasattr(self, "port_scanner"):
+            self.port_scanner.stop()
+        self.serial_thread.disconnect_port()
+        super().closeEvent(event)
 
     def on_board_changed(self, idx):
         board_id = self.cb_boards.currentData()
@@ -1524,33 +1684,242 @@ class TinyDynamicIslandWindow(QWidget):
         self.on_serial_line(f"🎯 Target Board switched to: {board_name} ({board_id})\n", "info")
 
     # -------------------------------------------------------------------------
-    # HARDWARE & SERIAL METHODS
+    # HARDWARE PORT AUTO-SEARCH, NOTCH DISPLAY & SERIAL METHODS
     # -------------------------------------------------------------------------
-    def refresh_ports(self):
+    def update_notch_port_chip(self, state, port_name=None, detail=""):
+        """
+        Dynamically update the glass badge in the tiny Dynamic Island Camera Notch.
+        States:
+          - 'connected': Emerald green glow, connected port name & baud
+          - 'detected': Vibrant cyan/blue pill badge, auto-selected COM port
+          - 'searching': Soft amber pill with animated search pulse
+          - 'off': Subtle gray pill
+        """
+        if state == "connected":
+            p = port_name or (self.serial_thread.port if self.serial_thread and self.serial_thread.port else (self.detected_port or "Connected"))
+            self.mini_port_lbl.setText(f"🟢 {p}")
+            self.mini_port_lbl.setStyleSheet("""
+                background-color: rgba(48, 209, 88, 0.22);
+                border: 1px solid #30d158;
+                color: #30d158; font-size: 9.5px; font-weight: 700;
+                padding: 1px 6px; border-radius: 7px;
+            """)
+            baud = getattr(self.serial_thread, "baud", 115200)
+            self.mini_port_lbl.setToolTip(f"Connected: {p} ({baud} baud)\nClick notch to expand cockpit")
+            self.mini_status_dot.setStyleSheet("background-color: #30d158; border-radius: 3px;")
+        elif state == "detected":
+            p = port_name or self.detected_port or "Ready"
+            self.mini_port_lbl.setText(f"⚡ {p}")
+            self.mini_port_lbl.setStyleSheet("""
+                background-color: rgba(10, 132, 255, 0.25);
+                border: 1px solid rgba(100, 210, 255, 0.65);
+                color: #64d2ff; font-size: 9.5px; font-weight: 700;
+                padding: 1px 6px; border-radius: 7px;
+            """)
+            tt = f"Detected: {p}"
+            if detail:
+                tt += f" ({detail})"
+            tt += "\nClick notch to expand & connect"
+            self.mini_port_lbl.setToolTip(tt)
+            self.mini_status_dot.setStyleSheet("background-color: #64d2ff; border-radius: 3px;")
+        elif state == "searching":
+            self.mini_port_lbl.setText("🔍 Searching...")
+            self.mini_port_lbl.setStyleSheet("""
+                background-color: rgba(255, 159, 10, 0.16);
+                border: 1px solid rgba(255, 159, 10, 0.45);
+                color: #ff9f0a; font-size: 9px; font-weight: 700;
+                padding: 1px 5px; border-radius: 7px;
+            """)
+            self.mini_port_lbl.setToolTip("Auto Port Search: Active\nScanning continuously for ESP32 / USB Serial device...")
+            self.mini_status_dot.setStyleSheet("background-color: #ff9f0a; border-radius: 3px;")
+        else:
+            self.mini_port_lbl.setText("No Port")
+            self.mini_port_lbl.setStyleSheet("""
+                background-color: rgba(255, 255, 255, 0.08);
+                border: 1px solid rgba(255, 255, 255, 0.15);
+                color: #8e8e93; font-size: 9.5px; font-weight: 700;
+                padding: 1px 6px; border-radius: 7px;
+            """)
+            self.mini_port_lbl.setToolTip("No COM port detected. Click 🔄 to rescan.")
+            self.mini_status_dot.setStyleSheet("background-color: #ff453a; border-radius: 3px;")
+
+    def on_search_tick(self, tick):
+        """Animates search dots in the notch camera pill when no port is connected."""
+        if not self.cached_ports and not self.serial_thread.running and self.auto_search_enabled:
+            dots = "." * ((tick % 3) + 1)
+            self.mini_port_lbl.setText(f"🔍 Search{dots}")
+
+    def on_ports_changed(self, ports, best_port, is_changed, is_new_device, best_desc):
+        """Called automatically whenever the USB hardware port list changes."""
+        prev_selection = self.cb_ports.currentData() if hasattr(self, "cb_ports") else None
+        self.cached_ports = ports
+
+        if not hasattr(self, "cb_ports"):
+            return
+
+        self.cb_ports.blockSignals(True)
         self.cb_ports.clear()
-        ports = list(list_ports.comports())
-        selected_idx = -1
+
+        if not ports:
+            self.cb_ports.addItem("🔍 Searching for ESP32...", None)
+            self.cb_ports.blockSignals(False)
+            self.detected_port = None
+            self.detected_desc = ""
+
+            # If we were previously connected, the USB cable was unplugged!
+            if self.serial_thread.running:
+                lost_port = self.serial_thread.port
+                self.serial_thread.disconnect_port()
+                self.btn_connect.setText("🔌 Connect")
+                self.btn_connect.setStyleSheet("background-color: #0a84ff; color: #fff; border-radius: 8px; padding: 5px 12px; font-weight: 700;")
+                self.on_serial_line(f"⚠️ Port {lost_port} was unplugged. Serial connection closed.\n", "warn")
+                play_sound_async("battery_low")
+
+            if self.auto_search_enabled:
+                self.update_notch_port_chip("searching")
+                self.sb_port.setText("PORT: Auto-searching for ESP32...")
+            else:
+                self.update_notch_port_chip("off")
+                self.sb_port.setText("PORT: No ports detected")
+            return
+
+        # Check if connected port was pulled out while other ports still exist
+        if self.serial_thread.running and self.serial_thread.port not in [p.device for p in ports]:
+            lost_port = self.serial_thread.port
+            self.serial_thread.disconnect_port()
+            self.btn_connect.setText("🔌 Connect")
+            self.btn_connect.setStyleSheet("background-color: #0a84ff; color: #fff; border-radius: 8px; padding: 5px 12px; font-weight: 700;")
+            self.on_serial_line(f"⚠️ Port {lost_port} was unplugged. Serial disconnected.\n", "warn")
+            play_sound_async("battery_low")
+
+        selected_idx = 0
+        target_port = best_port
+        target_desc = best_desc
 
         for i, p in enumerate(ports):
-            display = f"{p.device} ({p.description.split('(')[0].strip()})"
+            clean_desc = p.description.split('(')[0].strip() if p.description else "Serial"
+            display = f"{p.device} ({clean_desc})"
             self.cb_ports.addItem(display, p.device)
-            if p.device == "COM3" or "1A86" in p.hwid or "CH340" in p.description:
-                selected_idx = i
 
-        if selected_idx >= 0:
-            self.cb_ports.setCurrentIndex(selected_idx)
-            port_name = self.cb_ports.currentData()
-            self.mini_port_lbl.setText(port_name)
-            self.sb_port.setText(f"PORT: {port_name} (Ready)")
-        elif ports:
-            self.cb_ports.setCurrentIndex(0)
-            port_name = self.cb_ports.currentData()
-            self.mini_port_lbl.setText(port_name)
-            self.sb_port.setText(f"PORT: {port_name} (Ready)")
+            if prev_selection and p.device == prev_selection and not is_new_device:
+                selected_idx = i
+                target_port = p.device
+                target_desc = clean_desc
+            elif p.device == best_port and (prev_selection is None or is_new_device or prev_selection not in [x.device for x in ports]):
+                selected_idx = i
+                target_port = p.device
+                target_desc = clean_desc
+
+        self.cb_ports.setCurrentIndex(selected_idx)
+        self.cb_ports.blockSignals(False)
+
+        self.detected_port = target_port
+        self.detected_desc = target_desc
+
+        if self.serial_thread.running:
+            self.update_notch_port_chip("connected", self.serial_thread.port)
+            self.sb_port.setText(f"PORT: {self.serial_thread.port} Connected ({self.serial_thread.baud})")
         else:
-            self.cb_ports.addItem("No COM ports", None)
-            self.mini_port_lbl.setText("No Port")
-            self.sb_port.setText("PORT: None")
+            self.update_notch_port_chip("detected", target_port, target_desc)
+            self.sb_port.setText(f"PORT: {target_port} (Detected - Ready)")
+
+        if is_new_device:
+            self.on_serial_line(f"🔌 Auto-detected device: {target_port} ({target_desc})\n", "ok")
+            play_sound_async("pop")
+            self.mini_lens.set_mood("HAPPY")
+            QTimer.singleShot(2200, lambda: self.mini_lens.set_mood("HAPPY" if self.serial_thread.running else "NORMAL"))
+
+            if self.auto_connect_enabled and not self.serial_thread.running:
+                baud = int(self.cb_baud.currentText())
+                self.on_serial_line(f"⚡ Auto-connecting to {target_port} at {baud} baud...\n", "info")
+                QTimer.singleShot(400, self.toggle_connection)
+
+    def force_port_rescan(self):
+        """Forces an immediate background scan of COM ports."""
+        self.on_serial_line("🔄 Rescanning available COM ports...\n", "info")
+        self.port_scanner.force_scan()
+
+    def refresh_ports(self):
+        """Legacy helper now seamlessly routed to the intelligent port auto-scanner."""
+        self.force_port_rescan()
+
+    def on_port_combo_changed(self, idx):
+        if idx < 0:
+            return
+        port = self.cb_ports.currentData()
+        if port and not self.serial_thread.running:
+            chip_info = self.cb_ports.currentText()
+            self.detected_port = port
+            self.update_notch_port_chip("detected", port, chip_info)
+            self.sb_port.setText(f"PORT: {port} (Selected)")
+
+    def toggle_auto_search(self):
+        self.auto_search_enabled = not self.auto_search_enabled
+        self.port_scanner.set_enabled(self.auto_search_enabled)
+        self.update_auto_search_button_ui()
+        if self.auto_search_enabled:
+            self.on_serial_line("🔍 Auto port search enabled (Scanning continuously).\n", "ok")
+            self.port_scanner.force_scan()
+        else:
+            self.on_serial_line("⏸ Auto port search paused.\n", "warn")
+            if not self.serial_thread.running and not self.cb_ports.currentData():
+                self.update_notch_port_chip("off")
+
+    def update_auto_search_button_ui(self):
+        if not hasattr(self, "btn_auto_search"):
+            return
+        if self.auto_search_enabled:
+            self.btn_auto_search.setText("🔍 Auto: ON")
+            self.btn_auto_search.setStyleSheet("""
+                QPushButton {
+                    background-color: rgba(10, 132, 255, 0.22);
+                    color: #64d2ff;
+                    border: 1px solid rgba(100, 210, 255, 0.6);
+                    border-radius: 8px;
+                    padding: 5px 8px;
+                    font-size: 11px;
+                    font-weight: 700;
+                }
+                QPushButton:hover {
+                    background-color: rgba(10, 132, 255, 0.38);
+                }
+            """)
+            self.btn_auto_search.setToolTip("Auto Port Search: ON (Scanning continuously). Click to pause.")
+        else:
+            self.btn_auto_search.setText("🔍 Auto: OFF")
+            self.btn_auto_search.setStyleSheet("""
+                QPushButton {
+                    background-color: rgba(255, 255, 255, 0.06);
+                    color: #8e8e93;
+                    border: 1px solid rgba(255, 255, 255, 0.12);
+                    border-radius: 8px;
+                    padding: 5px 8px;
+                    font-size: 11px;
+                    font-weight: 600;
+                }
+                QPushButton:hover {
+                    background-color: rgba(255, 255, 255, 0.12);
+                    color: #fff;
+                }
+            """)
+            self.btn_auto_search.setToolTip("Auto Port Search: OFF. Click to resume continuous search.")
+
+    def on_auto_connect_toggled(self, checked):
+        self.auto_connect_enabled = checked
+        msg = "enabled" if self.auto_connect_enabled else "disabled"
+        self.on_serial_line(f"⚡ Auto-connect on detection {msg}.\n", "info")
+        if self.auto_connect_enabled and not self.serial_thread.running:
+            port = self.cb_ports.currentData() or self.detected_port
+            if port:
+                self.toggle_connection()
+
+    def toggle_auto_connect(self):
+        self.auto_connect_enabled = not self.auto_connect_enabled
+        if hasattr(self, "chk_auto_connect"):
+            self.chk_auto_connect.blockSignals(True)
+            self.chk_auto_connect.setChecked(self.auto_connect_enabled)
+            self.chk_auto_connect.blockSignals(False)
+        self.on_auto_connect_toggled(self.auto_connect_enabled)
 
     def toggle_connection(self):
         if self.serial_thread.running:
@@ -1559,9 +1928,11 @@ class TinyDynamicIslandWindow(QWidget):
             self.btn_connect.setStyleSheet("background-color: #0a84ff; color: #fff; border-radius: 8px; padding: 5px 12px; font-weight: 700;")
         else:
             port = self.cb_ports.currentData()
+            if not port and self.detected_port:
+                port = self.detected_port
             baud = int(self.cb_baud.currentText())
             if not port:
-                QMessageBox.warning(self, "No Port", "Please select a hardware COM port.")
+                QMessageBox.warning(self, "No Port", "Please plug in an ESP32 or wait for Auto Port Search to detect a COM port.")
                 return
             ok, msg = self.serial_thread.connect_port(port, baud)
             if ok:
@@ -1571,22 +1942,20 @@ class TinyDynamicIslandWindow(QWidget):
     def on_serial_status(self, connected, label):
         if connected:
             self.mini_lens.set_mood("HAPPY")
-            self.mini_status_dot.setStyleSheet("background-color: #30d158; border-radius: 3px;")
-            self.mini_port_lbl.setStyleSheet("""
-                background-color: rgba(48, 209, 88, 0.2);
-                color: #30d158; font-size: 9.5px; font-weight: 700;
-                padding: 1px 6px; border-radius: 7px;
-            """)
+            self.update_notch_port_chip("connected", self.serial_thread.port)
             self.sb_port.setText(f"PORT: {label}")
         else:
             self.mini_lens.set_mood("NORMAL")
-            self.mini_status_dot.setStyleSheet("background-color: #ff453a; border-radius: 3px;")
-            self.mini_port_lbl.setStyleSheet("""
-                background-color: rgba(255, 255, 255, 0.1);
-                color: #8e8e93; font-size: 9.5px; font-weight: 700;
-                padding: 1px 6px; border-radius: 7px;
-            """)
-            self.sb_port.setText("PORT: Disconnected")
+            port = self.cb_ports.currentData() or self.detected_port
+            if port:
+                self.update_notch_port_chip("detected", port, self.detected_desc)
+                self.sb_port.setText(f"PORT: {port} (Ready)")
+            elif self.auto_search_enabled:
+                self.update_notch_port_chip("searching")
+                self.sb_port.setText("PORT: Auto-searching for ESP32...")
+            else:
+                self.update_notch_port_chip("off")
+                self.sb_port.setText("PORT: Disconnected")
 
     def on_serial_line(self, text, cat):
         fmt = QTextCharFormat()
@@ -1727,6 +2096,9 @@ class TinyDynamicIslandWindow(QWidget):
         QShortcut(QKeySequence("Ctrl+M"), self, self.switch_screen)
         QShortcut(QKeySequence("Ctrl+0"), self, lambda: self.snap_to_camera(True))
         QShortcut(QKeySequence("Ctrl+G"), self, lambda: self.show_transparency_menu(self.pos() + QPoint(100, 30)))
+        QShortcut(QKeySequence("F5"), self, self.force_port_rescan)
+        QShortcut(QKeySequence("Ctrl+R"), self, self.force_port_rescan)
+        QShortcut(QKeySequence("Ctrl+P"), self, self.toggle_auto_search)
         QShortcut(QKeySequence("Escape"), self, self.collapse_hud)
 
     def get_translucent_card_qss(self):

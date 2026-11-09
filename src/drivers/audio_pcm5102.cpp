@@ -1,6 +1,5 @@
 #include "audio_pcm5102.h"
 #include <math.h>
-
 static const char *TAG = "AUDIO";
 
 #ifndef M_PI

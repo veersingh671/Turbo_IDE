@@ -649,6 +649,7 @@
           </select>
 
           <button id="btnRefreshPorts" title="Re-scan COM ports" style="padding: 6px 10px;">🔄</button>
+          <button id="btnAutoSearch" class="pill-btn pill-btn-blue" onclick="toggleAutoSearch()" title="Toggle Auto Port Search" style="padding: 6px 10px; font-weight: 700;">🔍 Auto: ON</button>
 
           <select id="baudSelect">
             <option value="115200" selected>115200 baud</option>
@@ -990,43 +991,118 @@ Click 'Build' (2-3s) or 'Upload' to flash ESP32 directly!
       }
     }
 
-    // 3. Hardware COM Port Auto-Detection
-    async function loadPorts() {
-      portSelect.innerHTML = '<option value="">Scanning hardware ports...</option>';
+    // 3. Hardware COM Port Auto-Detection & Real-Time Notch Tracking
+    let lastKnownPorts = [];
+    let autoSearchEnabled = true;
+    let searchTick = 0;
+
+    async function loadPorts(silent = false) {
+      if (!silent) {
+        portSelect.innerHTML = '<option value="">Scanning hardware ports...</option>';
+      }
       try {
         const res = await fetch('/api/ports');
         const ports = await res.json();
-        portSelect.innerHTML = '';
+
+        const currentDeviceNames = ports.map(p => p.device || p.port);
+        const prevSelected = portSelect.value;
 
         if (ports.length === 0) {
-          portSelect.innerHTML = '<option value="">No COM ports detected</option>';
-          islandPortLabel.textContent = "No Port Detected";
+          portSelect.innerHTML = '<option value="">🔍 Searching for ESP32...</option>';
+          if (isConnected) {
+            appendTerminalLine("⚠️ Serial device unplugged. Disconnecting.\n", "log-warn");
+            disconnect();
+          }
+          if (autoSearchEnabled) {
+            searchTick = (searchTick % 3) + 1;
+            islandPortLabel.textContent = "🔍 Search" + ".".repeat(searchTick);
+            islandStatusDot.className = "status-dot-pulse offline";
+            bottomPortBadge.textContent = "Auto-searching for ESP32...";
+          } else {
+            islandPortLabel.textContent = "No Port Detected";
+            islandStatusDot.className = "status-dot-pulse offline";
+            bottomPortBadge.textContent = "No Ports";
+          }
+          lastKnownPorts = [];
           return;
         }
 
-        let selected = false;
-        ports.forEach(p => {
+        // Detect newly plugged in port
+        const newDevices = currentDeviceNames.filter(d => !lastKnownPorts.includes(d));
+        lastKnownPorts = currentDeviceNames;
+
+        portSelect.innerHTML = '';
+        let selectedIdx = 0;
+
+        ports.forEach((p, idx) => {
+          const dev = p.device || p.port;
+          const desc = (p.description || p.desc || '').split('(')[0].trim();
           const opt = document.createElement('option');
-          opt.value = p.device;
-          opt.textContent = `${p.device} (${p.description.split('(')[0].trim()})`;
-          if (!selected && (p.is_esp || p.device === 'COM3')) {
-            opt.selected = true;
-            selected = true;
+          opt.value = dev;
+          opt.textContent = `${dev} (${desc})`;
+
+          if (dev === prevSelected && newDevices.length === 0) {
+            selectedIdx = idx;
+          } else if (newDevices.includes(dev) || p.is_esp || dev === 'COM3') {
+            selectedIdx = idx;
           }
           portSelect.appendChild(opt);
         });
 
-        if (!selected && ports.length > 0) portSelect.selectedIndex = 0;
-        if (portSelect.value && !isConnected) {
-          islandPortLabel.textContent = `${portSelect.value} Detected (Ready)`;
-          bottomPortBadge.textContent = `${portSelect.value} (Ready)`;
+        if (portSelect.options.length > 0) {
+          portSelect.selectedIndex = selectedIdx;
+        }
+
+        const activePort = portSelect.value;
+        if (isConnected) {
+          islandPortLabel.textContent = `🟢 ${activePort} Connected (${baudSelect.value})`;
+          islandStatusDot.className = "status-dot-pulse";
+          islandStatusDot.style.background = "var(--accent-green)";
+          bottomPortBadge.textContent = `${activePort} @ ${baudSelect.value}`;
+        } else if (activePort) {
+          islandPortLabel.textContent = `⚡ ${activePort} Detected (Ready)`;
+          islandStatusDot.className = "status-dot-pulse";
+          islandStatusDot.style.background = "var(--accent-blue)";
+          bottomPortBadge.textContent = `${activePort} (Ready)`;
+        }
+
+        if (newDevices.length > 0 && silent) {
+          appendTerminalLine(`🔌 Auto-detected device: ${newDevices.join(', ')}\n`, "log-ok");
         }
       } catch (err) {
-        portSelect.innerHTML = '<option value="">Port scan error</option>';
+        if (!silent) {
+          portSelect.innerHTML = '<option value="">Port scan error</option>';
+        }
       }
     }
 
-    btnRefreshPorts.addEventListener('click', loadPorts);
+    function toggleAutoSearch() {
+      autoSearchEnabled = !autoSearchEnabled;
+      const btn = document.getElementById('btnAutoSearch');
+      if (autoSearchEnabled) {
+        if (btn) {
+          btn.textContent = "🔍 Auto: ON";
+          btn.className = "pill-btn pill-btn-blue";
+        }
+        appendTerminalLine("🔍 Auto port search enabled.\n", "log-ok");
+        loadPorts();
+      } else {
+        if (btn) {
+          btn.textContent = "🔍 Auto: OFF";
+          btn.className = "pill-btn";
+        }
+        appendTerminalLine("⏸ Auto port search paused.\n", "log-warn");
+      }
+    }
+
+    // Auto port search ticker
+    setInterval(() => {
+      if (autoSearchEnabled && !isConnected) {
+        loadPorts(true);
+      }
+    }, 1500);
+
+    btnRefreshPorts.addEventListener('click', () => loadPorts(false));
 
     // 4. Connect / Disconnect Handlers
     btnConnect.addEventListener('click', async () => {

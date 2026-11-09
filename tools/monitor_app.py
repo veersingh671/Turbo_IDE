@@ -34,11 +34,16 @@ class SerialManager:
     def get_ports(self):
         ports = []
         for p in list_ports.comports():
+            desc = p.description or ""
+            hwid = p.hwid or ""
+            is_esp = bool("1A86" in hwid or "303A" in hwid or "10C4" in hwid or "CP210" in desc or "CH340" in desc or "CH341" in desc or "ESP" in desc or "FTDI" in desc)
             ports.append({
+                "port": p.device,
                 "device": p.device,
-                "description": p.description,
-                "hwid": p.hwid,
-                "is_esp": bool("1A86" in p.hwid or "CP210" in p.description or "CH340" in p.description or "CH341" in p.description or "ESP" in p.description)
+                "desc": desc,
+                "description": desc,
+                "hwid": hwid,
+                "is_esp": is_esp
             })
         return ports
 
