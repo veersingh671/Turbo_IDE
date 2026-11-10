@@ -3,6 +3,7 @@ import { useProjectStore } from '../stores/projectStore';
 import { usePanelStore } from '../stores/panelStore';
 import { useAppStore } from '../stores/appStore';
 import { useSettingsStore } from '../stores/settingsStore';
+import { useGitStore } from '../stores/gitStore';
 import { notificationService } from './notificationService';
 
 export const getCommandRegistry = (): CommandItem[] => {
@@ -10,6 +11,7 @@ export const getCommandRegistry = (): CommandItem[] => {
   const panel = usePanelStore.getState();
   const app = useAppStore.getState();
   const settings = useSettingsStore.getState();
+  const git = useGitStore.getState();
 
   return [
     {
@@ -119,6 +121,69 @@ export const getCommandRegistry = (): CommandItem[] => {
       category: 'Help',
       action: () => {
         app.setAboutModalOpen(true);
+      },
+    },
+    // Git & GitHub Automation Commands
+    {
+      id: 'git.focus',
+      title: 'Source Control: Focus on Git View',
+      category: 'Git',
+      shortcut: 'Ctrl+Shift+G',
+      action: () => {
+        app.setActiveView('git');
+        app.setSidebarVisible(true);
+      },
+    },
+    {
+      id: 'git.clone',
+      title: 'Git: Clone Repository from GitHub...',
+      category: 'Git',
+      action: () => {
+        app.setGitModalOpen(true, 'clone');
+      },
+    },
+    {
+      id: 'git.connect',
+      title: 'Git: Connect Remote GitHub Link...',
+      category: 'Git',
+      action: () => {
+        app.setGitModalOpen(true, 'connect');
+      },
+    },
+    {
+      id: 'git.push',
+      title: 'Git: Push Commits to Remote Origin',
+      category: 'Git',
+      action: async () => {
+        await git.push();
+      },
+    },
+    {
+      id: 'git.pull',
+      title: 'Git: Pull Changes from Remote Origin',
+      category: 'Git',
+      action: async () => {
+        await git.pull();
+      },
+    },
+    {
+      id: 'git.fetch',
+      title: 'Git: Fetch Latest References',
+      category: 'Git',
+      action: async () => {
+        await git.fetch();
+      },
+    },
+    {
+      id: 'git.open_github',
+      title: 'GitHub: Open Repository in Browser',
+      category: 'Git',
+      action: () => {
+        if (git.remoteUrl) {
+          window.open(git.remoteUrl.replace(/\.git$/i, ''), '_blank');
+        } else {
+          app.setGitModalOpen(true, 'connect');
+        }
       },
     },
   ];

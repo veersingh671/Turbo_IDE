@@ -7,6 +7,8 @@ interface AppStore {
   bottomPanelVisible: boolean;
   commandPaletteOpen: boolean;
   newProjectModalOpen: boolean;
+  gitModalOpen: boolean;
+  gitModalMode: 'clone' | 'connect';
   aboutModalOpen: boolean;
   settingsModalOpen: boolean;
   setActiveView: (view: ActivityView) => void;
@@ -16,6 +18,7 @@ interface AppStore {
   setBottomPanelVisible: (visible: boolean) => void;
   setCommandPaletteOpen: (open: boolean) => void;
   setNewProjectModalOpen: (open: boolean) => void;
+  setGitModalOpen: (open: boolean, mode?: 'clone' | 'connect') => void;
   setAboutModalOpen: (open: boolean) => void;
   setSettingsModalOpen: (open: boolean) => void;
 }
@@ -26,6 +29,8 @@ export const useAppStore = create<AppStore>((set) => ({
   bottomPanelVisible: true,
   commandPaletteOpen: false,
   newProjectModalOpen: false,
+  gitModalOpen: false,
+  gitModalMode: 'clone',
   aboutModalOpen: false,
   settingsModalOpen: false,
 
@@ -44,6 +49,7 @@ export const useAppStore = create<AppStore>((set) => ({
   setBottomPanelVisible: (visible) => set({ bottomPanelVisible: visible }),
   setCommandPaletteOpen: (open) => set({ commandPaletteOpen: open }),
   setNewProjectModalOpen: (open) => set({ newProjectModalOpen: open }),
+  setGitModalOpen: (open, mode = 'clone') => set({ gitModalOpen: open, gitModalMode: mode }),
   setAboutModalOpen: (open) => set({ aboutModalOpen: open }),
   setSettingsModalOpen: (open) => set({ settingsModalOpen: open }),
 }));

@@ -1,4 +1,5 @@
 import { SerialPortInfo } from '../types/device';
+import { IDEBackendGit } from '../types/git';
 
 export interface IDEBackend {
   openProject(): Promise<void>;
@@ -9,6 +10,9 @@ export interface IDEBackend {
   connectSerial(port: string, baudRate: number): Promise<void>;
   disconnectSerial(): Promise<void>;
   installLibrary(library: string): Promise<void>;
+  setProjectPath?(path: string): Promise<{ success: boolean; path?: string }>;
+  getCurrentProjectPath?(): Promise<string>;
+  git?: IDEBackendGit;
 }
 
 declare global {

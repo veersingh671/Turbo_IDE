@@ -1,7 +1,8 @@
 import React from 'react';
-import { FilePlus, FolderPlus, RefreshCw, ChevronsDownUp } from 'lucide-react';
+import { FilePlus, FolderPlus, RefreshCw, ChevronsDownUp, Github } from 'lucide-react';
 import { IconButton } from '../common/IconButton';
 import { notificationService } from '../../services/notificationService';
+import { useAppStore } from '../../stores/appStore';
 
 interface ExplorerToolbarProps {
   onCollapseAll: () => void;
@@ -9,6 +10,8 @@ interface ExplorerToolbarProps {
 }
 
 export const ExplorerToolbar: React.FC<ExplorerToolbarProps> = ({ onCollapseAll, onRefresh }) => {
+  const { setGitModalOpen } = useAppStore();
+
   return (
     <div
       style={{
@@ -21,6 +24,12 @@ export const ExplorerToolbar: React.FC<ExplorerToolbarProps> = ({ onCollapseAll,
     >
       <span className="text-sidebar-heading">EXPLORER: IOT_BOX</span>
       <div style={{ display: 'flex', alignItems: 'center', gap: '2px' }}>
+        <IconButton
+          size="sm"
+          title="Connect or Clone GitHub Repository"
+          icon={<Github size={13} />}
+          onClick={() => setGitModalOpen(true, 'clone')}
+        />
         <IconButton
           size="sm"
           title="New File"

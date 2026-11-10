@@ -13,6 +13,7 @@ import { useProjectStore } from '../../stores/projectStore';
 import { useDeviceStore } from '../../stores/deviceStore';
 import { usePanelStore } from '../../stores/panelStore';
 import { useAppStore } from '../../stores/appStore';
+import { useGitStore } from '../../stores/gitStore';
 import { notificationService } from '../../services/notificationService';
 
 export const StatusBar: React.FC = () => {
@@ -21,6 +22,7 @@ export const StatusBar: React.FC = () => {
   const { connection } = useDeviceStore();
   const { setActiveTab } = usePanelStore();
   const { setActiveView, setSidebarVisible, setBottomPanelVisible } = useAppStore();
+  const { branch, ahead, behind, isPushing, isPulling } = useGitStore();
 
   const errorCount = problems.filter((p) => p.severity === 'error').length;
   const warningCount = problems.filter((p) => p.severity === 'warning').length;
@@ -59,7 +61,7 @@ export const StatusBar: React.FC = () => {
     >
       {/* Left items */}
       <div style={{ display: 'flex', alignItems: 'center', height: '100%' }}>
-        {/* Git branch */}
+        {/* Git branch & sync indicator */}
         <div
           style={itemStyle}
           onClick={() => {
@@ -68,10 +70,16 @@ export const StatusBar: React.FC = () => {
           }}
           onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = 'var(--accent-hover)')}
           onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = 'transparent')}
-          title="Git Branch: main"
+          title={`Git Branch: ${branch} (${ahead} ahead, ${behind} behind)`}
         >
           <GitBranch size={13} />
-          <span>main</span>
+          <span>{branch}</span>
+          {(ahead > 0 || behind > 0) && (
+            <span style={{ fontSize: '10px', opacity: 0.9 }}>
+              {ahead > 0 ? `↑${ahead}` : ''}
+              {behind > 0 ? `↓${behind}` : ''}
+            </span>
+          )}
         </div>
 
         {/* Error / Warning count */}

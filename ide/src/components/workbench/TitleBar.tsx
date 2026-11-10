@@ -16,6 +16,7 @@ import { useAppStore } from '../../stores/appStore';
 import { useProjectStore } from '../../stores/projectStore';
 import { usePanelStore } from '../../stores/panelStore';
 import { useSettingsStore } from '../../stores/settingsStore';
+import { useGitStore } from '../../stores/gitStore';
 import { notificationService } from '../../services/notificationService';
 
 export const TitleBar: React.FC = () => {
@@ -28,15 +29,20 @@ export const TitleBar: React.FC = () => {
     setAboutModalOpen,
     setSettingsModalOpen,
     setNewProjectModalOpen,
+    setGitModalOpen,
+    setActiveView,
+    setSidebarVisible,
   } = useAppStore();
 
   const { projectName, boardConfig, startBuild, startUpload, cleanBuild } = useProjectStore();
+  const { remoteUrl, branch, push, pull, fetch, commit } = useGitStore();
   const { setActiveTab } = usePanelStore();
   const { theme, setTheme } = useSettingsStore();
 
   const fileMenuItems: MenuItemConfig[] = [
     { label: 'New File', shortcut: 'Ctrl+N', action: () => notificationService.info('New file created') },
     { label: 'New Project...', action: () => setNewProjectModalOpen(true) },
+    { label: 'Clone from GitHub...', action: () => setGitModalOpen(true, 'clone') },
     { isSeparator: true },
     { label: 'Open Folder / Project...', shortcut: 'Ctrl+O', action: () => notificationService.info('Open Project dialog') },
     { label: 'Save', shortcut: 'Ctrl+S', action: () => notificationService.success('File saved') },
@@ -66,6 +72,50 @@ export const TitleBar: React.FC = () => {
     { label: 'Serial Monitor', action: () => { setActiveTab('serial'); if (!bottomPanelVisible) toggleBottomPanel(); } },
     { label: 'Serial Plotter', action: () => { setActiveTab('plotter'); if (!bottomPanelVisible) toggleBottomPanel(); } },
     { label: 'Build Monitor', action: () => { setActiveTab('build'); if (!bottomPanelVisible) toggleBottomPanel(); } },
+  ];
+
+  const gitMenuItems: MenuItemConfig[] = [
+    {
+      label: 'Source Control Panel',
+      shortcut: 'Ctrl+Shift+G',
+      action: () => {
+        setActiveView('git');
+        setSidebarVisible(true);
+      },
+    },
+    { isSeparator: true },
+    {
+      label: 'Connect to GitHub Link...',
+      action: () => setGitModalOpen(true, 'connect'),
+    },
+    {
+      label: 'Clone Repository from GitHub...',
+      action: () => setGitModalOpen(true, 'clone'),
+    },
+    { isSeparator: true },
+    {
+      label: `Push to Origin (${branch})`,
+      action: push,
+    },
+    {
+      label: `Pull from Origin (${branch})`,
+      action: pull,
+    },
+    {
+      label: 'Fetch from All Remotes',
+      action: fetch,
+    },
+    { isSeparator: true },
+    {
+      label: 'Open Repository on GitHub.com',
+      action: () => {
+        if (remoteUrl) {
+          window.open(remoteUrl.replace(/\.git$/i, ''), '_blank');
+        } else {
+          setGitModalOpen(true, 'connect');
+        }
+      },
+    },
   ];
 
   const buildMenuItems: MenuItemConfig[] = [
@@ -142,6 +192,7 @@ export const TitleBar: React.FC = () => {
           <DropdownMenu label="File" items={fileMenuItems} />
           <DropdownMenu label="Edit" items={editMenuItems} />
           <DropdownMenu label="View" items={viewMenuItems} />
+          <DropdownMenu label="Git" items={gitMenuItems} />
           <DropdownMenu label="Build" items={buildMenuItems} />
           <DropdownMenu label="Upload" items={uploadMenuItems} />
           <DropdownMenu label="Tools" items={toolsMenuItems} />

@@ -12,6 +12,7 @@ import { ToastContainer } from '../notifications/ToastContainer';
 import { NewProjectDialog } from '../dialogs/NewProjectDialog';
 import { AboutDialog } from '../dialogs/AboutDialog';
 import { SettingsModal } from '../dialogs/SettingsModal';
+import { GitHubConnectDialog } from '../dialogs/GitHubConnectDialog';
 
 export const Workbench: React.FC = () => {
   const { sidebarVisible, bottomPanelVisible } = useAppStore();
@@ -91,6 +92,7 @@ export const Workbench: React.FC = () => {
       <NewProjectDialog />
       <AboutDialog />
       <SettingsModal />
+      <GitHubConnectDialog />
     </div>
   );
 };

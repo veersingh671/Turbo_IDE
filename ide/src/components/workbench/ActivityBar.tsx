@@ -11,6 +11,7 @@ import {
   Settings,
 } from 'lucide-react';
 import { useAppStore } from '../../stores/appStore';
+import { useGitStore } from '../../stores/gitStore';
 import { ActivityView } from '../../types/workbench';
 
 interface ActivityItem {
@@ -21,6 +22,8 @@ interface ActivityItem {
 
 export const ActivityBar: React.FC = () => {
   const { activeView, setActiveView, sidebarVisible } = useAppStore();
+  const { staged, unstaged, untracked } = useGitStore();
+  const gitBadgeCount = staged.length + unstaged.length + untracked.length;
 
   const topItems: ActivityItem[] = [
     { id: 'explorer', label: 'Explorer (Ctrl+Shift+E)', icon: <Files size={20} /> },
@@ -88,6 +91,28 @@ export const ActivityBar: React.FC = () => {
                 />
               )}
               {item.icon}
+              {item.id === 'git' && gitBadgeCount > 0 && (
+                <div
+                  style={{
+                    position: 'absolute',
+                    top: '6px',
+                    right: '8px',
+                    minWidth: '15px',
+                    height: '15px',
+                    borderRadius: '8px',
+                    backgroundColor: 'var(--accent-primary)',
+                    color: '#ffffff',
+                    fontSize: '9px',
+                    fontWeight: 700,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    padding: '0 3px',
+                  }}
+                >
+                  {gitBadgeCount > 99 ? '99+' : gitBadgeCount}
+                </div>
+              )}
             </div>
           );
         })}
