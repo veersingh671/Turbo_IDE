@@ -1,10 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import {
+  Github,
   GitBranch,
   Check,
   RefreshCw,
   FileCode,
-  Github,
   UploadCloud,
   DownloadCloud,
   Plus,
@@ -13,12 +13,16 @@ import {
   ExternalLink,
   ChevronDown,
   ChevronRight,
-  GitCommit,
   Clock,
-  User,
   Link2,
   FolderGit2,
   Send,
+  GitPullRequest,
+  Tag,
+  CircleDot,
+  Copy,
+  Terminal,
+  ShieldAlert,
 } from 'lucide-react';
 import { Button } from '../common/Button';
 import { useGitStore } from '../../stores/gitStore';
@@ -42,6 +46,7 @@ export const GitView: React.FC = () => {
     isLoading,
     isPushing,
     isPulling,
+    isCloning,
     commitMessage,
     setCommitMessage,
     refreshStatus,
@@ -56,13 +61,21 @@ export const GitView: React.FC = () => {
     pull,
     fetch,
     switchBranch,
+    connectRemoteUrl,
+    cloneProject,
   } = useGitStore();
 
   const { setGitModalOpen } = useAppStore();
 
-  const [historyOpen, setHistoryOpen] = useState(false);
+  // Accordion section states
   const [stagedOpen, setStagedOpen] = useState(true);
   const [changesOpen, setChangesOpen] = useState(true);
+  const [quickLinkOpen, setQuickLinkOpen] = useState(false);
+  const [githubToolsOpen, setGithubToolsOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
+
+  // Quick inline link input
+  const [quickUrl, setQuickUrl] = useState('');
   const [branchDropdownOpen, setBranchDropdownOpen] = useState(false);
   const [newBranchInput, setNewBranchInput] = useState('');
   const [showNewBranchInput, setShowNewBranchInput] = useState(false);
@@ -81,18 +94,56 @@ export const GitView: React.FC = () => {
 
   const getRepoDisplayName = () => {
     if (!remoteUrl) return null;
-    const clean = remoteUrl.replace(/\.git$/i, '');
-    const parts = clean.split('/');
+    const cleanUrl = remoteUrl.replace(/\.git$/i, '');
+    const parts = cleanUrl.split('/');
     if (parts.length >= 2) {
       return `${parts[parts.length - 2]}/${parts[parts.length - 1]}`;
     }
     return parts[parts.length - 1];
   };
 
-  const openRemoteInBrowser = () => {
+  const getBaseWebUrl = () => {
+    if (!remoteUrl) return null;
+    return remoteUrl.replace(/\.git$/i, '');
+  };
+
+  const openRemotePage = (subpath: string = '') => {
+    const base = getBaseWebUrl();
+    if (base) {
+      window.open(subpath ? `${base}/${subpath}` : base, '_blank');
+    } else {
+      setGitModalOpen(true, 'connect');
+    }
+  };
+
+  const copyCloneUrl = () => {
     if (remoteUrl) {
-      const url = remoteUrl.replace(/\.git$/i, '');
-      window.open(url, '_blank');
+      navigator.clipboard.writeText(remoteUrl);
+      notificationService.success('Copied GitHub clone link to clipboard!');
+    }
+  };
+
+  const handleQuickConnect = async () => {
+    if (!quickUrl.trim()) {
+      notificationService.warning('Please enter a GitHub repository URL');
+      return;
+    }
+    const ok = await connectRemoteUrl(quickUrl.trim());
+    if (ok) {
+      setQuickUrl('');
+      setQuickLinkOpen(false);
+    }
+  };
+
+  const handleQuickClone = async () => {
+    if (!quickUrl.trim()) {
+      notificationService.warning('Please enter a GitHub repository URL');
+      return;
+    }
+    const ok = await cloneProject(quickUrl.trim());
+    if (ok) {
+      setQuickUrl('');
+      setQuickLinkOpen(false);
     }
   };
 
@@ -107,326 +158,560 @@ export const GitView: React.FC = () => {
   };
 
   const allWorkingChanges: GitFileChange[] = [...unstaged, ...untracked];
-  const totalChanges = staged.length + allWorkingChanges.length;
+  const totalUncommitted = staged.length + allWorkingChanges.length;
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%', overflowY: 'auto' }}>
-      {/* 1. Header toolbar */}
+      {/* ========================================================= */}
+      {/* 1. TOP HEADER WITH GITHUB LOGO */}
+      {/* ========================================================= */}
       <div
         style={{
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
-          padding: '10px 12px 6px 12px',
+          padding: '10px 12px',
           borderBottom: '1px solid var(--border-primary)',
+          backgroundColor: 'rgba(255, 255, 255, 0.02)',
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-          <GitBranch size={16} color="var(--accent-primary)" />
-          <span className="text-sidebar-heading" style={{ fontSize: '11px', fontWeight: 700, letterSpacing: '0.5px' }}>
-            SOURCE CONTROL
-          </span>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <div
+            style={{
+              width: '24px',
+              height: '24px',
+              borderRadius: '6px',
+              backgroundColor: 'rgba(88, 166, 255, 0.15)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              color: 'var(--accent-primary)',
+              boxShadow: '0 0 10px rgba(88, 166, 255, 0.2)',
+            }}
+          >
+            <Github size={15} />
+          </div>
+          <div>
+            <span
+              style={{
+                fontSize: '11px',
+                fontWeight: 700,
+                letterSpacing: '0.6px',
+                color: 'var(--text-primary)',
+                display: 'block',
+                lineHeight: 1.2,
+              }}
+            >
+              GITHUB WORKBENCH
+            </span>
+            <span style={{ fontSize: '10px', color: 'var(--text-muted)' }}>
+              Source Control & Sync
+            </span>
+          </div>
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
           <button
             onClick={() => refreshStatus()}
-            title="Refresh Status"
+            title="Refresh Git status"
             style={{
               background: 'none',
               border: 'none',
               color: 'var(--text-secondary)',
               cursor: 'pointer',
-              padding: '3px',
+              padding: '4px',
+              borderRadius: '4px',
               display: 'flex',
-              alignItems: 'center',
-              borderRadius: '3px',
             }}
+            onMouseEnter={(e) => (e.currentTarget.style.color = 'var(--text-primary)')}
+            onMouseLeave={(e) => (e.currentTarget.style.color = 'var(--text-secondary)')}
           >
             <RefreshCw size={13} className={isLoading ? 'animate-spin' : ''} />
           </button>
+
           <button
             onClick={() => setGitModalOpen(true, 'clone')}
-            title="Clone / Connect GitHub"
+            title="Clone or Connect via GitHub Link Dialog"
             style={{
               background: 'none',
               border: 'none',
               color: 'var(--text-secondary)',
               cursor: 'pointer',
-              padding: '3px',
+              padding: '4px',
+              borderRadius: '4px',
               display: 'flex',
-              alignItems: 'center',
-              borderRadius: '3px',
+            }}
+            onMouseEnter={(e) => (e.currentTarget.style.color = 'var(--text-primary)')}
+            onMouseLeave={(e) => (e.currentTarget.style.color = 'var(--text-secondary)')}
+          >
+            <Link2 size={13} />
+          </button>
+
+          {remoteUrl && (
+            <button
+              onClick={() => openRemotePage('')}
+              title="Open repository on GitHub.com"
+              style={{
+                background: 'none',
+                border: 'none',
+                color: 'var(--text-secondary)',
+                cursor: 'pointer',
+                padding: '4px',
+                borderRadius: '4px',
+                display: 'flex',
+              }}
+              onMouseEnter={(e) => (e.currentTarget.style.color = 'var(--text-primary)')}
+              onMouseLeave={(e) => (e.currentTarget.style.color = 'var(--text-secondary)')}
+            >
+              <ExternalLink size={13} />
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* ========================================================= */}
+      {/* 2. REPOSITORY STATUS & QUICK LINK CARD */}
+      {/* ========================================================= */}
+      <div
+        style={{
+          padding: '10px 12px',
+          borderBottom: '1px solid var(--border-secondary)',
+          backgroundColor: 'rgba(255, 255, 255, 0.015)',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: '8px',
+        }}
+      >
+        {/* Connected Repository Pill */}
+        {remoteUrl ? (
+          <div
+            style={{
+              backgroundColor: 'var(--bg-main)',
+              border: '1px solid var(--border-secondary)',
+              borderRadius: '6px',
+              padding: '8px 10px',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '6px',
             }}
           >
-            <Github size={14} />
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  overflow: 'hidden',
+                  cursor: 'pointer',
+                }}
+                onClick={() => openRemotePage('')}
+                title={`Connected to ${remoteUrl}`}
+              >
+                <div
+                  style={{
+                    width: '7px',
+                    height: '7px',
+                    borderRadius: '50%',
+                    backgroundColor: 'var(--success)',
+                    boxShadow: '0 0 6px rgba(46, 160, 67, 0.8)',
+                    flexShrink: 0,
+                  }}
+                />
+                <span
+                  style={{
+                    fontSize: '12px',
+                    fontWeight: 600,
+                    color: 'var(--text-primary)',
+                    whiteSpace: 'nowrap',
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                  }}
+                >
+                  {getRepoDisplayName()}
+                </span>
+              </div>
+
+              <div style={{ display: 'flex', alignItems: 'center', gap: '3px' }}>
+                <button
+                  onClick={copyCloneUrl}
+                  title="Copy GitHub Link"
+                  style={{
+                    background: 'none',
+                    border: 'none',
+                    color: 'var(--text-muted)',
+                    cursor: 'pointer',
+                    padding: '2px',
+                    display: 'flex',
+                  }}
+                  onMouseEnter={(e) => (e.currentTarget.style.color = 'var(--text-primary)')}
+                  onMouseLeave={(e) => (e.currentTarget.style.color = 'var(--text-muted)')}
+                >
+                  <Copy size={11} />
+                </button>
+                <button
+                  onClick={() => setQuickLinkOpen(!quickLinkOpen)}
+                  title="Change GitHub Link"
+                  style={{
+                    background: 'none',
+                    border: 'none',
+                    fontSize: '10px',
+                    color: 'var(--accent-primary)',
+                    cursor: 'pointer',
+                    padding: '1px 3px',
+                    fontWeight: 500,
+                  }}
+                >
+                  {quickLinkOpen ? 'Close' : 'Link...'}
+                </button>
+              </div>
+            </div>
+
+            {/* Branch Selector & Sync Counters */}
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: '2px' }}>
+              {/* Branch Dropdown */}
+              <div style={{ position: 'relative' }}>
+                <button
+                  onClick={() => setBranchDropdownOpen(!branchDropdownOpen)}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '4px',
+                    backgroundColor: 'var(--bg-hover)',
+                    border: '1px solid var(--border-primary)',
+                    borderRadius: '4px',
+                    padding: '3px 6px',
+                    color: 'var(--text-primary)',
+                    fontSize: '11px',
+                    cursor: 'pointer',
+                  }}
+                >
+                  <GitBranch size={11} color="var(--accent-primary)" />
+                  <span style={{ fontWeight: 600 }}>{branch}</span>
+                  <ChevronDown size={11} color="var(--text-muted)" />
+                </button>
+
+                {branchDropdownOpen && (
+                  <div
+                    style={{
+                      position: 'absolute',
+                      top: '100%',
+                      left: 0,
+                      marginTop: '4px',
+                      width: '210px',
+                      backgroundColor: 'var(--bg-sidebar)',
+                      border: '1px solid var(--border-primary)',
+                      borderRadius: 'var(--radius-small)',
+                      boxShadow: '0 6px 18px rgba(0,0,0,0.6)',
+                      zIndex: 200,
+                      padding: '4px',
+                    }}
+                  >
+                    <div style={{ fontSize: '10px', color: 'var(--text-muted)', padding: '4px 6px', fontWeight: 600 }}>
+                      SWITCH BRANCH
+                    </div>
+                    {branches.map((b) => (
+                      <div
+                        key={b}
+                        onClick={() => {
+                          switchBranch(b);
+                          setBranchDropdownOpen(false);
+                        }}
+                        style={{
+                          padding: '4px 8px',
+                          fontSize: '11px',
+                          borderRadius: '3px',
+                          cursor: 'pointer',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          backgroundColor: b === branch ? 'var(--bg-active)' : 'transparent',
+                          color: b === branch ? 'var(--accent-primary)' : 'var(--text-primary)',
+                        }}
+                        onMouseEnter={(e) => {
+                          if (b !== branch) e.currentTarget.style.backgroundColor = 'var(--bg-hover)';
+                        }}
+                        onMouseLeave={(e) => {
+                          if (b !== branch) e.currentTarget.style.backgroundColor = 'transparent';
+                        }}
+                      >
+                        <span>{b}</span>
+                        {b === branch && <Check size={11} />}
+                      </div>
+                    ))}
+
+                    <div style={{ borderTop: '1px solid var(--border-secondary)', marginTop: '4px', paddingTop: '4px' }}>
+                      {showNewBranchInput ? (
+                        <div style={{ display: 'flex', gap: '4px' }}>
+                          <input
+                            type="text"
+                            placeholder="Branch name"
+                            value={newBranchInput}
+                            onChange={(e) => setNewBranchInput(e.target.value)}
+                            onKeyDown={(e) => e.key === 'Enter' && handleCreateBranch()}
+                            style={{
+                              flex: 1,
+                              fontSize: '11px',
+                              padding: '2px 4px',
+                              backgroundColor: 'var(--bg-main)',
+                              border: '1px solid var(--border-primary)',
+                              borderRadius: '2px',
+                              color: '#fff',
+                            }}
+                            autoFocus
+                          />
+                          <button
+                            onClick={handleCreateBranch}
+                            style={{
+                              backgroundColor: 'var(--accent-primary)',
+                              border: 'none',
+                              color: '#fff',
+                              borderRadius: '2px',
+                              padding: '2px 6px',
+                              fontSize: '10px',
+                              cursor: 'pointer',
+                            }}
+                          >
+                            Add
+                          </button>
+                        </div>
+                      ) : (
+                        <div
+                          onClick={() => setShowNewBranchInput(true)}
+                          style={{
+                            padding: '4px 6px',
+                            fontSize: '11px',
+                            color: 'var(--accent-primary)',
+                            cursor: 'pointer',
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '4px',
+                          }}
+                        >
+                          <Plus size={11} />
+                          <span>Create new branch...</span>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Status indicators */}
+              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '11px' }}>
+                <span
+                  style={{
+                    color: ahead > 0 ? 'var(--accent-primary)' : 'var(--text-muted)',
+                    fontWeight: ahead > 0 ? 600 : 400,
+                  }}
+                  title={`${ahead} commits ahead of GitHub remote`}
+                >
+                  ↑ {ahead}
+                </span>
+                <span
+                  style={{
+                    color: behind > 0 ? 'var(--warning)' : 'var(--text-muted)',
+                    fontWeight: behind > 0 ? 600 : 400,
+                  }}
+                  title={`${behind} commits behind GitHub remote`}
+                >
+                  ↓ {behind}
+                </span>
+              </div>
+            </div>
+          </div>
+        ) : (
+          /* Not Connected Warning Card */
+          <div
+            style={{
+              backgroundColor: 'rgba(234, 179, 8, 0.08)',
+              border: '1px solid rgba(234, 179, 8, 0.25)',
+              borderRadius: '6px',
+              padding: '8px 10px',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '6px',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+              <ShieldAlert size={14} color="#EAB308" />
+              <span style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-primary)' }}>
+                No GitHub Repository Linked
+              </span>
+            </div>
+            <p style={{ fontSize: '10px', color: 'var(--text-muted)', margin: 0 }}>
+              Paste a GitHub link below to connect this workspace or clone a new project.
+            </p>
+          </div>
+        )}
+
+        {/* Quick Link Input (Inline Connector) */}
+        {(quickLinkOpen || !remoteUrl) && (
+          <div
+            style={{
+              backgroundColor: 'var(--bg-main)',
+              border: '1px solid var(--border-primary)',
+              borderRadius: '6px',
+              padding: '8px',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '6px',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+              <Link2 size={12} color="var(--accent-primary)" />
+              <span style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-secondary)' }}>
+                GitHub Repository Link
+              </span>
+            </div>
+            <input
+              type="text"
+              placeholder="https://github.com/username/repo.git"
+              value={quickUrl}
+              onChange={(e) => setQuickUrl(e.target.value)}
+              style={{
+                width: '100%',
+                fontSize: '11px',
+                padding: '4px 6px',
+                backgroundColor: 'var(--bg-sidebar)',
+                border: '1px solid var(--border-secondary)',
+                borderRadius: '4px',
+                color: 'var(--text-primary)',
+                outline: 'none',
+              }}
+            />
+            <div style={{ display: 'flex', gap: '4px' }}>
+              <button
+                onClick={handleQuickConnect}
+                disabled={!quickUrl.trim()}
+                style={{
+                  flex: 1,
+                  padding: '4px',
+                  backgroundColor: 'var(--accent-primary)',
+                  border: 'none',
+                  borderRadius: '3px',
+                  color: '#fff',
+                  fontSize: '10px',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                  opacity: !quickUrl.trim() ? 0.6 : 1,
+                }}
+              >
+                Connect Workspace
+              </button>
+              <button
+                onClick={handleQuickClone}
+                disabled={!quickUrl.trim() || isCloning}
+                style={{
+                  flex: 1,
+                  padding: '4px',
+                  backgroundColor: 'var(--bg-hover)',
+                  border: '1px solid var(--border-primary)',
+                  borderRadius: '3px',
+                  color: 'var(--text-primary)',
+                  fontSize: '10px',
+                  fontWeight: 500,
+                  cursor: 'pointer',
+                  opacity: !quickUrl.trim() ? 0.6 : 1,
+                }}
+              >
+                {isCloning ? 'Cloning...' : 'Clone New Project'}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Remote Sync Action Bar (Push / Pull / Fetch) */}
+        <div style={{ display: 'flex', gap: '4px' }}>
+          <button
+            onClick={() => pull()}
+            disabled={isPulling}
+            title="Pull latest commits from GitHub"
+            style={{
+              flex: 1,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: '4px',
+              padding: '5px',
+              backgroundColor: 'var(--bg-main)',
+              border: '1px solid var(--border-secondary)',
+              borderRadius: '4px',
+              color: behind > 0 ? 'var(--warning)' : 'var(--text-secondary)',
+              fontSize: '11px',
+              cursor: 'pointer',
+              fontWeight: behind > 0 ? 600 : 400,
+            }}
+          >
+            <DownloadCloud size={12} className={isPulling ? 'animate-bounce' : ''} />
+            <span>Pull{behind > 0 ? ` (${behind})` : ''}</span>
+          </button>
+
+          <button
+            onClick={() => push()}
+            disabled={isPushing}
+            title="Push committed changes to GitHub"
+            style={{
+              flex: 1,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: '4px',
+              padding: '5px',
+              backgroundColor: ahead > 0 ? 'rgba(88, 166, 255, 0.15)' : 'var(--bg-main)',
+              border: ahead > 0 ? '1px solid var(--accent-primary)' : '1px solid var(--border-secondary)',
+              borderRadius: '4px',
+              color: ahead > 0 ? 'var(--accent-primary)' : 'var(--text-secondary)',
+              fontSize: '11px',
+              cursor: 'pointer',
+              fontWeight: ahead > 0 ? 600 : 400,
+            }}
+          >
+            <UploadCloud size={12} className={isPushing ? 'animate-bounce' : ''} />
+            <span>Push{ahead > 0 ? ` (${ahead})` : ''}</span>
+          </button>
+
+          <button
+            onClick={() => fetch()}
+            title="Fetch references from all remotes"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              padding: '5px 8px',
+              backgroundColor: 'var(--bg-main)',
+              border: '1px solid var(--border-secondary)',
+              borderRadius: '4px',
+              color: 'var(--text-secondary)',
+              fontSize: '11px',
+              cursor: 'pointer',
+            }}
+          >
+            <RefreshCw size={11} />
           </button>
         </div>
       </div>
 
-      {/* 2. GitHub Remote Banner / Link Status */}
+      {/* ========================================================= */}
+      {/* 3. COMMIT BOX SECTION */}
+      {/* ========================================================= */}
       <div
         style={{
-          padding: '8px 12px',
-          backgroundColor: 'rgba(255, 255, 255, 0.02)',
+          padding: '10px 12px',
           borderBottom: '1px solid var(--border-secondary)',
           display: 'flex',
           flexDirection: 'column',
-          gap: '6px',
+          gap: '8px',
         }}
       >
-        {remoteUrl ? (
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-            <div
-              style={{ display: 'flex', alignItems: 'center', gap: '6px', cursor: 'pointer', overflow: 'hidden' }}
-              onClick={openRemoteInBrowser}
-              title={`Connected: ${remoteUrl}`}
-            >
-              <Github size={13} color="var(--accent-primary)" style={{ flexShrink: 0 }} />
-              <span
-                style={{
-                  fontSize: '11px',
-                  fontWeight: 600,
-                  color: 'var(--text-primary)',
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
-                  whiteSpace: 'nowrap',
-                }}
-              >
-                {getRepoDisplayName()}
-              </span>
-              <ExternalLink size={10} color="var(--text-muted)" style={{ flexShrink: 0 }} />
-            </div>
-
-            <button
-              onClick={() => setGitModalOpen(true, 'connect')}
-              title="Change repository link"
-              style={{
-                background: 'none',
-                border: 'none',
-                fontSize: '10px',
-                color: 'var(--accent-primary)',
-                cursor: 'pointer',
-                padding: '2px 4px',
-              }}
-            >
-              Change
-            </button>
-          </div>
-        ) : (
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              backgroundColor: 'rgba(234, 179, 8, 0.08)',
-              padding: '6px 8px',
-              borderRadius: '4px',
-              border: '1px solid rgba(234, 179, 8, 0.2)',
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-              <Link2 size={12} color="#EAB308" />
-              <span style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>No GitHub remote</span>
-            </div>
-            <button
-              onClick={() => setGitModalOpen(true, 'connect')}
-              style={{
-                background: 'var(--accent-primary)',
-                border: 'none',
-                color: '#ffffff',
-                borderRadius: '3px',
-                padding: '2px 6px',
-                fontSize: '10px',
-                cursor: 'pointer',
-                fontWeight: 600,
-              }}
-            >
-              Connect
-            </button>
-          </div>
-        )}
-
-        {/* Branch & Sync Bar */}
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: '2px' }}>
-          {/* Branch Picker */}
-          <div style={{ position: 'relative' }}>
-            <button
-              onClick={() => setBranchDropdownOpen(!branchDropdownOpen)}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '5px',
-                background: 'var(--bg-main)',
-                border: '1px solid var(--border-secondary)',
-                borderRadius: '4px',
-                padding: '3px 7px',
-                color: 'var(--text-primary)',
-                fontSize: '11px',
-                cursor: 'pointer',
-              }}
-            >
-              <GitBranch size={11} color="var(--accent-primary)" />
-              <span style={{ fontWeight: 600 }}>{branch}</span>
-              <ChevronDown size={11} color="var(--text-muted)" />
-            </button>
-
-            {branchDropdownOpen && (
-              <div
-                style={{
-                  position: 'absolute',
-                  top: '100%',
-                  left: 0,
-                  marginTop: '4px',
-                  width: '200px',
-                  backgroundColor: 'var(--bg-sidebar)',
-                  border: '1px solid var(--border-primary)',
-                  borderRadius: 'var(--radius-small)',
-                  boxShadow: '0 4px 12px rgba(0,0,0,0.5)',
-                  zIndex: 100,
-                  padding: '4px',
-                }}
-              >
-                <div style={{ fontSize: '10px', color: 'var(--text-muted)', padding: '4px 6px', fontWeight: 600 }}>
-                  SWITCH BRANCH
-                </div>
-                {branches.map((b) => (
-                  <div
-                    key={b}
-                    onClick={() => {
-                      switchBranch(b);
-                      setBranchDropdownOpen(false);
-                    }}
-                    style={{
-                      padding: '4px 6px',
-                      fontSize: '11px',
-                      borderRadius: '3px',
-                      cursor: 'pointer',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      backgroundColor: b === branch ? 'var(--bg-active)' : 'transparent',
-                      color: b === branch ? 'var(--accent-primary)' : 'var(--text-primary)',
-                    }}
-                    onMouseEnter={(e) => {
-                      if (b !== branch) e.currentTarget.style.backgroundColor = 'var(--bg-hover)';
-                    }}
-                    onMouseLeave={(e) => {
-                      if (b !== branch) e.currentTarget.style.backgroundColor = 'transparent';
-                    }}
-                  >
-                    <span>{b}</span>
-                    {b === branch && <Check size={11} />}
-                  </div>
-                ))}
-
-                <div style={{ borderTop: '1px solid var(--border-secondary)', marginTop: '4px', paddingTop: '4px' }}>
-                  {showNewBranchInput ? (
-                    <div style={{ display: 'flex', gap: '4px' }}>
-                      <input
-                        type="text"
-                        placeholder="New branch name"
-                        value={newBranchInput}
-                        onChange={(e) => setNewBranchInput(e.target.value)}
-                        onKeyDown={(e) => e.key === 'Enter' && handleCreateBranch()}
-                        style={{
-                          flex: 1,
-                          fontSize: '10px',
-                          padding: '2px 4px',
-                          backgroundColor: 'var(--bg-main)',
-                          border: '1px solid var(--border-primary)',
-                          borderRadius: '2px',
-                          color: '#fff',
-                        }}
-                        autoFocus
-                      />
-                      <button
-                        onClick={handleCreateBranch}
-                        style={{
-                          backgroundColor: 'var(--accent-primary)',
-                          border: 'none',
-                          color: '#fff',
-                          borderRadius: '2px',
-                          padding: '2px 6px',
-                          fontSize: '10px',
-                          cursor: 'pointer',
-                        }}
-                      >
-                        Add
-                      </button>
-                    </div>
-                  ) : (
-                    <div
-                      onClick={() => setShowNewBranchInput(true)}
-                      style={{
-                        padding: '4px 6px',
-                        fontSize: '10px',
-                        color: 'var(--accent-primary)',
-                        cursor: 'pointer',
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '4px',
-                      }}
-                    >
-                      <Plus size={10} />
-                      <span>Create new branch...</span>
-                    </div>
-                  )}
-                </div>
-              </div>
-            )}
-          </div>
-
-          {/* Sync Buttons */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-            <button
-              onClick={() => pull()}
-              disabled={isPulling}
-              title={`Pull from remote ${behind > 0 ? `(${behind} behind)` : ''}`}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '3px',
-                padding: '3px 6px',
-                backgroundColor: 'var(--bg-main)',
-                border: '1px solid var(--border-secondary)',
-                borderRadius: '3px',
-                color: behind > 0 ? 'var(--accent-primary)' : 'var(--text-secondary)',
-                fontSize: '10px',
-                cursor: 'pointer',
-              }}
-            >
-              <DownloadCloud size={11} className={isPulling ? 'animate-bounce' : ''} />
-              <span>Pull{behind > 0 ? ` ${behind}` : ''}</span>
-            </button>
-
-            <button
-              onClick={() => push()}
-              disabled={isPushing}
-              title={`Push to remote ${ahead > 0 ? `(${ahead} ahead)` : ''}`}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '3px',
-                padding: '3px 6px',
-                backgroundColor: ahead > 0 ? 'rgba(88, 166, 255, 0.15)' : 'var(--bg-main)',
-                border: ahead > 0 ? '1px solid var(--accent-primary)' : '1px solid var(--border-secondary)',
-                borderRadius: '3px',
-                color: ahead > 0 ? 'var(--accent-primary)' : 'var(--text-secondary)',
-                fontSize: '10px',
-                cursor: 'pointer',
-                fontWeight: ahead > 0 ? 600 : 400,
-              }}
-            >
-              <UploadCloud size={11} className={isPushing ? 'animate-bounce' : ''} />
-              <span>Push{ahead > 0 ? ` ↑${ahead}` : ''}</span>
-            </button>
-          </div>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+          <span style={{ fontSize: '11px', fontWeight: 700, color: 'var(--text-secondary)', letterSpacing: '0.4px' }}>
+            COMMIT SECTION
+          </span>
+          <span style={{ fontSize: '10px', color: 'var(--text-muted)' }}>
+            {totalUncommitted} changed
+          </span>
         </div>
-      </div>
 
-      {/* 3. Commit Input Box Section */}
-      <div style={{ padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
         <textarea
           placeholder="Commit message (Ctrl+Enter to commit)"
           value={commitMessage}
@@ -444,6 +729,7 @@ export const GitView: React.FC = () => {
             fontSize: '12px',
             fontFamily: 'inherit',
             outline: 'none',
+            lineHeight: 1.4,
           }}
         />
 
@@ -463,7 +749,7 @@ export const GitView: React.FC = () => {
             icon={<Send size={12} />}
             onClick={() => commitAndPush()}
             disabled={!commitMessage.trim()}
-            title="Commit & Push to GitHub in one click"
+            title="Commit & Push to GitHub in 1 click"
             style={{ fontSize: '11px', padding: '6px 10px' }}
           >
             Commit & Push
@@ -471,21 +757,23 @@ export const GitView: React.FC = () => {
         </div>
       </div>
 
-      {/* 4. Staged Changes Section */}
+      {/* ========================================================= */}
+      {/* 4. STAGED CHANGES SECTION */}
+      {/* ========================================================= */}
       {staged.length > 0 && (
-        <div style={{ marginBottom: '6px' }}>
+        <div style={{ borderBottom: '1px solid var(--border-secondary)' }}>
           <div
             style={{
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
-              padding: '4px 12px',
+              padding: '6px 12px',
               backgroundColor: 'rgba(255, 255, 255, 0.02)',
               cursor: 'pointer',
             }}
             onClick={() => setStagedOpen(!stagedOpen)}
           >
-            <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
               {stagedOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
               <span style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-secondary)' }}>
                 STAGED CHANGES
@@ -497,7 +785,7 @@ export const GitView: React.FC = () => {
                   color: 'var(--accent-primary)',
                   borderRadius: '10px',
                   padding: '0 6px',
-                  fontWeight: 600,
+                  fontWeight: 700,
                 }}
               >
                 {staged.length}
@@ -509,7 +797,7 @@ export const GitView: React.FC = () => {
                 e.stopPropagation();
                 unstageAll();
               }}
-              title="Unstage All Changes"
+              title="Unstage all files"
               style={{
                 background: 'none',
                 border: 'none',
@@ -541,20 +829,22 @@ export const GitView: React.FC = () => {
         </div>
       )}
 
-      {/* 5. Working Changes Section */}
-      <div style={{ marginBottom: '6px' }}>
+      {/* ========================================================= */}
+      {/* 5. WORKING CHANGES SECTION */}
+      {/* ========================================================= */}
+      <div style={{ borderBottom: '1px solid var(--border-secondary)' }}>
         <div
           style={{
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
-            padding: '4px 12px',
+            padding: '6px 12px',
             backgroundColor: 'rgba(255, 255, 255, 0.02)',
             cursor: 'pointer',
           }}
           onClick={() => setChangesOpen(!changesOpen)}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
             {changesOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
             <span style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-secondary)' }}>
               CHANGES
@@ -566,7 +856,7 @@ export const GitView: React.FC = () => {
                 color: 'var(--text-secondary)',
                 borderRadius: '10px',
                 padding: '0 6px',
-                fontWeight: 600,
+                fontWeight: 700,
               }}
             >
               {allWorkingChanges.length}
@@ -580,7 +870,7 @@ export const GitView: React.FC = () => {
                   e.stopPropagation();
                   discardFiles(allWorkingChanges.map((f) => f.path));
                 }}
-                title="Discard All Changes"
+                title="Discard all changes"
                 style={{
                   background: 'none',
                   border: 'none',
@@ -595,12 +885,13 @@ export const GitView: React.FC = () => {
               >
                 <RotateCcw size={12} />
               </button>
+
               <button
                 onClick={(e) => {
                   e.stopPropagation();
                   stageAll();
                 }}
-                title="Stage All Changes"
+                title="Stage all changes"
                 style={{
                   background: 'none',
                   border: 'none',
@@ -623,7 +914,7 @@ export const GitView: React.FC = () => {
           <div style={{ display: 'flex', flexDirection: 'column' }}>
             {allWorkingChanges.length === 0 ? (
               <div style={{ padding: '8px 16px', fontSize: '11px', color: 'var(--text-muted)' }}>
-                No uncommitted changes in workspace
+                Working tree clean • No pending changes
               </div>
             ) : (
               allWorkingChanges.map((file) => (
@@ -640,20 +931,91 @@ export const GitView: React.FC = () => {
         )}
       </div>
 
-      {/* 6. Commit History Section (Collapsible) */}
-      <div style={{ borderTop: '1px solid var(--border-secondary)', marginTop: 'auto' }}>
+      {/* ========================================================= */}
+      {/* 6. GITHUB REPOSITORY TOOLS & CLOUD LINKS */}
+      {/* ========================================================= */}
+      {remoteUrl && (
+        <div style={{ borderBottom: '1px solid var(--border-secondary)' }}>
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              padding: '6px 12px',
+              backgroundColor: 'rgba(255, 255, 255, 0.02)',
+              cursor: 'pointer',
+            }}
+            onClick={() => setGithubToolsOpen(!githubToolsOpen)}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
+              {githubToolsOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+              <Github size={12} color="var(--accent-primary)" />
+              <span style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-secondary)' }}>
+                GITHUB REPOSITORY LINKS
+              </span>
+            </div>
+          </div>
+
+          {githubToolsOpen && (
+            <div style={{ display: 'flex', flexDirection: 'column', padding: '4px 8px', gap: '2px' }}>
+              <div
+                onClick={() => openRemotePage('')}
+                style={cloudLinkStyle}
+                onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = 'var(--bg-hover)')}
+                onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = 'transparent')}
+              >
+                <ExternalLink size={12} color="var(--accent-primary)" />
+                <span>Open Repository on GitHub</span>
+              </div>
+              <div
+                onClick={() => openRemotePage('pulls')}
+                style={cloudLinkStyle}
+                onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = 'var(--bg-hover)')}
+                onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = 'transparent')}
+              >
+                <GitPullRequest size={12} color="#73C991" />
+                <span>Pull Requests</span>
+              </div>
+              <div
+                onClick={() => openRemotePage('actions')}
+                style={cloudLinkStyle}
+                onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = 'var(--bg-hover)')}
+                onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = 'transparent')}
+              >
+                <CircleDot size={12} color="#EAB308" />
+                <span>GitHub Actions (CI/CD)</span>
+              </div>
+              <div
+                onClick={() => openRemotePage('releases')}
+                style={cloudLinkStyle}
+                onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = 'var(--bg-hover)')}
+                onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = 'transparent')}
+              >
+                <Tag size={12} color="#569CD6" />
+                <span>Releases & Firmware Assets</span>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ========================================================= */}
+      {/* 7. COMMIT HISTORY LOG */}
+      {/* ========================================================= */}
+      <div style={{ marginTop: 'auto' }}>
         <div
           style={{
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
             padding: '6px 12px',
-            cursor: 'pointer',
             backgroundColor: 'rgba(255, 255, 255, 0.02)',
+            cursor: 'pointer',
+            borderTop: '1px solid var(--border-secondary)',
           }}
           onClick={() => setHistoryOpen(!historyOpen)}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
             {historyOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
             <Clock size={12} color="var(--accent-primary)" />
             <span style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-secondary)' }}>
@@ -720,6 +1082,18 @@ export const GitView: React.FC = () => {
       </div>
     </div>
   );
+};
+
+const cloudLinkStyle: React.CSSProperties = {
+  display: 'flex',
+  alignItems: 'center',
+  gap: '8px',
+  padding: '5px 8px',
+  borderRadius: '4px',
+  fontSize: '11px',
+  color: 'var(--text-primary)',
+  cursor: 'pointer',
+  transition: 'background-color 150ms ease',
 };
 
 // Helper component for file list item

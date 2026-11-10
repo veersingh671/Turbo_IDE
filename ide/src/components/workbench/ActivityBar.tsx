@@ -2,6 +2,7 @@ import React from 'react';
 import {
   Files,
   Search,
+  Github,
   GitBranch,
   LayoutGrid,
   Library,
@@ -28,7 +29,7 @@ export const ActivityBar: React.FC = () => {
   const topItems: ActivityItem[] = [
     { id: 'explorer', label: 'Explorer (Ctrl+Shift+E)', icon: <Files size={20} /> },
     { id: 'search', label: 'Search (Ctrl+Shift+F)', icon: <Search size={20} /> },
-    { id: 'git', label: 'Source Control', icon: <GitBranch size={20} /> },
+    { id: 'git', label: 'GitHub & Source Control (Ctrl+Shift+G)', icon: <Github size={20} /> },
     { id: 'boards', label: 'Board Manager', icon: <LayoutGrid size={20} /> },
     { id: 'libraries', label: 'Library Manager', icon: <Library size={20} /> },
     { id: 'extensions', label: 'Extensions', icon: <Plug size={20} /> },
