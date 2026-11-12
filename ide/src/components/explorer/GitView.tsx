@@ -23,6 +23,7 @@ import {
   Copy,
   Terminal,
   ShieldAlert,
+  CheckCircle2,
 } from 'lucide-react';
 import { Button } from '../common/Button';
 import { useGitStore } from '../../stores/gitStore';
@@ -284,9 +285,10 @@ export const GitView: React.FC = () => {
       >
         {/* Connected Repository Pill */}
         {remoteUrl ? (
-          <div
-            style={{
-              backgroundColor: 'var(--bg-main)',
+          <>
+            <div
+              style={{
+                backgroundColor: 'var(--bg-main)',
               border: '1px solid var(--border-secondary)',
               borderRadius: '6px',
               padding: '8px 10px',
@@ -519,7 +521,88 @@ export const GitView: React.FC = () => {
               </div>
             </div>
           </div>
-        ) : (
+
+          {/* COMMIT DELIVERY STATUS BANNER */}
+          <div
+            style={{
+              backgroundColor: isPushing
+                ? 'rgba(88, 166, 255, 0.08)'
+                : ahead > 0
+                ? 'rgba(234, 179, 8, 0.08)'
+                : 'rgba(46, 160, 67, 0.08)',
+              border: isPushing
+                ? '1px solid rgba(88, 166, 255, 0.3)'
+                : ahead > 0
+                ? '1px solid rgba(234, 179, 8, 0.3)'
+                : '1px solid rgba(46, 160, 67, 0.3)',
+              borderRadius: '6px',
+              padding: '8px 10px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '8px',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              {isPushing ? (
+                <RefreshCw size={15} color="var(--accent-primary)" className="animate-spin" />
+              ) : ahead > 0 ? (
+                <Clock size={15} color="#EAB308" />
+              ) : (
+                <CheckCircle2 size={15} color="#2EA043" />
+              )}
+              <div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
+                  <span
+                    style={{
+                      fontSize: '11px',
+                      fontWeight: 700,
+                      color: isPushing ? 'var(--accent-primary)' : ahead > 0 ? '#EAB308' : '#2EA043',
+                    }}
+                  >
+                    {isPushing
+                      ? 'DELIVERING TO GITHUB...'
+                      : ahead > 0
+                      ? `PENDING DELIVERY (${ahead} unpushed)`
+                      : 'DELIVERED TO GITHUB'}
+                  </span>
+                </div>
+                <span style={{ fontSize: '10px', color: 'var(--text-muted)', display: 'block' }}>
+                  {isPushing
+                    ? `Pushing commits to origin/${branch}...`
+                    : ahead > 0
+                    ? `${ahead} commit${ahead > 1 ? 's' : ''} not yet delivered to origin/${branch}`
+                    : `All commits delivered to origin/${branch} • Synced`}
+                </span>
+              </div>
+            </div>
+
+            {ahead > 0 && !isPushing && (
+              <button
+                onClick={() => push()}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '4px',
+                  padding: '4px 8px',
+                  backgroundColor: '#EAB308',
+                  border: 'none',
+                  borderRadius: '4px',
+                  color: '#000000',
+                  fontSize: '10px',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  flexShrink: 0,
+                }}
+                title="Deliver pending commits to GitHub now"
+              >
+                <UploadCloud size={12} />
+                <span>Deliver Now</span>
+              </button>
+            )}
+          </div>
+        </>
+      ) : (
           /* Not Connected Warning Card */
           <div
             style={{
@@ -1043,7 +1126,7 @@ export const GitView: React.FC = () => {
                   notificationService.info(`Commit: ${c.shortHash} - ${c.message}`);
                 }}
               >
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px' }}>
                   <span
                     style={{
                       fontSize: '11px',
@@ -1056,19 +1139,35 @@ export const GitView: React.FC = () => {
                   >
                     {c.message}
                   </span>
-                  <span
-                    style={{
-                      fontFamily: 'monospace',
-                      fontSize: '10px',
-                      color: 'var(--accent-primary)',
-                      backgroundColor: 'rgba(88, 166, 255, 0.1)',
-                      padding: '1px 4px',
-                      borderRadius: '3px',
-                      flexShrink: 0,
-                    }}
-                  >
-                    {c.shortHash}
-                  </span>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexShrink: 0 }}>
+                    <span
+                      style={{
+                        fontSize: '9px',
+                        fontWeight: 600,
+                        padding: '1px 5px',
+                        borderRadius: '3px',
+                        backgroundColor: c.isDelivered !== false ? 'rgba(46, 160, 67, 0.15)' : 'rgba(234, 179, 8, 0.15)',
+                        color: c.isDelivered !== false ? '#2EA043' : '#EAB308',
+                        whiteSpace: 'nowrap',
+                      }}
+                      title={c.isDelivered !== false ? 'Delivered to GitHub (origin)' : 'Pending Delivery (Local only)'}
+                    >
+                      {c.isDelivered !== false ? '✓ Delivered' : '⏳ Pending'}
+                    </span>
+                    <span
+                      style={{
+                        fontFamily: 'monospace',
+                        fontSize: '10px',
+                        color: 'var(--accent-primary)',
+                        backgroundColor: 'rgba(88, 166, 255, 0.1)',
+                        padding: '1px 4px',
+                        borderRadius: '3px',
+                        flexShrink: 0,
+                      }}
+                    >
+                      {c.shortHash}
+                    </span>
+                  </div>
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '10px', color: 'var(--text-muted)' }}>
                   <span>{c.author}</span>

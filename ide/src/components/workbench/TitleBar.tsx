@@ -10,6 +10,13 @@ import {
   Square,
   X,
   Search,
+  Check,
+  ArrowRight,
+  Loader2,
+  ChevronDown,
+  Radio,
+  Activity,
+  Terminal,
 } from 'lucide-react';
 import { DropdownMenu, MenuItemConfig } from '../menus/DropdownMenu';
 import { useAppStore } from '../../stores/appStore';
@@ -25,6 +32,7 @@ export const TitleBar: React.FC = () => {
     toggleSidebar,
     bottomPanelVisible,
     toggleBottomPanel,
+    setBottomPanelVisible,
     setCommandPaletteOpen,
     setAboutModalOpen,
     setSettingsModalOpen,
@@ -34,7 +42,9 @@ export const TitleBar: React.FC = () => {
     setSidebarVisible,
   } = useAppStore();
 
-  const { projectName, boardConfig, startBuild, startUpload, cleanBuild } = useProjectStore();
+  const { projectName, boardConfig, buildProgress, startBuild, startUpload, cleanBuild } = useProjectStore();
+  const isBuilding = buildProgress.status === 'building';
+  const isUploading = buildProgress.status === 'uploading';
   const { remoteUrl, branch, push, pull, fetch, commit } = useGitStore();
   const { setActiveTab } = usePanelStore();
   const { theme, setTheme } = useSettingsStore();
@@ -226,52 +236,162 @@ export const TitleBar: React.FC = () => {
         <span style={{ color: 'var(--text-muted)', fontSize: '11px' }}>({boardConfig.environment})</span>
       </div>
 
-      {/* Right: Build/Upload Actions & Window Controls */}
+      {/* Right: Arduino IDE Quick Action Buttons & Window Controls */}
       <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-        <button
+        {/* Arduino IDE Quick-Action Buttons */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
+          {/* 1. Arduino IDE Verify (Compile) Button */}
+          <button
+            onClick={() => {
+              setActiveTab('build');
+              setBottomPanelVisible(true);
+              startBuild();
+            }}
+            disabled={isBuilding}
+            title="Verify / Compile (Ctrl+R / Ctrl+Shift+B) - Compiles sketch and checks for errors"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '4px',
+              backgroundColor: isBuilding ? 'var(--accent-primary)' : '#00979C',
+              color: '#ffffff',
+              padding: '3px 9px',
+              borderRadius: '13px',
+              border: 'none',
+              fontSize: '11px',
+              fontWeight: 700,
+              cursor: isBuilding ? 'default' : 'pointer',
+              boxShadow: '0 2px 6px rgba(0, 151, 156, 0.4)',
+              transition: 'all 150ms ease',
+            }}
+            onMouseEnter={(e) => {
+              if (!isBuilding) e.currentTarget.style.backgroundColor = '#00B4B9';
+            }}
+            onMouseLeave={(e) => {
+              if (!isBuilding) e.currentTarget.style.backgroundColor = '#00979C';
+            }}
+          >
+            {isBuilding ? (
+              <Loader2 size={13} className="animate-spin" />
+            ) : (
+              <Check size={14} strokeWidth={3} />
+            )}
+            <span>{isBuilding ? 'Compiling...' : 'Verify'}</span>
+          </button>
+
+          {/* 2. Arduino IDE Upload Button */}
+          <button
+            onClick={() => {
+              setActiveTab('build');
+              setBottomPanelVisible(true);
+              startUpload();
+            }}
+            disabled={isUploading}
+            title="Upload Firmware (Ctrl+U / Ctrl+Shift+U) - Compiles and flashes to microcontroller"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '4px',
+              backgroundColor: isUploading ? 'var(--accent-primary)' : '#00979C',
+              color: '#ffffff',
+              padding: '3px 9px',
+              borderRadius: '13px',
+              border: 'none',
+              fontSize: '11px',
+              fontWeight: 700,
+              cursor: isUploading ? 'default' : 'pointer',
+              boxShadow: '0 2px 6px rgba(0, 151, 156, 0.4)',
+              transition: 'all 150ms ease',
+            }}
+            onMouseEnter={(e) => {
+              if (!isUploading) e.currentTarget.style.backgroundColor = '#00B4B9';
+            }}
+            onMouseLeave={(e) => {
+              if (!isUploading) e.currentTarget.style.backgroundColor = '#00979C';
+            }}
+          >
+            {isUploading ? (
+              <Loader2 size={13} className="animate-spin" />
+            ) : (
+              <ArrowRight size={14} strokeWidth={3} />
+            )}
+            <span>{isUploading ? 'Uploading...' : 'Upload'}</span>
+          </button>
+        </div>
+
+        {/* Board & Port Chip */}
+        <div
           onClick={() => {
-            setActiveTab('build');
-            startBuild();
+            setActiveView('boards');
+            setSidebarVisible(true);
           }}
-          title="Build Firmware (Ctrl+Shift+B)"
+          title={`Board: ${boardConfig.board} on ${boardConfig.port} (Click to open Board Manager)`}
           style={{
             display: 'flex',
             alignItems: 'center',
-            gap: '4px',
-            backgroundColor: 'var(--bg-hover)',
-            color: 'var(--text-primary)',
-            padding: '3px 8px',
-            borderRadius: 'var(--radius-small)',
-            border: '1px solid var(--border-primary)',
+            gap: '5px',
+            backgroundColor: 'var(--bg-main)',
+            border: '1px solid var(--border-secondary)',
+            borderRadius: '12px',
+            padding: '2px 8px',
             fontSize: '11px',
+            color: 'var(--text-primary)',
+            cursor: 'pointer',
             fontWeight: 500,
           }}
+          onMouseEnter={(e) => (e.currentTarget.style.borderColor = '#00979C')}
+          onMouseLeave={(e) => (e.currentTarget.style.borderColor = 'var(--border-secondary)')}
         >
-          <Hammer size={13} color="var(--accent-primary)" />
-          <span>Build</span>
+          <div style={{ width: '6px', height: '6px', borderRadius: '50%', backgroundColor: '#00979C' }} />
+          <span>{boardConfig.board.split(' ')[0]}</span>
+          <span style={{ color: 'var(--text-muted)', fontSize: '10px' }}>({boardConfig.port})</span>
+        </div>
+
+        {/* Serial Monitor & Plotter Quick Access */}
+        <button
+          onClick={() => {
+            setActiveTab('serial');
+            setBottomPanelVisible(true);
+          }}
+          title="Open Serial Monitor"
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '3px',
+            backgroundColor: 'var(--bg-hover)',
+            color: 'var(--text-primary)',
+            padding: '3px 6px',
+            borderRadius: 'var(--radius-small)',
+            border: '1px solid var(--border-primary)',
+            fontSize: '10px',
+            cursor: 'pointer',
+          }}
+        >
+          <Terminal size={12} color="#569CD6" />
+          <span>Monitor</span>
         </button>
 
         <button
           onClick={() => {
-            setActiveTab('build');
-            startUpload();
+            setActiveTab('plotter');
+            setBottomPanelVisible(true);
           }}
-          title="Upload Firmware (Ctrl+Shift+U)"
+          title="Open Real-time Serial Plotter"
           style={{
             display: 'flex',
             alignItems: 'center',
-            gap: '4px',
-            backgroundColor: 'var(--accent-primary)',
-            color: '#ffffff',
-            padding: '3px 8px',
+            gap: '3px',
+            backgroundColor: 'var(--bg-hover)',
+            color: 'var(--text-primary)',
+            padding: '3px 6px',
             borderRadius: 'var(--radius-small)',
-            border: '1px solid transparent',
-            fontSize: '11px',
-            fontWeight: 500,
+            border: '1px solid var(--border-primary)',
+            fontSize: '10px',
+            cursor: 'pointer',
           }}
         >
-          <Upload size={13} />
-          <span>Upload</span>
+          <Activity size={12} color="#34D399" />
+          <span>Plotter</span>
         </button>
 
         <div style={{ width: '1px', height: '18px', backgroundColor: 'var(--border-primary)', margin: '0 4px' }} />

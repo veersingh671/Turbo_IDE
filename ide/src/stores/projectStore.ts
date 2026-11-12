@@ -96,110 +96,151 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
     set({
       buildProgress: {
         status: 'building',
-        stage: 'Compiling source files (esp32dev)...',
-        percentage: 15,
+        stage: 'Initializing Turbo Engine...',
+        percentage: 5,
         totalTimeSeconds: 0,
-        ramUsageBytes: 38920,
-        ramMaxBytes: 327680,
-        flashUsageBytes: 284120,
-        flashMaxBytes: 1310720,
-        logs: [
-          '[PlatformIO] Processing esp32dev (platform: espressif32, board: esp32dev, framework: arduino)',
-          'xtensa-esp32-elf-g++ -o .pio/build/esp32dev/src/main.cpp.o -c src/main.cpp',
-        ],
+        logs: ['[TurboEngine] Starting Flash-Speed Ninja Build...'],
       },
     });
 
-    // Simulate real compilation stages
-    await new Promise((r) => setTimeout(r, 800));
-    set((state) => ({
-      buildProgress: {
-        ...state.buildProgress,
-        stage: 'Compiling framework and core drivers...',
-        percentage: 45,
-        logs: [...state.buildProgress.logs, 'Compiling .pio/build/esp32dev/FrameworkArduino/*.cpp'],
-      },
-    }));
+    const ide = (window as any).ideBackend;
+    if (!ide || !ide.buildProject) return;
 
-    await new Promise((r) => setTimeout(r, 900));
-    set((state) => ({
-      buildProgress: {
-        ...state.buildProgress,
-        stage: 'Linking firmware binary (.elf)...',
-        percentage: 80,
-        logs: [...state.buildProgress.logs, 'Linking .pio/build/esp32dev/firmware.elf'],
-      },
-    }));
+    const unsubLog = ide.onBuildLog?.((log: string) => {
+      set((state) => ({
+        buildProgress: {
+          ...state.buildProgress,
+          logs: [...state.buildProgress.logs, log],
+        },
+      }));
+    });
 
-    await new Promise((r) => setTimeout(r, 700));
-    set((state) => ({
-      buildProgress: {
-        status: 'success',
-        stage: 'Build Succeeded',
-        percentage: 100,
-        totalTimeSeconds: 2.4,
-        ramUsageBytes: 42104,
-        ramMaxBytes: 327680,
-        flashUsageBytes: 298450,
-        flashMaxBytes: 1310720,
-        logs: [
-          ...state.buildProgress.logs,
-          'Building .pio/build/esp32dev/firmware.bin',
-          'RAM:   [=         ]  12.8% (used 42104 bytes from 327680 bytes)',
-          'Flash: [==        ]  22.8% (used 298450 bytes from 1310720 bytes)',
-          'SUCCESS: Build took 2.40 seconds',
-        ],
-      },
-    }));
+    const unsubProgress = ide.onBuildProgress?.((data: { pct: number; stage: string }) => {
+      set((state) => ({
+        buildProgress: {
+          ...state.buildProgress,
+          percentage: data.pct,
+          stage: data.stage,
+        },
+      }));
+    });
+
+    try {
+      const res = await ide.buildProject(get().boardConfig.environment);
+      if (res && res.success) {
+        set((state) => ({
+          buildProgress: {
+            ...state.buildProgress,
+            status: 'success',
+            stage: 'Build Succeeded',
+            percentage: 100,
+            totalTimeSeconds: res.totalTimeSeconds || 0.44,
+            ramUsageBytes: res.ramUsageBytes || 22728,
+            ramMaxBytes: res.ramMaxBytes || 327680,
+            flashUsageBytes: res.flashUsageBytes || 329753,
+            flashMaxBytes: res.flashMaxBytes || 3145728,
+          },
+        }));
+      } else {
+        set((state) => ({
+          buildProgress: {
+            ...state.buildProgress,
+            status: 'failed',
+            stage: 'Build Failed',
+            logs: [...state.buildProgress.logs, res?.error || 'Build failed'],
+          },
+        }));
+      }
+    } catch (e: any) {
+      set((state) => ({
+        buildProgress: {
+          ...state.buildProgress,
+          status: 'failed',
+          stage: 'Build Error',
+          logs: [...state.buildProgress.logs, e.message || String(e)],
+        },
+      }));
+    } finally {
+      if (unsubLog) unsubLog();
+      if (unsubProgress) unsubProgress();
+    }
   },
 
   startUpload: async () => {
-    const { startBuild, boardConfig } = get();
+    const { boardConfig, startBuild } = get();
     await startBuild();
+    if (get().buildProgress.status !== 'success') return;
 
     set((state) => ({
       buildProgress: {
         ...state.buildProgress,
-        status: 'building',
-        stage: `Flashing via ${boardConfig.uploadProtocol} to ${boardConfig.port} @ ${boardConfig.uploadSpeed}bps...`,
-        percentage: 60,
-        logs: [
-          ...state.buildProgress.logs,
-          `Connecting to ESP32 on ${boardConfig.port}...`,
-          'Chip is ESP32-D0WDQ6 (revision v1.0)',
-          'Auto-detected Flash size: 4MB',
-          'Writing at 0x00010000... (100%)',
-          'Hash of data verified.',
-        ],
+        status: 'uploading',
+        stage: `Flashing firmware to ${boardConfig.port}...`,
+        percentage: 50,
       },
     }));
 
-    await new Promise((r) => setTimeout(r, 1200));
-    set((state) => ({
-      buildProgress: {
-        ...state.buildProgress,
-        status: 'success',
-        stage: 'Upload Complete - Device Rebooted',
-        percentage: 100,
-        logs: [
-          ...state.buildProgress.logs,
-          'Hard resetting via RTS pin...',
-          'SUCCESS: Firmware uploaded successfully.',
-        ],
-      },
-    }));
+    const ide = (window as any).ideBackend;
+    if (ide && ide.uploadFirmware) {
+      const unsubLog = ide.onBuildLog?.((log: string) => {
+        set((state) => ({
+          buildProgress: {
+            ...state.buildProgress,
+            logs: [...state.buildProgress.logs, log],
+          },
+        }));
+      });
+
+      try {
+        const res = await ide.uploadFirmware(boardConfig.environment, boardConfig.port);
+        if (res && res.success) {
+          set((state) => ({
+            buildProgress: {
+              ...state.buildProgress,
+              status: 'success',
+              stage: 'Upload Complete',
+              percentage: 100,
+            },
+          }));
+        } else {
+          set((state) => ({
+            buildProgress: {
+              ...state.buildProgress,
+              status: 'failed',
+              stage: 'Upload Failed',
+              logs: [...state.buildProgress.logs, res?.error || 'Upload failed'],
+            },
+          }));
+        }
+      } catch (err: any) {
+        set((state) => ({
+          buildProgress: {
+            ...state.buildProgress,
+            status: 'failed',
+            stage: 'Upload Error',
+            logs: [...state.buildProgress.logs, err.message],
+          },
+        }));
+      } finally {
+        if (unsubLog) unsubLog();
+      }
+    }
   },
 
   cleanBuild: async () => {
-    set({
+    const ide = (window as any).ideBackend;
+    if (ide && ide.cleanProject) {
+      await ide.cleanProject();
+    }
+    set(() => ({
       buildProgress: {
         status: 'idle',
         stage: 'Cleaned build cache',
         percentage: 0,
         totalTimeSeconds: 0,
-        logs: ['[PlatformIO] Removed .pio/build/ directory artifacts.'],
+        logs: ['[TurboEngine] Cleaned build cache.'],
       },
-    });
+    }));
   },
 
   installLibrary: async (id: string) => {

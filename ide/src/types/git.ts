@@ -16,6 +16,7 @@ export interface GitCommitInfo {
   date: string;
   relativeTime: string;
   message: string;
+  isDelivered?: boolean;
 }
 
 export interface GitStatusSummary {

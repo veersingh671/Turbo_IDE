@@ -9,7 +9,7 @@ export interface BoardConfig {
 }
 
 export interface BuildProgress {
-  status: 'idle' | 'building' | 'success' | 'failed';
+  status: 'idle' | 'building' | 'uploading' | 'success' | 'failed';
   stage: string;
   percentage: number;
   totalTimeSeconds: number;

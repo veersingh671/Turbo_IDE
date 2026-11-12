@@ -1,0 +1,243 @@
+const fs = require('fs');
+const path = require('path');
+
+class InoConverter {
+  /**
+   * Universal Board profiles for automated platformio.ini generation
+   */
+  static BOARD_PROFILES = {
+    esp32dev: {
+      name: 'ESP32 Dev Module',
+      platform: 'espressif32',
+      board: 'esp32dev',
+      framework: 'arduino',
+      uploadSpeed: 921600,
+      monitorSpeed: 115200,
+      keywords: ['esp32', 'wroom', 'wifi', 'bluetooth', 'freertos']
+    },
+    'esp32-s3-devkitc-1': {
+      name: 'ESP32-S3 DevKitC-1',
+      platform: 'espressif32',
+      board: 'esp32-s3-devkitc-1',
+      framework: 'arduino',
+      uploadSpeed: 921600,
+      monitorSpeed: 115200,
+      keywords: ['esp32s3', 'esp32-s3', 'usb cdc', 'tinyml']
+    },
+    uno: {
+      name: 'Arduino Uno (ATmega328P)',
+      platform: 'atmelavr',
+      board: 'uno',
+      framework: 'arduino',
+      uploadSpeed: 115200,
+      monitorSpeed: 9600,
+      keywords: ['atmega328p', 'uno', 'avr']
+    },
+    nanoatmega328: {
+      name: 'Arduino Nano (ATmega328P)',
+      platform: 'atmelavr',
+      board: 'nanoatmega328',
+      framework: 'arduino',
+      uploadSpeed: 115200,
+      monitorSpeed: 9600,
+      keywords: ['nano', 'atmega328']
+    },
+    bluepill_f103c8: {
+      name: 'STM32 BluePill (F103C8)',
+      platform: 'ststm32',
+      board: 'bluepill_f103c8',
+      framework: 'arduino',
+      uploadSpeed: 115200,
+      monitorSpeed: 115200,
+      keywords: ['stm32', 'f103', 'bluepill', 'cortex-m3', 'stlink']
+    },
+    pico: {
+      name: 'Raspberry Pi Pico (RP2040)',
+      platform: 'raspberrypi',
+      board: 'pico',
+      framework: 'arduino',
+      uploadSpeed: 115200,
+      monitorSpeed: 115200,
+      keywords: ['rp2040', 'pico', 'raspberry pi pico']
+    }
+  };
+
+  /**
+   * Detects target microcontroller board from source code comments and includes
+   */
+  static detectBoardFromCode(code) {
+    const lower = code.toLowerCase();
+    for (const [envKey, profile] of Object.entries(this.BOARD_PROFILES)) {
+      for (const kw of profile.keywords) {
+        if (lower.includes(kw)) {
+          return envKey;
+        }
+      }
+    }
+    return 'esp32dev'; // Default modern embedded target
+  }
+
+  /**
+   * Extracts function signatures and generates C++ forward declarations
+   */
+  static extractFunctionPrototypes(code) {
+    // Strip string literals and comments to avoid false positives
+    const cleanCode = code
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .replace(/\/\/.*$/gm, '')
+      .replace(/"(?:[^"\\]|\\.)*"/g, '""');
+
+    // Regex for function definitions (excluding control structures and setup/loop)
+    const funcRegex = /^[ \t]*([a-zA-Z_][a-zA-Z0-9_:*&<>]*[ \t]+)+([a-zA-Z_][a-zA-Z0-9_]*)[ \t]*\(([^)]*)\)[ \t]*(?:const)?[ \t]*\{/gm;
+    const reserved = new Set(['if', 'while', 'for', 'switch', 'catch', 'setup', 'loop']);
+    const prototypes = [];
+    let match;
+
+    while ((match = funcRegex.exec(cleanCode)) !== null) {
+      const returnTypePart = match[1].trim();
+      const funcName = match[2].trim();
+      const params = match[3].trim();
+
+      if (reserved.has(funcName)) continue;
+      if (returnTypePart.includes('class') || returnTypePart.includes('struct') || returnTypePart.includes('namespace')) continue;
+
+      prototypes.push(`${returnTypePart} ${funcName}(${params});`);
+    }
+
+    return prototypes;
+  }
+
+  /**
+   * Converts a single .ino file or Arduino sketch directory into a Turbo IDE project
+   */
+  static convert({ inoPath, projectDir, targetEnv = null, overwrite = false }) {
+    if (!fs.existsSync(inoPath)) {
+      throw new Error(`Arduino file not found: ${inoPath}`);
+    }
+
+    const stats = fs.statSync(inoPath);
+    let mainInoFile = inoPath;
+    let sketchDir = path.dirname(inoPath);
+
+    if (stats.isDirectory()) {
+      sketchDir = inoPath;
+      const files = fs.readdirSync(sketchDir).filter(f => f.endsWith('.ino'));
+      if (files.length === 0) {
+        throw new Error(`No .ino files found in directory: ${sketchDir}`);
+      }
+      // Arduino IDE rule: file matching directory name is main sketch, otherwise first .ino
+      const dirName = path.basename(sketchDir);
+      const matchDir = files.find(f => f === `${dirName}.ino`);
+      mainInoFile = path.join(sketchDir, matchDir || files[0]);
+    }
+
+    const targetDir = projectDir || sketchDir;
+    const inoContent = fs.readFileSync(mainInoFile, 'utf8');
+
+    // 1. Auto-detect board
+    const envKey = targetEnv && this.BOARD_PROFILES[targetEnv]
+      ? targetEnv
+      : this.detectBoardFromCode(inoContent);
+    const profile = this.BOARD_PROFILES[envKey] || this.BOARD_PROFILES.esp32dev;
+
+    // 2. Generate forward prototypes
+    const prototypes = this.extractFunctionPrototypes(inoContent);
+
+    // 3. Construct modern C++ source for src/main.cpp
+    let cppOutput = '';
+    cppOutput += '/**\n';
+    cppOutput += ` * Generated by IoT Micro Studio Turbo Engine - Arduino to C++ Transpiler\n`;
+    cppOutput += ` * Target Board: ${profile.name} [${profile.platform}]\n`;
+    cppOutput += ` * Source Sketch: ${path.basename(mainInoFile)}\n`;
+    cppOutput += ' */\n\n';
+
+    // Ensure Arduino.h is present
+    if (!inoContent.includes('#include <Arduino.h>') && !inoContent.includes('#include "Arduino.h"')) {
+      cppOutput += '#include <Arduino.h>\n';
+    }
+
+    // Include local config if available
+    cppOutput += '#include "project_config.h"\n\n';
+
+    // Add forward prototypes
+    if (prototypes.length > 0) {
+      cppOutput += '// ==============================================================================\n';
+      cppOutput += '// Forward Function Declarations (Auto-Generated for Standard C++ Compiler)\n';
+      cppOutput += '// ==============================================================================\n';
+      for (const proto of prototypes) {
+        cppOutput += `${proto}\n`;
+      }
+      cppOutput += '\n';
+    }
+
+    cppOutput += '// ==============================================================================\n';
+    cppOutput += '// Original Sketch Implementation\n';
+    cppOutput += '// ==============================================================================\n';
+    cppOutput += inoContent.replace(/#include <Arduino\.h>/g, '').replace(/#include "Arduino\.h"/g, '').trim() + '\n';
+
+    // 4. Create Directory Structure
+    const srcDir = path.join(targetDir, 'src');
+    const includeDir = path.join(targetDir, 'include');
+    const libDir = path.join(targetDir, 'lib');
+    const backupDir = path.join(targetDir, '.backup_arduino');
+
+    fs.mkdirSync(srcDir, { recursive: true });
+    fs.mkdirSync(includeDir, { recursive: true });
+    fs.mkdirSync(libDir, { recursive: true });
+    fs.mkdirSync(backupDir, { recursive: true });
+
+    // 5. Write src/main.cpp
+    const mainCppPath = path.join(srcDir, 'main.cpp');
+    fs.writeFileSync(mainCppPath, cppOutput, 'utf8');
+
+    // 6. Write include/project_config.h if not exists
+    const configHPath = path.join(includeDir, 'project_config.h');
+    if (!fs.existsSync(configHPath)) {
+      const configHeader = `/**\n * Project Configuration Header\n * Microcontroller: ${profile.name}\n */\n#ifndef PROJECT_CONFIG_H\n#define PROJECT_CONFIG_H\n\n#define TURBO_IDE_FIRMWARE 1\n#define SERIAL_BAUD_RATE ${profile.monitorSpeed}\n\n#endif // PROJECT_CONFIG_H\n`;
+      fs.writeFileSync(configHPath, configHeader, 'utf8');
+    }
+
+    // 7. Write or update platformio.ini
+    const iniPath = path.join(targetDir, 'platformio.ini');
+    let iniCreated = false;
+    if (!fs.existsSync(iniPath) || overwrite) {
+      const iniContent = `; ==============================================================================\n` +
+        `; Universal Microcontroller Configuration (IoT Micro Studio Turbo Engine)\n` +
+        `; Auto-generated from ${path.basename(mainInoFile)}\n` +
+        `; ==============================================================================\n\n` +
+        `[platformio]\n` +
+        `default_envs = ${profile.board}\n` +
+        `src_dir = src\n` +
+        `include_dir = include\n\n` +
+        `[env:${profile.board}]\n` +
+        `platform = ${profile.platform}\n` +
+        `board = ${profile.board}\n` +
+        `framework = ${profile.framework}\n` +
+        `upload_speed = ${profile.uploadSpeed}\n` +
+        `monitor_speed = ${profile.monitorSpeed}\n` +
+        `build_flags = \n` +
+        `    -std=gnu++17\n` +
+        `    -Iinclude\n` +
+        `    -Isrc\n`;
+      fs.writeFileSync(iniPath, iniContent, 'utf8');
+      iniCreated = true;
+    }
+
+    // 8. Backup original .ino safely
+    const backupFile = path.join(backupDir, `${path.basename(mainInoFile)}.original`);
+    fs.copyFileSync(mainInoFile, backupFile);
+
+    return {
+      success: true,
+      originalIno: mainInoFile,
+      createdMainCpp: mainCppPath,
+      platformioIniCreated: iniCreated,
+      boardProfile: profile,
+      prototypesExtracted: prototypes.length,
+      prototypesList: prototypes,
+      backupPath: backupFile
+    };
+  }
+}
+
+module.exports = InoConverter;

@@ -90,7 +90,12 @@ export const useGitStore = create<GitStore>((set, get) => ({
 
   loadCommits: async () => {
     try {
-      const commits = await gitService.getLog(15);
+      const rawCommits = await gitService.getLog(20);
+      const ahead = get().ahead;
+      const commits = rawCommits.map((c, index) => ({
+        ...c,
+        isDelivered: index >= ahead,
+      }));
       set({ commits });
     } catch (err) {
       console.error('Failed to load commits:', err);

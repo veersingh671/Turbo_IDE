@@ -1,0 +1,13 @@
+# ninja log v5
+65	5106	8161254179876365	.pio/turbo/obj/src/core/rtos_scheduler.cpp.o	a945976826555422
+130	5125	8161254180111865	.pio/turbo/obj/src/main.cpp.o	55d4dc2cb606cde
+1	5125	8161254180137071	.pio/turbo/obj/src/app_main.cpp.o	25de01c67999f34e
+113	5212	8161254180841269	.pio/turbo/obj/src/drivers/rgb_led.cpp.o	c141195950f49160
+29	5212	8161254180871297	.pio/turbo/obj/src/core/app_state.cpp.o	191254b88082ce3f
+146	5243	8161254181346662	.pio/turbo/obj/src/drivers/button_manager.cpp.o	3092b710adaafe36
+80	5245	8161254181356722	.pio/turbo/obj/src/drivers/audio_pcm5102.cpp.o	b8931ff94c93a10a
+48	5279	8161254181692118	.pio/turbo/obj/src/core/cli_console.cpp.o	9029e53d538a03ce
+98	5479	8161254183671948	.pio/turbo/obj/src/drivers/modem_ec200u.cpp.o	784674508ebd612d
+5486	7406	8161254202698070	.pio/turbo/firmware.elf	6d5824ed575110ae
+3	1097	8161255053078394	.pio/turbo/obj/src/main.cpp.o	55d4dc2cb606cde
+1097	2870	8161255070727364	.pio/turbo/firmware.elf	6d5824ed575110ae

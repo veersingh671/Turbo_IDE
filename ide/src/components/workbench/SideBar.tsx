@@ -3,6 +3,7 @@ import { useAppStore } from '../../stores/appStore';
 import { Explorer } from '../explorer/Explorer';
 import { SearchView } from '../explorer/SearchView';
 import { GitView } from '../explorer/GitView';
+import { RTOSStudio } from '../rtos/RTOSStudio';
 import { BoardManager } from '../boards/BoardManager';
 import { LibraryManager } from '../libraries/LibraryManager';
 import { ExtensionManager } from '../extensions/ExtensionManager';
@@ -21,6 +22,8 @@ export const SideBar: React.FC = () => {
         return <SearchView />;
       case 'git':
         return <GitView />;
+      case 'rtos':
+        return <RTOSStudio />;
       case 'boards':
         return <BoardManager />;
       case 'libraries':

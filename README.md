@@ -40,6 +40,7 @@ IOT_BOX_FIRMWARE/
 │       └── cli_console.*       <-- Interactive 115200 baud diagnostic serial console
 │
 ├── docs/
+│   ├── BUILD_ENGINE_GUIDE.md   <-- Turbo Build Engine architecture (Option 1 vs Option 2)
 │   ├── HARDWARE_PINOUT_GUIDE.md<-- Complete PCB schematic & electrical connection guide
 │   └── ARCHITECTURE.md         <-- Deep dive into software layers & extension guides
 │

@@ -1,8 +1,10 @@
 const { app, BrowserWindow, ipcMain, dialog } = require('electron');
 const path = require('path');
 const fs = require('fs');
-const { exec } = require('child_process');
+const { exec, spawn } = require('child_process');
 const util = require('util');
+const TurboEngine = require('./turboEngine.cjs');
+const InoConverter = require('./inoConverter.cjs');
 
 const execAsync = util.promisify(exec);
 
@@ -103,15 +105,56 @@ ipcMain.handle('project:setPath', async (event, dirPath) => {
 });
 
 ipcMain.handle('project:build', async (event, env) => {
-  return { success: true, env: env || 'esp32dev' };
+  try {
+    const engine = new TurboEngine(currentWorkspacePath);
+    const result = await engine.build({
+      onLog: (msg) => {
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.webContents.send('project:build-log', msg);
+        }
+      },
+      onProgress: (pct, stage) => {
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.webContents.send('project:build-progress', { pct, stage });
+        }
+      },
+    });
+    return { success: true, ...result, env: env || 'esp32dev' };
+  } catch (err) {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('project:build-log', '[ERROR] ' + err.message);
+    }
+    return { success: false, error: err.message, env: env || 'esp32dev' };
+  }
 });
 
 ipcMain.handle('project:upload', async (event, { env, port }) => {
-  return { success: true, env: env || 'esp32dev', port: port || 'COM5' };
+  try {
+    const engine = new TurboEngine(currentWorkspacePath);
+    const result = await engine.upload({
+      port: port || 'COM5',
+      onLog: (msg) => {
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.webContents.send('project:build-log', msg);
+        }
+      },
+    });
+    return { success: true, ...result };
+  } catch (err) {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('project:build-log', '[UPLOAD ERROR] ' + err.message);
+    }
+    return { success: false, error: err.message };
+  }
 });
 
 ipcMain.handle('project:clean', async () => {
-  return { success: true };
+  try {
+    const engine = new TurboEngine(currentWorkspacePath);
+    return await engine.clean();
+  } catch (err) {
+    return { success: false, error: err.message };
+  }
 });
 
 ipcMain.handle('serial:list', async () => {
@@ -466,4 +509,98 @@ ipcMain.handle('git:checkoutBranch', async (event, { branch, createNew }) => {
     return await runGit(`checkout -b ${branch}`);
   }
   return await runGit(`checkout ${branch}`);
+});
+
+// =========================================================
+// Real Terminal Backend Engine (Pty / ChildProcess)
+// =========================================================
+const activeTerminals = new Map();
+
+ipcMain.handle('terminal:create', async (event, { id, shellType, cwd }) => {
+  const terminalCwd = cwd || currentWorkspacePath;
+  const isWindows = process.platform === 'win32';
+
+  let executable = 'powershell.exe';
+  let args = ['-NoLogo'];
+
+  if (shellType === 'cmd') {
+    executable = 'cmd.exe';
+    args = [];
+  } else if (shellType === 'bash') {
+    executable = 'bash.exe';
+    args = ['-i'];
+  } else if (!isWindows) {
+    executable = process.env.SHELL || 'bash';
+    args = ['-i'];
+  } else {
+    // Default powershell on windows
+    executable = 'powershell.exe';
+    args = ['-NoLogo', '-NoExit', '-Command', '-'];
+  }
+
+  try {
+    const termProc = spawn(executable, args, {
+      cwd: terminalCwd,
+      env: { ...process.env, TERM: 'xterm-256color' },
+      windowsHide: true,
+      shell: false,
+    });
+
+    activeTerminals.set(id, termProc);
+
+    termProc.stdout.on('data', (chunk) => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send(`terminal:data:${id}`, chunk.toString());
+      }
+    });
+
+    termProc.stderr.on('data', (chunk) => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send(`terminal:data:${id}`, chunk.toString());
+      }
+    });
+
+    termProc.on('close', (code) => {
+      activeTerminals.delete(id);
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send(`terminal:exit:${id}`, code);
+      }
+    });
+
+    termProc.on('error', (err) => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send(`terminal:data:${id}`, `\r\n\x1b[31m[Terminal Error] ${err.message}\x1b[0m\r\n`);
+      }
+    });
+
+    return { success: true, id, shellType, cwd: terminalCwd };
+  } catch (err) {
+    return { success: false, error: err.message };
+  }
+});
+
+ipcMain.handle('terminal:write', async (event, { id, data }) => {
+  const termProc = activeTerminals.get(id);
+  if (termProc && termProc.stdin && !termProc.stdin.destroyed) {
+    termProc.stdin.write(data);
+    return { success: true };
+  }
+  return { success: false, error: 'Terminal process not active' };
+});
+
+ipcMain.handle('terminal:kill', async (event, { id }) => {
+  const termProc = activeTerminals.get(id);
+  if (termProc) {
+    termProc.kill();
+    activeTerminals.delete(id);
+    return { success: true };
+  }
+  return { success: false };
+});
+
+app.on('will-quit', () => {
+  for (const proc of activeTerminals.values()) {
+    try { proc.kill(); } catch {}
+  }
+  activeTerminals.clear();
 });

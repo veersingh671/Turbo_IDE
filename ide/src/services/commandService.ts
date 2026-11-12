@@ -4,6 +4,7 @@ import { usePanelStore } from '../stores/panelStore';
 import { useAppStore } from '../stores/appStore';
 import { useSettingsStore } from '../stores/settingsStore';
 import { useGitStore } from '../stores/gitStore';
+import { useRTOSStore } from '../stores/rtosStore';
 import { notificationService } from './notificationService';
 
 export const getCommandRegistry = (): CommandItem[] => {
@@ -12,6 +13,7 @@ export const getCommandRegistry = (): CommandItem[] => {
   const app = useAppStore.getState();
   const settings = useSettingsStore.getState();
   const git = useGitStore.getState();
+  const rtos = useRTOSStore.getState();
 
   return [
     {
@@ -184,6 +186,37 @@ export const getCommandRegistry = (): CommandItem[] => {
         } else {
           app.setGitModalOpen(true, 'connect');
         }
+      },
+    },
+    // FreeRTOS Dual-Core Studio Commands
+    {
+      id: 'rtos.studio',
+      title: 'FreeRTOS: Open Dual-Core Task Studio (Core 0 / Core 1)',
+      category: 'RTOS',
+      shortcut: 'Ctrl+Shift+R',
+      action: () => {
+        app.setActiveView('rtos');
+        app.setSidebarVisible(true);
+      },
+    },
+    {
+      id: 'rtos.new_task',
+      title: 'FreeRTOS: Configure & Pin New Dual-Core Task...',
+      category: 'RTOS',
+      action: () => {
+        app.setActiveView('rtos');
+        app.setSidebarVisible(true);
+        rtos.setTaskModalOpen(true, null);
+      },
+    },
+    {
+      id: 'rtos.export_code',
+      title: 'FreeRTOS: View & Export Generated Dual-Core C++ Code',
+      category: 'RTOS',
+      action: () => {
+        app.setActiveView('rtos');
+        app.setSidebarVisible(true);
+        rtos.setCodeExportModalOpen(true);
       },
     },
   ];

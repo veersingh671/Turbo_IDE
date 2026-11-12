@@ -51,15 +51,15 @@ export const useWorkbench = () => {
         e.preventDefault();
         saveAll();
       }
-      // Ctrl+Shift+B -> Build
-      else if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'b') {
+      // Ctrl+Shift+B or Ctrl+R (Arduino IDE Verify / Compile)
+      else if ((e.ctrlKey || e.metaKey) && ((e.shiftKey && e.key.toLowerCase() === 'b') || (!e.shiftKey && e.key.toLowerCase() === 'r'))) {
         e.preventDefault();
         setActiveTab('build');
         setBottomPanelVisible(true);
         startBuild();
       }
-      // Ctrl+Shift+U -> Upload
-      else if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'u') {
+      // Ctrl+Shift+U or Ctrl+U (Arduino IDE Upload)
+      else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'u') {
         e.preventDefault();
         setActiveTab('build');
         setBottomPanelVisible(true);

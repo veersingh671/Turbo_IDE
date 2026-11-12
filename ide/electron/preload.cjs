@@ -7,6 +7,16 @@ contextBridge.exposeInMainWorld('ideBackend', {
   buildProject: (env) => ipcRenderer.invoke('project:build', env),
   uploadFirmware: (env, port) => ipcRenderer.invoke('project:upload', { env, port }),
   cleanProject: () => ipcRenderer.invoke('project:clean'),
+  onBuildLog: (callback) => {
+    const listener = (event, data) => callback(data);
+    ipcRenderer.on('project:build-log', listener);
+    return () => ipcRenderer.removeListener('project:build-log', listener);
+  },
+  onBuildProgress: (callback) => {
+    const listener = (event, data) => callback(data);
+    ipcRenderer.on('project:build-progress', listener);
+    return () => ipcRenderer.removeListener('project:build-progress', listener);
+  },
   listSerialPorts: () => ipcRenderer.invoke('serial:list'),
   connectSerial: (port, baudRate) => ipcRenderer.invoke('serial:connect', { port, baudRate }),
   disconnectSerial: () => ipcRenderer.invoke('serial:disconnect'),
@@ -30,5 +40,24 @@ contextBridge.exposeInMainWorld('ideBackend', {
     getLog: (limit) => ipcRenderer.invoke('git:log', { limit }),
     getBranches: () => ipcRenderer.invoke('git:branches'),
     checkoutBranch: (branch, createNew) => ipcRenderer.invoke('git:checkoutBranch', { branch, createNew }),
+  },
+
+  // Fully Functional Terminal Engine
+  terminal: {
+    create: (options) => ipcRenderer.invoke('terminal:create', options),
+    write: (id, data) => ipcRenderer.invoke('terminal:write', { id, data }),
+    kill: (id) => ipcRenderer.invoke('terminal:kill', { id }),
+    onData: (id, callback) => {
+      const channel = `terminal:data:${id}`;
+      const listener = (event, data) => callback(data);
+      ipcRenderer.on(channel, listener);
+      return () => ipcRenderer.removeListener(channel, listener);
+    },
+    onExit: (id, callback) => {
+      const channel = `terminal:exit:${id}`;
+      const listener = (event, code) => callback(code);
+      ipcRenderer.on(channel, listener);
+      return () => ipcRenderer.removeListener(channel, listener);
+    },
   },
 });

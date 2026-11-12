@@ -1,6 +1,14 @@
 import { SerialPortInfo } from '../types/device';
 import { IDEBackendGit } from '../types/git';
 
+export interface IDEBackendTerminal {
+  create(options: { id: string; shellType: string; cwd?: string }): Promise<{ success: boolean; id?: string; error?: string }>;
+  write(id: string, data: string): Promise<{ success: boolean; error?: string }>;
+  kill(id: string): Promise<{ success: boolean }>;
+  onData(id: string, callback: (data: string) => void): () => void;
+  onExit(id: string, callback: (code: number) => void): () => void;
+}
+
 export interface IDEBackend {
   openProject(): Promise<void>;
   buildProject(environment?: string): Promise<void>;
@@ -13,6 +21,7 @@ export interface IDEBackend {
   setProjectPath?(path: string): Promise<{ success: boolean; path?: string }>;
   getCurrentProjectPath?(): Promise<string>;
   git?: IDEBackendGit;
+  terminal?: IDEBackendTerminal;
 }
 
 declare global {

@@ -2,6 +2,7 @@ export type ActivityView =
   | 'explorer'
   | 'search'
   | 'git'
+  | 'rtos'
   | 'boards'
   | 'libraries'
   | 'extensions'
