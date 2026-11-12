@@ -1,0 +1,590 @@
+const fs = require('fs');
+const path = require('path');
+const https = require('https');
+const { execSync } = require('child_process');
+
+class LibraryService {
+  static CATALOG = [
+    {
+      id: 'arduinojson',
+      packageSpec: 'bblanchon/ArduinoJson',
+      name: 'ArduinoJson',
+      author: 'Benoît Blanchon',
+      description: 'An elegant and efficient JSON library for embedded C++. Works on ESP32, STM32, Arduino, AVR.',
+      homepage: 'https://arduinojson.org',
+      version: '6.21.4',
+      versions: ['6.21.4', '6.21.3', '6.20.1', '6.19.4', '6.18.5', '5.13.5'],
+      isInstalled: false,
+    },
+    {
+      id: 'pubsubclient',
+      packageSpec: 'knolleary/PubSubClient',
+      name: 'PubSubClient',
+      author: "Nick O'Leary",
+      description: 'A client library for simple publish/subscribe messaging with a server that supports MQTT.',
+      homepage: 'https://pubsubclient.knolleary.net',
+      version: '2.8.0',
+      versions: ['2.8.0', '2.7.0', '2.6.0'],
+      isInstalled: false,
+    },
+    {
+      id: 'adafruit_neopixel',
+      packageSpec: 'adafruit/Adafruit NeoPixel',
+      name: 'Adafruit NeoPixel',
+      author: 'Adafruit',
+      description: 'Arduino library for controlling single-wire-based LED pixels and strip (WS2812, WS2811, SK6812).',
+      homepage: 'https://github.com/adafruit/Adafruit_NeoPixel',
+      version: '1.12.0',
+      versions: ['1.12.0', '1.11.0', '1.10.7', '1.8.7'],
+      isInstalled: false,
+    },
+    {
+      id: 'dht_sensor',
+      packageSpec: 'adafruit/DHT sensor library',
+      name: 'DHT Sensor Library',
+      author: 'Adafruit',
+      description: 'Optimized driver for DHT11, DHT22, AM2302, and RHT03 temperature and humidity sensors.',
+      homepage: 'https://github.com/adafruit/DHT-sensor-library',
+      version: '1.4.6',
+      versions: ['1.4.6', '1.4.4', '1.4.2', '1.3.10'],
+      isInstalled: false,
+    },
+    {
+      id: 'adafruit_sensor',
+      packageSpec: 'adafruit/Adafruit Unified Sensor',
+      name: 'Adafruit Unified Sensor',
+      author: 'Adafruit',
+      description: 'Required common unified sensor abstraction layer for all Adafruit physical sensors.',
+      homepage: 'https://github.com/adafruit/Adafruit_Sensor',
+      version: '1.1.14',
+      versions: ['1.1.14', '1.1.9', '1.1.4'],
+      isInstalled: false,
+    },
+    {
+      id: 'adafruit_gfx',
+      packageSpec: 'adafruit/Adafruit GFX Library',
+      name: 'Adafruit GFX Library',
+      author: 'Adafruit',
+      description: 'Universal 2D graphics core library for TFT, OLED, and e-paper displays.',
+      homepage: 'https://github.com/adafruit/Adafruit-GFX-Library',
+      version: '1.11.9',
+      versions: ['1.11.9', '1.11.5', '1.10.14'],
+      isInstalled: false,
+    },
+    {
+      id: 'adafruit_ssd1306',
+      packageSpec: 'adafruit/Adafruit SSD1306',
+      name: 'Adafruit SSD1306',
+      author: 'Adafruit',
+      description: 'Driver library for monochrome 128x64 and 128x32 OLEDs based on SSD1306 drivers (I2C/SPI).',
+      homepage: 'https://github.com/adafruit/Adafruit_SSD1306',
+      version: '2.5.9',
+      versions: ['2.5.9', '2.5.7', '2.5.1'],
+      isInstalled: false,
+    },
+    {
+      id: 'fastled',
+      packageSpec: 'fastled/FastLED',
+      name: 'FastLED',
+      author: 'Daniel Garcia',
+      description: 'High-performance library for easily writing complex LED animations across APA102, WS2812.',
+      homepage: 'https://fastled.io',
+      version: '3.6.0',
+      versions: ['3.6.0', '3.5.0', '3.4.0'],
+      isInstalled: false,
+    },
+    {
+      id: 'liquidcrystal_i2c',
+      packageSpec: 'marcoschwartz/LiquidCrystal_I2C',
+      name: 'LiquidCrystal I2C',
+      author: 'Frank de Brabander / Marco Schwartz',
+      description: 'Controls standard 16x2 and 20x4 LCD displays via I2C PCF8574 backpack adapter.',
+      homepage: 'https://github.com/johnrickman/LiquidCrystal_I2C',
+      version: '1.1.4',
+      versions: ['1.1.4', '1.1.2'],
+      isInstalled: false,
+    },
+    {
+      id: 'espasyncwebserver',
+      packageSpec: 'me-no-dev/ESP Async WebServer',
+      name: 'ESP Async WebServer',
+      author: 'Hristo Gochkov',
+      description: 'Asynchronous HTTP and WebSocket server for ESP32 and ESP8266.',
+      homepage: 'https://github.com/me-no-dev/ESPAsyncWebServer',
+      version: '1.2.3',
+      versions: ['1.2.3', '1.2.0'],
+      isInstalled: false,
+    },
+    {
+      id: 'asynctcp',
+      packageSpec: 'me-no-dev/AsyncTCP',
+      name: 'AsyncTCP',
+      author: 'Hristo Gochkov',
+      description: 'Asynchronous TCP library for ESP32 powering high-throughput web and socket interfaces.',
+      homepage: 'https://github.com/me-no-dev/AsyncTCP',
+      version: '1.1.1',
+      versions: ['1.1.1', '1.1.0'],
+      isInstalled: false,
+    },
+    {
+      id: 'tft_espi',
+      packageSpec: 'bodmer/TFT_eSPI',
+      name: 'TFT_eSPI',
+      author: 'Bodmer',
+      description: 'Blazing fast SPI display driver for ILI9341, ST7789, ST7735, ILI9488 displays.',
+      homepage: 'https://github.com/Bodmer/TFT_eSPI',
+      version: '2.5.43',
+      versions: ['2.5.43', '2.5.30', '2.4.79'],
+      isInstalled: false,
+    },
+    {
+      id: 'bounce2',
+      packageSpec: 'thomasfredericks/Bounce2',
+      name: 'Bounce2',
+      author: 'Thomas Fredericks',
+      description: 'Debouncing library for buttons and digital inputs with state and edge transition detection.',
+      homepage: 'https://github.com/thomasfredericks/Bounce2',
+      version: '2.71.0',
+      versions: ['2.71.0', '2.60.0'],
+      isInstalled: false,
+    },
+    {
+      id: 'esp32_ble',
+      packageSpec: 'nkolban/ESP32 BLE Arduino',
+      name: 'ESP32 BLE Arduino',
+      author: 'Neil Kolban',
+      description: 'Comprehensive Bluetooth Low Energy (BLE 4.2 / 5.0) server, client, and advertising stack.',
+      homepage: 'https://github.com/nkolban/esp32-snippets',
+      version: '2.0.0',
+      versions: ['2.0.0', '1.0.1'],
+      isInstalled: false,
+    },
+    {
+      id: 'servo',
+      packageSpec: 'arduino-libraries/Servo',
+      name: 'Servo',
+      author: 'Michael Margolis',
+      description: 'Allows an Arduino board to control RC (hobby) servo motors easily via PWM.',
+      homepage: 'https://github.com/arduino-libraries/Servo',
+      version: '1.2.1',
+      versions: ['1.2.1', '1.1.8'],
+      isInstalled: false,
+    },
+    {
+      id: 'freertos',
+      packageSpec: 'builtin/freertos',
+      name: 'FreeRTOS ESP32 Core',
+      author: 'Espressif Systems',
+      description: 'Real-Time Operating System kernel optimized for dual-core Xtensa and RISC-V microcontrollers.',
+      homepage: 'https://www.freertos.org',
+      version: '2.0.14',
+      versions: ['2.0.14', '2.0.0'],
+      isInstalled: true,
+      installedVersion: '2.0.14',
+      installSource: 'builtin',
+    },
+    {
+      id: 'wire',
+      packageSpec: 'builtin/wire',
+      name: 'Wire (I2C Master/Slave)',
+      author: 'Arduino / Espressif',
+      description: 'Hardware two-wire interface communication library for I2C bus sensors and peripherals.',
+      homepage: 'https://www.arduino.cc/en/reference/wire',
+      version: '2.0.0',
+      versions: ['2.0.0'],
+      isInstalled: true,
+      installedVersion: '2.0.0',
+      installSource: 'builtin',
+    },
+    {
+      id: 'wifi',
+      packageSpec: 'builtin/wifi',
+      name: 'WiFi Stack (ESP32 / 802.11b/g/n)',
+      author: 'Espressif / Arduino',
+      description: 'Native Wi-Fi station, soft-AP, and ESP-NOW protocol communication library.',
+      homepage: 'https://docs.espressif.com',
+      version: '2.0.0',
+      versions: ['2.0.0'],
+      isInstalled: true,
+      installedVersion: '2.0.0',
+      installSource: 'builtin',
+    },
+  ];
+
+  /**
+   * Scans project directory (platformio.ini and lib/) to determine which libraries are installed
+   */
+  static getLibraries(projectDir) {
+    const list = this.CATALOG.map((lib) => ({ ...lib, versions: [...lib.versions] }));
+
+    if (!projectDir || !fs.existsSync(projectDir)) {
+      return list;
+    }
+
+    // 1. Check platformio.ini for lib_deps
+    const iniPath = path.join(projectDir, 'platformio.ini');
+    const installedDeps = new Map(); // name/spec -> version
+
+    if (fs.existsSync(iniPath)) {
+      try {
+        const content = fs.readFileSync(iniPath, 'utf8');
+        const lines = content.split(/\r?\n/);
+        let inLibDeps = false;
+
+        for (const line of lines) {
+          const trimmed = line.trim();
+          if (trimmed.startsWith('lib_deps')) {
+            inLibDeps = true;
+            const afterEq = trimmed.split('=')[1]?.trim();
+            if (afterEq) {
+              this.parseDepLine(afterEq, installedDeps);
+            }
+            continue;
+          }
+
+          if (inLibDeps) {
+            if (trimmed.startsWith('[') || (line.length > 0 && !line.startsWith(' ') && !line.startsWith('\t') && trimmed.includes('='))) {
+              inLibDeps = false;
+            } else if (trimmed) {
+              this.parseDepLine(trimmed, installedDeps);
+            }
+          }
+        }
+      } catch (e) {
+        console.error('Error reading platformio.ini for libraries:', e);
+      }
+    }
+
+    // 2. Scan lib/ directory for locally installed or ZIP libraries
+    const libDir = path.join(projectDir, 'lib');
+    const localLibraries = [];
+
+    if (fs.existsSync(libDir)) {
+      try {
+        const entries = fs.readdirSync(libDir, { withFileTypes: true });
+        for (const entry of entries) {
+          if (entry.isDirectory()) {
+            const folderPath = path.join(libDir, entry.name);
+            const propsFile = path.join(folderPath, 'library.properties');
+            let libName = entry.name;
+            let libVersion = '1.0.0';
+            let libAuthor = 'Local User / ZIP Library';
+            let libDesc = `Local embedded library in lib/${entry.name}`;
+
+            if (fs.existsSync(propsFile)) {
+              try {
+                const props = fs.readFileSync(propsFile, 'utf8');
+                const nameM = props.match(/^name=(.*)$/m);
+                const verM = props.match(/^version=(.*)$/m);
+                const authM = props.match(/^author=(.*)$/m);
+                const descM = props.match(/^(?:sentence|paragraph)=(.*)$/m);
+                if (nameM) libName = nameM[1].trim();
+                if (verM) libVersion = verM[1].trim();
+                if (authM) libAuthor = authM[1].trim();
+                if (descM) libDesc = descM[1].trim();
+              } catch {}
+            }
+
+            localLibraries.push({
+              id: 'local_' + entry.name.toLowerCase().replace(/[^a-z0-9_]/g, '_'),
+              packageSpec: entry.name,
+              name: libName,
+              author: libAuthor,
+              description: libDesc,
+              version: libVersion,
+              versions: [libVersion],
+              isInstalled: true,
+              installedVersion: libVersion,
+              installSource: 'local_zip',
+            });
+          }
+        }
+      } catch (e) {
+        console.error('Error scanning lib/ folder:', e);
+      }
+    }
+
+    // Merge status with catalog
+    for (const lib of list) {
+      if (lib.installSource === 'builtin') continue;
+
+      for (const [depSpec, ver] of installedDeps.entries()) {
+        const cleanSpec = depSpec.toLowerCase();
+        if (
+          cleanSpec.includes(lib.id) ||
+          cleanSpec.includes(lib.packageSpec.toLowerCase()) ||
+          cleanSpec.includes(lib.name.toLowerCase())
+        ) {
+          lib.isInstalled = true;
+          lib.installedVersion = ver || lib.version;
+          if (ver && !lib.versions.includes(ver)) {
+            lib.versions.unshift(ver);
+          }
+          break;
+        }
+      }
+    }
+
+    // Append any extra local libraries found in lib/
+    for (const local of localLibraries) {
+      const existing = list.find((l) => l.name.toLowerCase() === local.name.toLowerCase());
+      if (existing) {
+        existing.isInstalled = true;
+        existing.installedVersion = local.version;
+        existing.installSource = 'local_zip';
+      } else {
+        list.push(local);
+      }
+    }
+
+    return list;
+  }
+
+  static parseDepLine(line, map) {
+    const parts = line.split('@').map((s) => s.trim());
+    const spec = parts[0];
+    let ver = parts[1] || '';
+    ver = ver.replace(/[\^~>=<]/g, '').trim();
+    if (spec) {
+      map.set(spec, ver);
+    }
+  }
+
+  /**
+   * Installs, upgrades, or downgrades a library in platformio.ini
+   */
+  static install({ projectDir, libId, packageSpec, version }) {
+    if (!projectDir || !fs.existsSync(projectDir)) {
+      throw new Error('No active project workspace directory found.');
+    }
+
+    const iniPath = path.join(projectDir, 'platformio.ini');
+    if (!fs.existsSync(iniPath)) {
+      throw new Error(`platformio.ini not found in: ${projectDir}`);
+    }
+
+    const catalogItem = this.CATALOG.find((c) => c.id === libId || c.packageSpec === packageSpec);
+    const targetSpec = packageSpec || (catalogItem ? catalogItem.packageSpec : libId);
+    const targetVersion = version || (catalogItem ? catalogItem.version : '1.0.0');
+    const fullDepEntry = `    ${targetSpec} @ ^${targetVersion}`;
+
+    let content = fs.readFileSync(iniPath, 'utf8');
+    const lines = content.split(/\r?\n/);
+    const newLines = [];
+    let inLibDeps = false;
+    let libDepsFound = false;
+    let depUpdated = false;
+
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      const trimmed = line.trim();
+
+      if (trimmed.startsWith('lib_deps')) {
+        inLibDeps = true;
+        libDepsFound = true;
+        newLines.push('lib_deps =');
+        continue;
+      }
+
+      if (inLibDeps) {
+        // Section header or non-indented assignment terminates lib_deps
+        if (trimmed.startsWith('[') || (line.length > 0 && !line.startsWith(' ') && !line.startsWith('\t') && trimmed.includes('='))) {
+          if (!depUpdated) {
+            newLines.push(fullDepEntry);
+            depUpdated = true;
+          }
+          inLibDeps = false;
+          newLines.push(line);
+        } else if (trimmed) {
+          // If this is the existing entry for the same package, replace it with the new version!
+          const depName = trimmed.split('@')[0].trim().toLowerCase();
+          const targetName = targetSpec.toLowerCase();
+          if (depName === targetName || depName.includes(libId) || targetName.includes(depName)) {
+            newLines.push(fullDepEntry);
+            depUpdated = true;
+          } else {
+            newLines.push(line);
+          }
+        }
+        continue;
+      }
+
+      newLines.push(line);
+    }
+
+    if (inLibDeps && !depUpdated) {
+      newLines.push(fullDepEntry);
+      depUpdated = true;
+    }
+
+    if (!libDepsFound) {
+      // Find [env:...] section to insert lib_deps
+      let envIdx = newLines.findIndex((l) => l.trim().startsWith('[env:'));
+      if (envIdx !== -1) {
+        newLines.splice(envIdx + 1, 0, 'lib_deps =', fullDepEntry);
+      } else {
+        newLines.push('', 'lib_deps =', fullDepEntry);
+      }
+      depUpdated = true;
+    }
+
+    fs.writeFileSync(iniPath, newLines.join('\n'), 'utf8');
+
+    return {
+      success: true,
+      libId,
+      packageSpec: targetSpec,
+      version: targetVersion,
+      platformioIni: iniPath,
+    };
+  }
+
+  /**
+   * Uninstalls a library from platformio.ini and lib/
+   */
+  static uninstall({ projectDir, libId, packageSpec, name }) {
+    if (!projectDir || !fs.existsSync(projectDir)) {
+      throw new Error('Project directory does not exist.');
+    }
+
+    // 1. Remove from platformio.ini if present
+    const iniPath = path.join(projectDir, 'platformio.ini');
+    if (fs.existsSync(iniPath)) {
+      const content = fs.readFileSync(iniPath, 'utf8');
+      const lines = content.split(/\r?\n/);
+      const newLines = [];
+      let inLibDeps = false;
+      const targetQuery = (packageSpec || libId || name || '').toLowerCase();
+
+      for (const line of lines) {
+        const trimmed = line.trim();
+        if (trimmed.startsWith('lib_deps')) {
+          inLibDeps = true;
+          newLines.push(line);
+          continue;
+        }
+
+        if (inLibDeps) {
+          if (trimmed.startsWith('[') || (line.length > 0 && !line.startsWith(' ') && !line.startsWith('\t') && trimmed.includes('='))) {
+            inLibDeps = false;
+            newLines.push(line);
+          } else if (trimmed) {
+            const low = trimmed.toLowerCase();
+            if (low.includes(targetQuery)) {
+              // Skip line to remove
+              continue;
+            } else {
+              newLines.push(line);
+            }
+          }
+          continue;
+        }
+
+        newLines.push(line);
+      }
+
+      fs.writeFileSync(iniPath, newLines.join('\n'), 'utf8');
+    }
+
+    // 2. Remove from lib/ folder if local
+    const libDir = path.join(projectDir, 'lib');
+    if (fs.existsSync(libDir)) {
+      const entries = fs.readdirSync(libDir);
+      const query = (name || libId || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+      for (const entry of entries) {
+        const clean = entry.toLowerCase().replace(/[^a-z0-9]/g, '');
+        if (clean === query || (query.length > 3 && clean.includes(query))) {
+          try {
+            fs.rmSync(path.join(libDir, entry), { recursive: true, force: true });
+          } catch (e) {}
+        }
+      }
+    }
+
+    return { success: true, libId };
+  }
+
+  /**
+   * Installs a library from a .ZIP file into project lib/
+   */
+  static installZip({ projectDir, zipFilePath }) {
+    if (!fs.existsSync(zipFilePath)) {
+      throw new Error(`ZIP archive not found: ${zipFilePath}`);
+    }
+
+    const libDir = path.join(projectDir, 'lib');
+    fs.mkdirSync(libDir, { recursive: true });
+
+    const zipBaseName = path.basename(zipFilePath, path.extname(zipFilePath)).replace(/[-_]master$/i, '');
+    const tempExtract = path.join(libDir, `_temp_${Date.now()}`);
+    fs.mkdirSync(tempExtract, { recursive: true });
+
+    // Extract using built-in Windows tar or PowerShell Expand-Archive
+    try {
+      execSync(`tar -xf "${zipFilePath}" -C "${tempExtract}"`, { windowsHide: true, stdio: 'ignore' });
+    } catch {
+      try {
+        execSync(
+          `powershell.exe -NoProfile -Command "Expand-Archive -Path '${zipFilePath}' -DestinationPath '${tempExtract}' -Force"`,
+          { windowsHide: true, stdio: 'ignore' }
+        );
+      } catch (err) {
+        try { fs.rmSync(tempExtract, { recursive: true, force: true }); } catch {}
+        throw new Error('Failed to extract ZIP archive: ' + err.message);
+      }
+    }
+
+    // Locate unzipped library directory
+    const extractedEntries = fs.readdirSync(tempExtract);
+    let finalSourceDir = tempExtract;
+    let detectedName = zipBaseName;
+
+    if (extractedEntries.length === 1 && fs.statSync(path.join(tempExtract, extractedEntries[0])).isDirectory()) {
+      finalSourceDir = path.join(tempExtract, extractedEntries[0]);
+      detectedName = extractedEntries[0].replace(/[-_]master$/i, '');
+    }
+
+    // Read library.properties if present
+    const propsPath = path.join(finalSourceDir, 'library.properties');
+    let libVersion = '1.0.0';
+    let libAuthor = 'ZIP Library';
+    let libDesc = `Imported from ${path.basename(zipFilePath)}`;
+
+    if (fs.existsSync(propsPath)) {
+      try {
+        const props = fs.readFileSync(propsPath, 'utf8');
+        const nameM = props.match(/^name=(.*)$/m);
+        const verM = props.match(/^version=(.*)$/m);
+        const authM = props.match(/^author=(.*)$/m);
+        const descM = props.match(/^(?:sentence|paragraph)=(.*)$/m);
+        if (nameM && nameM[1].trim()) detectedName = nameM[1].trim();
+        if (verM && verM[1].trim()) libVersion = verM[1].trim();
+        if (authM && authM[1].trim()) libAuthor = authM[1].trim();
+        if (descM && descM[1].trim()) libDesc = descM[1].trim();
+      } catch {}
+    }
+
+    // Clean destination directory in lib/
+    const safeFolderName = detectedName.replace(/[^a-zA-Z0-9._-]/g, '_');
+    const finalDestDir = path.join(libDir, safeFolderName);
+    if (fs.existsSync(finalDestDir)) {
+      fs.rmSync(finalDestDir, { recursive: true, force: true });
+    }
+
+    // Move from temp to final destination
+    fs.renameSync(finalSourceDir, finalDestDir);
+    try { fs.rmSync(tempExtract, { recursive: true, force: true }); } catch {}
+
+    return {
+      success: true,
+      name: detectedName,
+      folderName: safeFolderName,
+      version: libVersion,
+      author: libAuthor,
+      description: libDesc,
+      installedPath: finalDestDir,
+    };
+  }
+}
+
+module.exports = LibraryService;

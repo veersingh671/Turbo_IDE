@@ -29,4 +29,8 @@ export interface LibraryItem {
   isInstalled: boolean;
   installedVersion?: string;
   homepage?: string;
+  packageSpec?: string;
+  versions?: string[];
+  selectedVersion?: string;
+  installSource?: 'platformio' | 'local_zip' | 'builtin';
 }

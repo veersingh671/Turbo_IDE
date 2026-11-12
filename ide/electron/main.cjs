@@ -5,6 +5,7 @@ const { exec, spawn } = require('child_process');
 const util = require('util');
 const TurboEngine = require('./turboEngine.cjs');
 const InoConverter = require('./inoConverter.cjs');
+const LibraryService = require('./libraryService.cjs');
 
 const execAsync = util.promisify(exec);
 
@@ -81,6 +82,54 @@ ipcMain.on('window:close', () => {
   if (mainWindow) mainWindow.close();
 });
 
+// Helper: Directory Tree Walker for Workspace Explorer
+function readDirectoryTree(dirPath, rootDir = dirPath, depth = 0) {
+  if (depth > 5) return [];
+  if (!fs.existsSync(dirPath)) return [];
+  const entries = fs.readdirSync(dirPath, { withFileTypes: true });
+  const result = [];
+
+  const IGNORED = new Set([
+    '.git',
+    '.pio',
+    'node_modules',
+    'dist',
+    '.backup_firmware',
+    '.backup_arduino',
+    '.vscode',
+  ]);
+
+  const sorted = entries
+    .filter((e) => !IGNORED.has(e.name))
+    .sort((a, b) => {
+      if (a.isDirectory() && !b.isDirectory()) return -1;
+      if (!a.isDirectory() && b.isDirectory()) return 1;
+      return a.name.localeCompare(b.name);
+    });
+
+  for (const entry of sorted) {
+    const fullPath = path.join(dirPath, entry.name);
+    const relPath = path.relative(rootDir, fullPath).replace(/\\/g, '/');
+
+    if (entry.isDirectory()) {
+      result.push({
+        name: entry.name,
+        path: relPath,
+        isDirectory: true,
+        children: readDirectoryTree(fullPath, rootDir, depth + 1),
+      });
+    } else {
+      result.push({
+        name: entry.name,
+        path: relPath,
+        isDirectory: false,
+      });
+    }
+  }
+
+  return result;
+}
+
 // PlatformIO & Workspace IPC Backend handlers
 ipcMain.handle('project:open', async () => {
   const result = await dialog.showOpenDialog(mainWindow, {
@@ -89,7 +138,131 @@ ipcMain.handle('project:open', async () => {
   });
   if (result.canceled || result.filePaths.length === 0) return null;
   currentWorkspacePath = result.filePaths[0];
-  return currentWorkspacePath;
+  return {
+    success: true,
+    path: currentWorkspacePath,
+    name: path.basename(currentWorkspacePath),
+  };
+});
+
+ipcMain.handle('project:openFile', async () => {
+  const result = await dialog.showOpenDialog(mainWindow, {
+    properties: ['openFile'],
+    title: 'Open File or Arduino Sketch',
+    filters: [
+      {
+        name: 'All Supported (*.ino, *.cpp, *.h, *.ini, *.json)',
+        extensions: ['ino', 'cpp', 'c', 'h', 'hpp', 'ini', 'json', 'md', 'txt'],
+      },
+      { name: 'Arduino Sketches (*.ino)', extensions: ['ino'] },
+      { name: 'C/C++ Files (*.cpp, *.h)', extensions: ['cpp', 'c', 'h', 'hpp'] },
+      { name: 'All Files (*.*)', extensions: ['*'] },
+    ],
+  });
+  if (result.canceled || result.filePaths.length === 0) return null;
+  const filePath = result.filePaths[0];
+  const isIno = filePath.endsWith('.ino');
+  const content = fs.readFileSync(filePath, 'utf8');
+  return {
+    success: true,
+    path: filePath,
+    name: path.basename(filePath),
+    isIno,
+    content,
+    dir: path.dirname(filePath),
+  };
+});
+
+ipcMain.handle('project:create', async (event, { name, board, framework, location } = {}) => {
+  try {
+    const projName = (name || 'My_Embedded_Project').trim().replace(/[^a-zA-Z0-9_-]/g, '_');
+    const baseDir = location || path.dirname(currentWorkspacePath);
+    const targetDir = path.join(baseDir, projName);
+
+    const profile = InoConverter.BOARD_PROFILES[board] || InoConverter.BOARD_PROFILES.esp32dev;
+
+    fs.mkdirSync(path.join(targetDir, 'src'), { recursive: true });
+    fs.mkdirSync(path.join(targetDir, 'include'), { recursive: true });
+    fs.mkdirSync(path.join(targetDir, 'lib'), { recursive: true });
+
+    const mainCpp = `/**\n * ${projName} - Embedded Firmware\n * Target: ${profile.name}\n */\n#include <Arduino.h>\n#include "project_config.h"\n\nvoid setup() {\n  Serial.begin(${profile.monitorSpeed});\n  delay(1000);\n  Serial.println("[SYSTEM] ${projName} initialized successfully.");\n}\n\nvoid loop() {\n  // Put your recurring loop tasks here:\n  delay(1000);\n}\n`;
+    fs.writeFileSync(path.join(targetDir, 'src', 'main.cpp'), mainCpp, 'utf8');
+
+    const configH = `/**\n * Configuration Header\n */\n#ifndef PROJECT_CONFIG_H\n#define PROJECT_CONFIG_H\n\n#define TURBO_IDE_FIRMWARE 1\n#define SERIAL_BAUD_RATE ${profile.monitorSpeed}\n\n#endif // PROJECT_CONFIG_H\n`;
+    fs.writeFileSync(path.join(targetDir, 'include', 'project_config.h'), configH, 'utf8');
+
+    const ini = `[platformio]\ndefault_envs = ${profile.board}\nsrc_dir = src\ninclude_dir = include\n\n[env:${profile.board}]\nplatform = ${profile.platform}\nboard = ${profile.board}\nframework = ${profile.framework}\nupload_speed = ${profile.uploadSpeed}\nmonitor_speed = ${profile.monitorSpeed}\nbuild_flags = \n    -std=gnu++17\n    -Iinclude\n    -Isrc\n`;
+    fs.writeFileSync(path.join(targetDir, 'platformio.ini'), ini, 'utf8');
+
+    currentWorkspacePath = targetDir;
+    return {
+      success: true,
+      path: targetDir,
+      name: projName,
+      board: profile.name,
+      environment: profile.board,
+    };
+  } catch (err) {
+    return { success: false, error: err.message };
+  }
+});
+
+// File System Workspace IPC Handlers
+ipcMain.handle('fs:readTree', async (event, customPath) => {
+  try {
+    const target = customPath || currentWorkspacePath;
+    if (!fs.existsSync(target)) {
+      return { success: false, error: 'Directory does not exist' };
+    }
+    const tree = readDirectoryTree(target, target);
+    return { success: true, tree, rootPath: target, rootName: path.basename(target) };
+  } catch (err) {
+    return { success: false, error: err.message };
+  }
+});
+
+ipcMain.handle('fs:readFile', async (event, relativeOrAbsPath) => {
+  try {
+    const fullPath = path.isAbsolute(relativeOrAbsPath)
+      ? relativeOrAbsPath
+      : path.join(currentWorkspacePath, relativeOrAbsPath);
+    if (!fs.existsSync(fullPath)) {
+      return { success: false, error: 'File does not exist: ' + relativeOrAbsPath };
+    }
+    const content = fs.readFileSync(fullPath, 'utf8');
+    return { success: true, content, path: relativeOrAbsPath };
+  } catch (err) {
+    return { success: false, error: err.message };
+  }
+});
+
+ipcMain.handle('fs:writeFile', async (event, { path: filePath, content }) => {
+  try {
+    const fullPath = path.isAbsolute(filePath)
+      ? filePath
+      : path.join(currentWorkspacePath, filePath);
+    fs.mkdirSync(path.dirname(fullPath), { recursive: true });
+    fs.writeFileSync(fullPath, content, 'utf8');
+    return { success: true, path: filePath };
+  } catch (err) {
+    return { success: false, error: err.message };
+  }
+});
+
+ipcMain.handle('fs:createFile', async (event, { path: filePath, initialContent = '' }) => {
+  try {
+    const fullPath = path.isAbsolute(filePath)
+      ? filePath
+      : path.join(currentWorkspacePath, filePath);
+    if (fs.existsSync(fullPath)) {
+      return { success: false, error: 'File already exists: ' + filePath };
+    }
+    fs.mkdirSync(path.dirname(fullPath), { recursive: true });
+    fs.writeFileSync(fullPath, initialContent, 'utf8');
+    return { success: true, path: filePath };
+  } catch (err) {
+    return { success: false, error: err.message };
+  }
 });
 
 ipcMain.handle('project:getCurrentPath', async () => {
@@ -157,6 +330,54 @@ ipcMain.handle('project:clean', async () => {
   }
 });
 
+ipcMain.handle('project:convertIno', async (event, { inoPath, targetEnv, asNewProject = true, destinationDir } = {}) => {
+  try {
+    let targetIno = inoPath;
+    if (!targetIno) {
+      const result = await dialog.showOpenDialog(mainWindow, {
+        properties: ['openFile'],
+        title: 'Select Arduino .ino Sketch to Convert into Project',
+        filters: [{ name: 'Arduino Sketch (*.ino)', extensions: ['ino'] }],
+      });
+      if (result.canceled || result.filePaths.length === 0) {
+        return { canceled: true };
+      }
+      targetIno = result.filePaths[0];
+    }
+
+    const conversionResult = InoConverter.convert({
+      inoPath: targetIno,
+      projectDir: asNewProject ? null : currentWorkspacePath,
+      targetEnv,
+      overwrite: false,
+      asNewProject,
+      destinationDir: destinationDir || null,
+      isolateSketch: !asNewProject,
+    });
+
+    if (asNewProject && conversionResult.projectDir) {
+      currentWorkspacePath = conversionResult.projectDir;
+    }
+
+    return {
+      success: true,
+      ...conversionResult,
+      currentWorkspacePath,
+    };
+  } catch (err) {
+    return { success: false, error: err.message };
+  }
+});
+
+ipcMain.handle('project:restoreFirmware', async () => {
+  try {
+    const restoreResult = InoConverter.restorePreviousFirmware(currentWorkspacePath);
+    return { success: true, ...restoreResult };
+  } catch (err) {
+    return { success: false, error: err.message };
+  }
+});
+
 ipcMain.handle('serial:list', async () => {
   return [
     { port: 'COM5', manufacturer: 'Silicon Labs', description: 'CP210x USB to UART Bridge' },
@@ -173,8 +394,66 @@ ipcMain.handle('serial:disconnect', async () => {
   return { disconnected: true };
 });
 
-ipcMain.handle('library:install', async (event, lib) => {
-  return { installed: true, lib };
+ipcMain.handle('library:list', async () => {
+  try {
+    const list = LibraryService.getLibraries(currentWorkspacePath);
+    return { success: true, libraries: list };
+  } catch (err) {
+    return { success: false, error: err.message, libraries: [] };
+  }
+});
+
+ipcMain.handle('library:install', async (event, { libId, packageSpec, version }) => {
+  try {
+    const res = LibraryService.install({
+      projectDir: currentWorkspacePath,
+      libId,
+      packageSpec,
+      version,
+    });
+    return { success: true, ...res };
+  } catch (err) {
+    return { success: false, error: err.message };
+  }
+});
+
+ipcMain.handle('library:uninstall', async (event, { libId, packageSpec, name }) => {
+  try {
+    const res = LibraryService.uninstall({
+      projectDir: currentWorkspacePath,
+      libId,
+      packageSpec,
+      name,
+    });
+    return { success: true, ...res };
+  } catch (err) {
+    return { success: false, error: err.message };
+  }
+});
+
+ipcMain.handle('library:installZip', async (event, { zipFilePath } = {}) => {
+  try {
+    let targetZip = zipFilePath;
+    if (!targetZip) {
+      const result = await dialog.showOpenDialog(mainWindow, {
+        properties: ['openFile'],
+        title: 'Select Arduino Library ZIP Archive',
+        filters: [{ name: 'Arduino Library (*.zip)', extensions: ['zip'] }],
+      });
+      if (result.canceled || result.filePaths.length === 0) {
+        return { canceled: true };
+      }
+      targetZip = result.filePaths[0];
+    }
+
+    const res = LibraryService.installZip({
+      projectDir: currentWorkspacePath,
+      zipFilePath: targetZip,
+    });
+    return { success: true, ...res };
+  } catch (err) {
+    return { success: false, error: err.message };
+  }
 });
 
 // =========================================================

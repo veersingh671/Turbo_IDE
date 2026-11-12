@@ -2,11 +2,27 @@ const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('ideBackend', {
   openProject: () => ipcRenderer.invoke('project:open'),
+  openFile: () => ipcRenderer.invoke('project:openFile'),
+  createProject: (params) => ipcRenderer.invoke('project:create', params),
   getCurrentProjectPath: () => ipcRenderer.invoke('project:getCurrentPath'),
   setProjectPath: (path) => ipcRenderer.invoke('project:setPath', path),
   buildProject: (env) => ipcRenderer.invoke('project:build', env),
   uploadFirmware: (env, port) => ipcRenderer.invoke('project:upload', { env, port }),
   cleanProject: () => ipcRenderer.invoke('project:clean'),
+  convertIno: (params) => {
+    // Support both legacy (inoPath, targetEnv) and modern object config
+    if (typeof params === 'string') {
+      return ipcRenderer.invoke('project:convertIno', { inoPath: params });
+    }
+    return ipcRenderer.invoke('project:convertIno', params || {});
+  },
+  restoreFirmware: () => ipcRenderer.invoke('project:restoreFirmware'),
+  fs: {
+    readTree: (customPath) => ipcRenderer.invoke('fs:readTree', customPath),
+    readFile: (path) => ipcRenderer.invoke('fs:readFile', path),
+    writeFile: (path, content) => ipcRenderer.invoke('fs:writeFile', { path, content }),
+    createFile: (path, initialContent) => ipcRenderer.invoke('fs:createFile', { path, initialContent }),
+  },
   onBuildLog: (callback) => {
     const listener = (event, data) => callback(data);
     ipcRenderer.on('project:build-log', listener);
@@ -20,6 +36,12 @@ contextBridge.exposeInMainWorld('ideBackend', {
   listSerialPorts: () => ipcRenderer.invoke('serial:list'),
   connectSerial: (port, baudRate) => ipcRenderer.invoke('serial:connect', { port, baudRate }),
   disconnectSerial: () => ipcRenderer.invoke('serial:disconnect'),
+  library: {
+    list: () => ipcRenderer.invoke('library:list'),
+    install: (params) => ipcRenderer.invoke('library:install', params),
+    uninstall: (params) => ipcRenderer.invoke('library:uninstall', params),
+    installZip: (params) => ipcRenderer.invoke('library:installZip', params),
+  },
   installLibrary: (lib) => ipcRenderer.invoke('library:install', lib),
   windowMinimize: () => ipcRenderer.send('window:minimize'),
   windowMaximize: () => ipcRenderer.send('window:maximize'),

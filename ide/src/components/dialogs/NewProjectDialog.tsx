@@ -1,23 +1,34 @@
 import React, { useState } from 'react';
 import { useAppStore } from '../../stores/appStore';
 import { useProjectStore } from '../../stores/projectStore';
+import { useEditorStore } from '../../stores/editorStore';
 import { Button } from '../common/Button';
 import { FolderGit2, X } from 'lucide-react';
 import { notificationService } from '../../services/notificationService';
 
 export const NewProjectDialog: React.FC = () => {
   const { newProjectModalOpen, setNewProjectModalOpen } = useAppStore();
-  const { setBoardConfig } = useProjectStore();
+  const { createNewProject } = useProjectStore();
+  const { openFileFromDisk } = useEditorStore();
   const [name, setName] = useState('My_ESP32_Firmware');
-  const [board, setBoard] = useState('ESP32 Dev Module');
+  const [board, setBoard] = useState('esp32dev');
   const [framework, setFramework] = useState('Arduino');
 
   if (!newProjectModalOpen) return null;
 
-  const handleCreate = () => {
-    setBoardConfig({ board, framework, environment: board.toLowerCase().replace(/[^a-z0-9]/g, '') });
-    notificationService.success(`Created project "${name}" for ${board}`);
-    setNewProjectModalOpen(false);
+  const handleCreate = async () => {
+    try {
+      const res = await createNewProject({ name, board, framework });
+      if (res && res.success) {
+        notificationService.success(`Created project "${res.name}" for ${res.board}!`);
+        await openFileFromDisk('src/main.cpp');
+        setNewProjectModalOpen(false);
+      } else {
+        notificationService.error(res?.error || 'Failed to create project');
+      }
+    } catch (e: any) {
+      notificationService.error(e.message);
+    }
   };
 
   return (
@@ -79,11 +90,11 @@ export const NewProjectDialog: React.FC = () => {
               Microcontroller Board
             </label>
             <select value={board} onChange={(e) => setBoard(e.target.value)} style={{ width: '100%' }}>
-              <option value="ESP32 Dev Module">ESP32 Dev Module (Espressif)</option>
-              <option value="ESP32-S3 DevKitC-1">ESP32-S3 DevKitC-1</option>
-              <option value="Arduino Uno">Arduino Uno (ATmega328P)</option>
-              <option value="Arduino Nano RP2040 Connect">Arduino Nano RP2040 Connect</option>
-              <option value="STM32 BluePill (F103C8)">STM32 BluePill (F103C8)</option>
+              <option value="esp32dev">ESP32 Dev Module (Espressif)</option>
+              <option value="esp32-s3-devkitc-1">ESP32-S3 DevKitC-1</option>
+              <option value="uno">Arduino Uno (ATmega328P)</option>
+              <option value="pico">Raspberry Pi Pico (RP2040)</option>
+              <option value="bluepill_f103c8">STM32 BluePill (F103C8)</option>
             </select>
           </div>
 

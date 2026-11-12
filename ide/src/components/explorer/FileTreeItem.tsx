@@ -21,7 +21,7 @@ interface FileTreeItemProps {
 
 export const FileTreeItem: React.FC<FileTreeItemProps> = ({ item, depth = 0 }) => {
   const [isOpen, setIsOpen] = useState(true);
-  const { activeFilePath, openFile } = useEditorStore();
+  const { activeFilePath, openFileFromDisk } = useEditorStore();
 
   const isSelected = activeFilePath === item.path;
 
@@ -54,12 +54,7 @@ export const FileTreeItem: React.FC<FileTreeItemProps> = ({ item, depth = 0 }) =
     if (item.isDirectory) {
       setIsOpen(!isOpen);
     } else {
-      openFile({
-        path: item.path,
-        name: item.name,
-        language: item.name.endsWith('.ini') ? 'ini' : item.name.endsWith('.json') ? 'json' : 'cpp',
-        content: `// Source file: ${item.path}\n`,
-      });
+      openFileFromDisk(item.path);
     }
   };
 

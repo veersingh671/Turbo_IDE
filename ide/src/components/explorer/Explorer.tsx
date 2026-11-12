@@ -1,10 +1,11 @@
-import React, { useState } from 'react';
+import React, { useEffect } from 'react';
 import { ExplorerToolbar } from './ExplorerToolbar';
 import { FileTreeItem } from './FileTreeItem';
 import { FileTreeItemData } from '../../types/editor';
+import { useProjectStore } from '../../stores/projectStore';
 import { notificationService } from '../../services/notificationService';
 
-const WORKSPACE_FILE_TREE: FileTreeItemData[] = [
+const FALLBACK_FILE_TREE: FileTreeItemData[] = [
   {
     name: 'include',
     path: 'include',
@@ -56,10 +57,17 @@ const WORKSPACE_FILE_TREE: FileTreeItemData[] = [
 ];
 
 export const Explorer: React.FC = () => {
-  const [treeData] = useState<FileTreeItemData[]>(WORKSPACE_FILE_TREE);
+  const { fileTree, loadFileTree, projectPath, projectName } = useProjectStore();
+
+  useEffect(() => {
+    loadFileTree();
+  }, [projectPath]);
+
+  const treeData = fileTree.length > 0 ? fileTree : FALLBACK_FILE_TREE;
 
   const handleRefresh = () => {
-    notificationService.info('File tree refreshed');
+    loadFileTree();
+    notificationService.info(`Refreshed ${projectName} workspace`);
   };
 
   const handleCollapseAll = () => {
@@ -68,6 +76,23 @@ export const Explorer: React.FC = () => {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
+      <div
+        style={{
+          padding: '6px 12px',
+          fontSize: '11px',
+          fontWeight: 600,
+          color: 'var(--text-secondary)',
+          borderBottom: '1px solid var(--border-secondary)',
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          backgroundColor: 'rgba(255, 255, 255, 0.02)',
+        }}
+      >
+        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+          PROJECT: <strong style={{ color: 'var(--text-primary)' }}>{projectName}</strong>
+        </span>
+      </div>
       <ExplorerToolbar onCollapseAll={handleCollapseAll} onRefresh={handleRefresh} />
       <div style={{ flex: 1, overflowY: 'auto', padding: '4px 0' }}>
         {treeData.map((item) => (

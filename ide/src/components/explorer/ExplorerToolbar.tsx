@@ -1,8 +1,10 @@
 import React from 'react';
-import { FilePlus, FolderPlus, RefreshCw, ChevronsDownUp, Github } from 'lucide-react';
+import { FilePlus, RefreshCw, ChevronsDownUp, Github } from 'lucide-react';
 import { IconButton } from '../common/IconButton';
 import { notificationService } from '../../services/notificationService';
 import { useAppStore } from '../../stores/appStore';
+import { useProjectStore } from '../../stores/projectStore';
+import { useEditorStore } from '../../stores/editorStore';
 
 interface ExplorerToolbarProps {
   onCollapseAll: () => void;
@@ -11,6 +13,16 @@ interface ExplorerToolbarProps {
 
 export const ExplorerToolbar: React.FC<ExplorerToolbarProps> = ({ onCollapseAll, onRefresh }) => {
   const { setGitModalOpen } = useAppStore();
+  const { projectName } = useProjectStore();
+  const { createNewFileTab } = useEditorStore();
+
+  const handleNewFile = async () => {
+    const filename = window.prompt('Enter new file name (e.g. config.h, my_sensor.cpp):', 'new_file.cpp');
+    if (filename && filename.trim()) {
+      await createNewFileTab(filename.trim());
+      notificationService.success(`Created file ${filename.trim()}`);
+    }
+  };
 
   return (
     <div
@@ -22,7 +34,7 @@ export const ExplorerToolbar: React.FC<ExplorerToolbarProps> = ({ onCollapseAll,
         borderBottom: '1px solid var(--border-secondary)',
       }}
     >
-      <span className="text-sidebar-heading">EXPLORER: IOT_BOX</span>
+      <span className="text-sidebar-heading">FILES: {projectName}</span>
       <div style={{ display: 'flex', alignItems: 'center', gap: '2px' }}>
         <IconButton
           size="sm"
@@ -34,13 +46,7 @@ export const ExplorerToolbar: React.FC<ExplorerToolbarProps> = ({ onCollapseAll,
           size="sm"
           title="New File"
           icon={<FilePlus size={14} />}
-          onClick={() => notificationService.info('New file created in workspace')}
-        />
-        <IconButton
-          size="sm"
-          title="New Folder"
-          icon={<FolderPlus size={14} />}
-          onClick={() => notificationService.info('New folder created')}
+          onClick={handleNewFile}
         />
         <IconButton
           size="sm"

@@ -22,7 +22,11 @@ function printHelp() {
   console.log('COMMANDS:');
   console.log('  \x1b[33mbuild\x1b[0m   [env]                Compile firmware at flash speed (Ninja multi-core)');
   console.log('  \x1b[33mupload\x1b[0m  [env] [port]         Upload compiled firmware to target microcontroller');
-  console.log('  \x1b[33mconvert\x1b[0m <file.ino> [--board] Convert single Arduino .ino sketch into Turbo IDE structure');
+  console.log('  \x1b[33mconvert\x1b[0m <file.ino> [flags]  Convert Arduino .ino sketch into standalone project');
+  console.log('                               --board <target>   (e.g., esp32dev, uno, pico, bluepill_f103c8)');
+  console.log('                               --out <dir>        (create project inside specific folder)');
+  console.log('                               --inplace          (transpile in current workspace)');
+  console.log('  \x1b[33mrestore\x1b[0m                      Restore original multi-file firmware if archived');
   console.log('  \x1b[33mclean\x1b[0m                        Clear build artifacts and temporary objects');
   console.log('  \x1b[33mboards\x1b[0m                       List supported microcontroller targets');
   console.log('  \x1b[33minfo\x1b[0m                         Inspect installed toolchains and Ninja engine\n');
@@ -97,6 +101,15 @@ async function main() {
         selectedBoard = args[boardFlagIdx + 1];
       }
 
+      let outDir = null;
+      const outFlagIdx = args.indexOf('--out');
+      if (outFlagIdx !== -1 && args[outFlagIdx + 1]) {
+        outDir = path.resolve(projectDir, args[outFlagIdx + 1]);
+      }
+
+      const isInplace = args.includes('--inplace');
+      const asNewProject = !isInplace;
+
       console.log(`\x1b[34m[CONVERTER]\x1b[0m Analyzing Arduino sketch: ${inoTarget}...`);
       try {
         const fullInoPath = path.resolve(projectDir, inoTarget);
@@ -104,22 +117,48 @@ async function main() {
           inoPath: fullInoPath,
           projectDir,
           targetEnv: selectedBoard,
-          overwrite: false
+          overwrite: false,
+          asNewProject,
+          destinationDir: outDir,
+          isolateSketch: isInplace,
         });
 
         console.log(`\x1b[32m✓ Analyzed and converted successfully!\x1b[0m`);
+        console.log(`  - Target Project Directory: \x1b[1m${result.projectDir}\x1b[0m`);
         console.log(`  - Target Board Profile: \x1b[1m${result.boardProfile.name}\x1b[0m (${result.boardProfile.platform})`);
         console.log(`  - Forward Prototypes Created: \x1b[33m${result.prototypesExtracted}\x1b[0m`);
         if (result.prototypesExtracted > 0) {
           result.prototypesList.forEach(p => console.log(`      • ${p}`));
         }
+        if (result.detectedLibraries && result.detectedLibraries.length > 0) {
+          console.log(`  - Auto-detected Libraries (${result.detectedLibraries.length}):`);
+          result.detectedLibraries.forEach(l => console.log(`      • \x1b[35m${l}\x1b[0m`));
+        }
         console.log(`  - Output Source: ${result.createdMainCpp}`);
         console.log(`  - PlatformIO Config: ${result.platformioIniCreated ? 'Generated' : 'Preserved'}`);
         console.log(`  - Original Backup: ${result.backupPath}\n`);
         console.log(`\x1b[1m\x1b[32mProject is now ready for flash-speed compilation with:\x1b[0m`);
+        if (asNewProject) {
+          console.log(`  cd "${result.projectDir}"`);
+        }
         console.log(`  \x1b[36mturbo-embed build\x1b[0m\n`);
       } catch (err) {
         console.error('\x1b[31m[CONVERSION ERROR]\x1b[0m', err.message);
+        process.exit(1);
+      }
+      break;
+    }
+
+    case 'restore': {
+      printBanner();
+      console.log('\x1b[34m[RESTORE]\x1b[0m Checking for previous firmware archive...');
+      try {
+        const result = InoConverter.restorePreviousFirmware(projectDir);
+        console.log(`\x1b[32m✓ Original multi-file firmware restored successfully!\x1b[0m`);
+        console.log(`  Restored from: ${result.restoredFrom}`);
+        console.log(`\nRun \x1b[36mturbo-embed build\x1b[0m to compile full firmware.`);
+      } catch (err) {
+        console.error('\x1b[31m[RESTORE FAILED]\x1b[0m', err.message);
         process.exit(1);
       }
       break;

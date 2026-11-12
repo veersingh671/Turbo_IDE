@@ -21,6 +21,7 @@ import {
 import { DropdownMenu, MenuItemConfig } from '../menus/DropdownMenu';
 import { useAppStore } from '../../stores/appStore';
 import { useProjectStore } from '../../stores/projectStore';
+import { useEditorStore } from '../../stores/editorStore';
 import { usePanelStore } from '../../stores/panelStore';
 import { useSettingsStore } from '../../stores/settingsStore';
 import { useGitStore } from '../../stores/gitStore';
@@ -42,7 +43,27 @@ export const TitleBar: React.FC = () => {
     setSidebarVisible,
   } = useAppStore();
 
-  const { projectName, boardConfig, buildProgress, startBuild, startUpload, cleanBuild } = useProjectStore();
+  const {
+    projectName,
+    boardConfig,
+    buildProgress,
+    startBuild,
+    startUpload,
+    cleanBuild,
+    convertInoSketch,
+    restoreOriginalFirmware,
+    openProjectFolder,
+    installZipLibrary,
+  } = useProjectStore();
+
+  const {
+    activeFilePath,
+    openFile,
+    openFileFromDisk,
+    saveFile,
+    saveAll,
+    createNewFileTab,
+  } = useEditorStore();
   const isBuilding = buildProgress.status === 'building';
   const isUploading = buildProgress.status === 'uploading';
   const { remoteUrl, branch, push, pull, fetch, commit } = useGitStore();
@@ -50,13 +71,132 @@ export const TitleBar: React.FC = () => {
   const { theme, setTheme } = useSettingsStore();
 
   const fileMenuItems: MenuItemConfig[] = [
-    { label: 'New File', shortcut: 'Ctrl+N', action: () => notificationService.info('New file created') },
-    { label: 'New Project...', action: () => setNewProjectModalOpen(true) },
+    {
+      label: 'New File',
+      shortcut: 'Ctrl+N',
+      action: async () => {
+        await createNewFileTab();
+        notificationService.info('Created new file tab');
+      },
+    },
+    { label: 'New Embedded Project...', action: () => setNewProjectModalOpen(true) },
+    { isSeparator: true },
+    {
+      label: 'Open File / Sketch...',
+      shortcut: 'Ctrl+Shift+O',
+      action: async () => {
+        const ide = (window as any).ideBackend;
+        if (ide && ide.openFile) {
+          const file = await ide.openFile();
+          if (file && file.path) {
+            if (file.isIno) {
+              openFile({
+                path: file.path,
+                name: file.name,
+                language: 'cpp',
+                content: file.content,
+                isDirty: false,
+              });
+              notificationService.info(
+                `Opened sketch ${file.name}. Click "Convert Arduino .ino Sketch" to compile as independent project!`
+              );
+            } else {
+              await openFileFromDisk(file.path);
+              notificationService.success(`Opened ${file.name}`);
+            }
+          }
+        }
+      },
+    },
+    {
+      label: 'Open Folder / Project...',
+      shortcut: 'Ctrl+O',
+      action: async () => {
+        const res = await openProjectFolder();
+        if (res && res.path) {
+          notificationService.success(`Switched active project to ${res.name}`);
+          await openFileFromDisk('src/main.cpp');
+        }
+      },
+    },
+    { isSeparator: true },
+    {
+      label: 'Convert Arduino .ino into New Project...',
+      action: async () => {
+        const res = await convertInoSketch({ asNewProject: true });
+        if (res && res.success) {
+          notificationService.success(
+            `Created standalone project "${res.projectName}" for ${res.boardProfile?.name || 'ESP32'}!`
+          );
+          await openFileFromDisk('src/main.cpp');
+        } else if (res && !res.canceled) {
+          notificationService.error(res.error || 'Conversion failed');
+        }
+      },
+    },
+    {
+      label: 'Convert Arduino .ino into Current Workspace',
+      action: async () => {
+        const res = await convertInoSketch({ asNewProject: false });
+        if (res && res.success) {
+          notificationService.success(
+            `Transpiled sketch into current workspace! ${res.prototypesExtracted} prototypes generated.`
+          );
+          await openFileFromDisk('src/main.cpp');
+        } else if (res && !res.canceled) {
+          notificationService.error(res.error || 'Conversion failed');
+        }
+      },
+    },
+    {
+      label: 'Add .ZIP Library (Arduino standard)...',
+      action: async () => {
+        try {
+          const res = await installZipLibrary();
+          if (res && res.success) {
+            notificationService.success(`Installed library "${res.name}" v${res.version} into lib/!`);
+          } else if (res && !res.canceled) {
+            notificationService.error(res.error || 'Failed to install ZIP library');
+          }
+        } catch (e: any) {
+          notificationService.error(e.message);
+        }
+      },
+    },
+    { isSeparator: true },
+    {
+      label: 'Restore Original Multi-File Firmware',
+      action: async () => {
+        const res = await restoreOriginalFirmware();
+        if (res && res.success) {
+          notificationService.success('Restored original firmware files from archive!');
+          await openFileFromDisk('src/main.cpp');
+        } else {
+          notificationService.error(res?.error || 'No firmware archive found to restore');
+        }
+      },
+    },
+    { isSeparator: true },
     { label: 'Clone from GitHub...', action: () => setGitModalOpen(true, 'clone') },
     { isSeparator: true },
-    { label: 'Open Folder / Project...', shortcut: 'Ctrl+O', action: () => notificationService.info('Open Project dialog') },
-    { label: 'Save', shortcut: 'Ctrl+S', action: () => notificationService.success('File saved') },
-    { label: 'Save All', shortcut: 'Ctrl+Shift+S', action: () => notificationService.success('All files saved') },
+    {
+      label: 'Save',
+      shortcut: 'Ctrl+S',
+      action: async () => {
+        if (activeFilePath) {
+          await saveFile(activeFilePath);
+          notificationService.success('File saved');
+        }
+      },
+    },
+    {
+      label: 'Save All',
+      shortcut: 'Ctrl+Shift+S',
+      action: async () => {
+        await saveAll();
+        notificationService.success('All open files saved');
+      },
+    },
     { isSeparator: true },
     { label: 'Preferences: Settings', shortcut: 'Ctrl+,', action: () => setSettingsModalOpen(true) },
   ];
@@ -130,11 +270,22 @@ export const TitleBar: React.FC = () => {
 
   const buildMenuItems: MenuItemConfig[] = [
     {
-      label: 'Build Firmware (PlatformIO)',
+      label: 'Build Firmware (Turbo Ninja)',
       shortcut: 'Ctrl+Shift+B',
       action: async () => {
         setActiveTab('build');
         await startBuild();
+      },
+    },
+    {
+      label: 'Convert Arduino .ino Sketch...',
+      action: async () => {
+        const res = await convertInoSketch();
+        if (res && res.success) {
+          notificationService.success(`Converted ${res.boardProfile.name} sketch! Generated ${res.prototypesExtracted} prototypes.`);
+        } else if (res && !res.canceled) {
+          notificationService.error(res.error || 'Conversion failed');
+        }
       },
     },
     {

@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { BoardConfig, BuildProgress, LibraryItem } from '../types/project';
+import { FileTreeItemData } from '../types/editor';
 
 interface ProjectStore {
   projectName: string;
@@ -7,12 +8,22 @@ interface ProjectStore {
   boardConfig: BoardConfig;
   buildProgress: BuildProgress;
   libraries: LibraryItem[];
+  fileTree: FileTreeItemData[];
+  setProjectPath: (path: string, name?: string) => void;
   setBoardConfig: (config: Partial<BoardConfig>) => void;
   startBuild: () => Promise<void>;
   startUpload: () => Promise<void>;
   cleanBuild: () => Promise<void>;
-  installLibrary: (id: string) => Promise<void>;
-  uninstallLibrary: (id: string) => Promise<void>;
+  openProjectFolder: () => Promise<any>;
+  createNewProject: (params: { name: string; board: string; framework: string; location?: string }) => Promise<any>;
+  convertInoSketch: (options?: { inoPath?: string; asNewProject?: boolean; targetEnv?: string; destinationDir?: string } | string) => Promise<any>;
+  restoreOriginalFirmware: () => Promise<any>;
+  loadFileTree: () => Promise<void>;
+  loadLibraries: () => Promise<void>;
+  setLibraryVersion: (id: string, version: string) => void;
+  installLibrary: (id: string, version?: string) => Promise<any>;
+  uninstallLibrary: (id: string) => Promise<any>;
+  installZipLibrary: (zipFilePath?: string) => Promise<any>;
 }
 
 const DEFAULT_BOARD_CONFIG: BoardConfig = {
@@ -76,6 +87,7 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
   projectName: 'IOT_BOX_FIRMWARE',
   projectPath: 'C:/Users/chira/OneDrive/Desktop/IOT_BOX_FIRMWARE',
   boardConfig: DEFAULT_BOARD_CONFIG,
+  fileTree: [],
   buildProgress: {
     status: 'idle',
     stage: 'Ready',
@@ -89,8 +101,63 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
   },
   libraries: DEFAULT_LIBRARIES,
 
+  setProjectPath: (projectPath: string, name?: string) => {
+    const projectName = name || projectPath.split(/[/\\]/).pop() || 'Project';
+    set({ projectPath, projectName });
+    get().loadFileTree();
+    get().loadLibraries();
+  },
+
   setBoardConfig: (config) =>
     set((state) => ({ boardConfig: { ...state.boardConfig, ...config } })),
+
+  loadFileTree: async () => {
+    const ide = (window as any).ideBackend;
+    if (ide && ide.fs && ide.fs.readTree) {
+      try {
+        const res = await ide.fs.readTree(get().projectPath);
+        if (res && res.success && res.tree) {
+          set({ fileTree: res.tree });
+        }
+      } catch (err) {
+        console.error('Failed to load file tree:', err);
+      }
+    }
+  },
+
+  openProjectFolder: async () => {
+    const ide = (window as any).ideBackend;
+    if (ide && ide.openProject) {
+      const res = await ide.openProject();
+      if (res && res.path) {
+        get().setProjectPath(res.path, res.name);
+        return res;
+      }
+    }
+    return null;
+  },
+
+  createNewProject: async (params) => {
+    const ide = (window as any).ideBackend;
+    if (ide && ide.createProject) {
+      const res = await ide.createProject(params);
+      if (res && res.success) {
+        get().setProjectPath(res.path, res.name);
+        if (res.board) {
+          set((state) => ({
+            boardConfig: {
+              ...state.boardConfig,
+              board: res.board,
+              environment: res.environment || 'esp32dev',
+            },
+          }));
+        }
+        return res;
+      }
+      return res;
+    }
+    return { success: false, error: 'Backend not available' };
+  },
 
   startBuild: async () => {
     set({
@@ -243,19 +310,153 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
     }));
   },
 
-  installLibrary: async (id: string) => {
+  convertInoSketch: async (options?: { inoPath?: string; asNewProject?: boolean; targetEnv?: string; destinationDir?: string } | string) => {
+    const ide = (window as any).ideBackend;
+    if (ide && ide.convertIno) {
+      let params: any = {};
+      if (typeof options === 'string') {
+        params = { inoPath: options, asNewProject: true, targetEnv: get().boardConfig.environment };
+      } else if (options && typeof options === 'object') {
+        params = {
+          asNewProject: options.asNewProject !== false,
+          targetEnv: options.targetEnv || get().boardConfig.environment,
+          ...options,
+        };
+      } else {
+        params = { asNewProject: true, targetEnv: get().boardConfig.environment };
+      }
+
+      const res = await ide.convertIno(params);
+      if (res && res.success) {
+        if (res.isNewProject && res.projectDir) {
+          get().setProjectPath(res.projectDir, res.projectName);
+        } else {
+          get().loadFileTree();
+        }
+
+        set((state) => ({
+          buildProgress: {
+            ...state.buildProgress,
+            logs: [
+              ...state.buildProgress.logs,
+              `[InoConverter] Successfully converted ${res.originalIno} to ${res.createdMainCpp}`,
+              `[InoConverter] Target: ${res.boardProfile?.name || 'ESP32'} (${res.prototypesExtracted} prototypes generated)`,
+              res.isNewProject ? `[InoConverter] New Standalone Project created at: ${res.projectDir}` : '',
+            ].filter(Boolean),
+          },
+        }));
+      }
+      return res;
+    }
+    return { success: false, error: 'Backend not available' };
+  },
+
+  restoreOriginalFirmware: async () => {
+    const ide = (window as any).ideBackend;
+    if (ide && ide.restoreFirmware) {
+      const res = await ide.restoreFirmware();
+      if (res && res.success) {
+        set((state) => ({
+          buildProgress: {
+            ...state.buildProgress,
+            logs: [
+              ...state.buildProgress.logs,
+              `[FirmwareRestore] Successfully restored original firmware from ${res.restoredFrom}`,
+            ],
+          },
+        }));
+      }
+      return res;
+    }
+    return { success: false, error: 'Backend not available' };
+  },
+
+  loadLibraries: async () => {
+    const ide = (window as any).ideBackend;
+    if (ide && ide.library && ide.library.list) {
+      try {
+        const res = await ide.library.list();
+        if (res && res.success && res.libraries) {
+          set({ libraries: res.libraries });
+        }
+      } catch (err) {
+        console.error('Failed to load libraries:', err);
+      }
+    }
+  },
+
+  setLibraryVersion: (id: string, selectedVersion: string) => {
     set((state) => ({
       libraries: state.libraries.map((lib) =>
-        lib.id === id ? { ...lib, isInstalled: true, installedVersion: lib.version } : lib
+        lib.id === id ? { ...lib, selectedVersion } : lib
       ),
     }));
   },
 
-  uninstallLibrary: async (id: string) => {
+  installLibrary: async (id: string, version?: string) => {
+    const ide = (window as any).ideBackend;
+    const lib = get().libraries.find((l) => l.id === id);
+    const targetVersion = version || lib?.selectedVersion || lib?.version || '1.0.0';
+
+    if (ide && ide.library && ide.library.install) {
+      const res = await ide.library.install({
+        libId: id,
+        packageSpec: lib?.packageSpec || id,
+        version: targetVersion,
+      });
+
+      if (res && res.success) {
+        await get().loadLibraries();
+        await get().loadFileTree();
+      }
+      return res;
+    }
+
+    // In-memory fallback
     set((state) => ({
-      libraries: state.libraries.map((lib) =>
-        lib.id === id ? { ...lib, isInstalled: false, installedVersion: undefined } : lib
+      libraries: state.libraries.map((l) =>
+        l.id === id ? { ...l, isInstalled: true, installedVersion: targetVersion } : l
       ),
     }));
+    return { success: true };
+  },
+
+  uninstallLibrary: async (id: string) => {
+    const ide = (window as any).ideBackend;
+    const lib = get().libraries.find((l) => l.id === id);
+
+    if (ide && ide.library && ide.library.uninstall) {
+      const res = await ide.library.uninstall({
+        libId: id,
+        packageSpec: lib?.packageSpec,
+        name: lib?.name,
+      });
+
+      if (res && res.success) {
+        await get().loadLibraries();
+        await get().loadFileTree();
+      }
+      return res;
+    }
+
+    set((state) => ({
+      libraries: state.libraries.map((l) =>
+        l.id === id ? { ...l, isInstalled: false, installedVersion: undefined } : l
+      ),
+    }));
+    return { success: true };
+  },
+
+  installZipLibrary: async (zipFilePath?: string) => {
+    const ide = (window as any).ideBackend;
+    if (ide && ide.library && ide.library.installZip) {
+      const res = await ide.library.installZip({ zipFilePath });
+      if (res && res.success) {
+        await get().loadLibraries();
+        await get().loadFileTree();
+      }
+      return res;
+    }
+    return { success: false, error: 'Backend not available' };
   },
 }));

@@ -1,11 +1,13 @@
 import React from 'react';
 import { useProjectStore } from '../../stores/projectStore';
 import { useDeviceStore } from '../../stores/deviceStore';
-import { Cpu, CheckCircle2 } from 'lucide-react';
+import { useEditorStore } from '../../stores/editorStore';
+import { Cpu, CheckCircle2, Sparkles, RotateCcw, FolderPlus } from 'lucide-react';
 import { notificationService } from '../../services/notificationService';
 
 export const BoardManager: React.FC = () => {
-  const { boardConfig, setBoardConfig } = useProjectStore();
+  const { boardConfig, setBoardConfig, convertInoSketch, restoreOriginalFirmware, projectName } = useProjectStore();
+  const { openFileFromDisk } = useEditorStore();
   const { availablePorts } = useDeviceStore();
 
   const boards = [
@@ -29,6 +31,52 @@ export const BoardManager: React.FC = () => {
         environment: selected.env,
       });
       notificationService.success(`Switched target board to ${selected.name}`);
+    }
+  };
+
+  const handleConvertInoNewProject = async () => {
+    try {
+      const res = await convertInoSketch({ asNewProject: true });
+      if (res && res.success) {
+        notificationService.success(
+          `Created standalone project "${res.projectName}" for ${res.boardProfile?.name || 'ESP32'}!`
+        );
+        await openFileFromDisk('src/main.cpp');
+      } else if (res && !res.canceled) {
+        notificationService.error(res.error || 'Conversion failed');
+      }
+    } catch (e: any) {
+      notificationService.error(e.message);
+    }
+  };
+
+  const handleConvertInoInplace = async () => {
+    try {
+      const res = await convertInoSketch({ asNewProject: false });
+      if (res && res.success) {
+        notificationService.success(
+          `Transpiled sketch into ${projectName}! Generated ${res.prototypesExtracted} prototypes.`
+        );
+        await openFileFromDisk('src/main.cpp');
+      } else if (res && !res.canceled) {
+        notificationService.error(res.error || 'Conversion failed');
+      }
+    } catch (e: any) {
+      notificationService.error(e.message);
+    }
+  };
+
+  const handleRestoreFirmware = async () => {
+    try {
+      const res = await restoreOriginalFirmware();
+      if (res && res.success) {
+        notificationService.success(`Restored original multi-file firmware from archive!`);
+        await openFileFromDisk('src/main.cpp');
+      } else {
+        notificationService.error(res?.error || 'No firmware archive found to restore.');
+      }
+    } catch (e: any) {
+      notificationService.error(e.message);
     }
   };
 
@@ -150,6 +198,80 @@ export const BoardManager: React.FC = () => {
       >
         <CheckCircle2 size={14} />
         <span>Hardware toolchain synchronized with platformio.ini</span>
+      </div>
+
+      <div style={{ marginTop: '8px', borderTop: '1px solid var(--border-secondary)', paddingTop: '12px' }}>
+        <span style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-secondary)', display: 'block', marginBottom: '6px' }}>
+          ARDUINO TO TURBO IDE CONVERTER
+        </span>
+        <button
+          onClick={handleConvertInoNewProject}
+          style={{
+            width: '100%',
+            padding: '8px',
+            backgroundColor: 'var(--accent-primary)',
+            color: '#fff',
+            border: 'none',
+            borderRadius: 'var(--radius-small)',
+            cursor: 'pointer',
+            fontSize: '12px',
+            fontWeight: 500,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: '6px',
+            marginBottom: '6px',
+          }}
+        >
+          <Sparkles size={14} />
+          Convert .ino to New Project (Recommended)
+        </button>
+        <button
+          onClick={handleConvertInoInplace}
+          style={{
+            width: '100%',
+            padding: '6px',
+            backgroundColor: 'rgba(255, 255, 255, 0.05)',
+            color: 'var(--text-primary)',
+            border: '1px solid var(--border-primary)',
+            borderRadius: 'var(--radius-small)',
+            cursor: 'pointer',
+            fontSize: '11px',
+            fontWeight: 500,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: '6px',
+            marginBottom: '6px',
+          }}
+        >
+          <FolderPlus size={13} />
+          Convert In-Place in Current Workspace
+        </button>
+        <button
+          onClick={handleRestoreFirmware}
+          style={{
+            width: '100%',
+            padding: '6px',
+            backgroundColor: 'transparent',
+            color: 'var(--text-secondary)',
+            border: '1px solid var(--border-secondary)',
+            borderRadius: 'var(--radius-small)',
+            cursor: 'pointer',
+            fontSize: '11px',
+            fontWeight: 500,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: '6px',
+          }}
+        >
+          <RotateCcw size={13} />
+          Restore Original Multi-file Firmware
+        </button>
+        <span style={{ display: 'block', fontSize: '10px', color: 'var(--text-muted)', marginTop: '4px' }}>
+          Creates a standalone project folder with platformio.ini & C++ transpiled source without modifying existing files.
+        </span>
       </div>
     </div>
   );

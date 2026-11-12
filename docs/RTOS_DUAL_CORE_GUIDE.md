@@ -15,7 +15,8 @@ The ESP32 microcontroller features two 32-bit Xtensa LX6 CPU cores operating at 
 │    CORE 0 (PRO_CPU - Protocol)     │   CORE 1 (APP_CPU - Application)  │
 ├────────────────────────────────────┼───────────────────────────────────┤
 │ • Cellular LTE Cat-1 Modem EC200U  │ • PCM5102 I2S High-Res Audio DAC  │
-│ • AT Commands & Data Buffers       │ • TPA3116D2 Amplifier Management  │
+│
+ • AT Commands & Data Buffers       │ • TPA3116D2 Amplifier Management  │
 │ • PPP / TCP / Cloud MQTT Telemetry │ • RGB Indicator Breathing PWM     │
 │ • Periodic Watchdog & Flash Sync   │ • Push Button Debouncing & Inputs │
 │ • Inter-Core Event Queue Receiver  │ • Real-time Diagnostic CLI        │

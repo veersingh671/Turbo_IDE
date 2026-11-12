@@ -7,12 +7,14 @@ interface EditorStore {
   cursorPosition: CursorPosition;
   problems: ProblemItem[];
   openFile: (file: Omit<EditorFile, 'isDirty'> & { isDirty?: boolean }) => void;
+  openFileFromDisk: (filePath: string) => Promise<void>;
   closeFile: (path: string) => void;
   closeOtherFiles: (path: string) => void;
   closeAllFiles: () => void;
   updateFileContent: (path: string, content: string) => void;
-  saveFile: (path: string) => void;
-  saveAll: () => void;
+  saveFile: (path: string) => Promise<void>;
+  saveAll: () => Promise<void>;
+  createNewFileTab: (fileName?: string) => Promise<void>;
   setActiveFile: (path: string) => void;
   setCursorPosition: (pos: CursorPosition) => void;
   setProblems: (problems: ProblemItem[]) => void;
@@ -124,17 +126,97 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
       ),
     })),
 
-  saveFile: (path) =>
-    set((state) => ({
-      openFiles: state.openFiles.map((f) =>
-        f.path === path ? { ...f, isDirty: false } : f
-      ),
-    })),
+  openFileFromDisk: async (filePath: string) => {
+    // If already open, just activate it
+    const existing = get().openFiles.find((f) => f.path === filePath);
+    if (existing) {
+      set({ activeFilePath: filePath });
+      return;
+    }
 
-  saveAll: () =>
+    const ide = (window as any).ideBackend;
+    if (ide && ide.fs && ide.fs.readFile) {
+      try {
+        const res = await ide.fs.readFile(filePath);
+        if (res && res.success) {
+          const fileName = filePath.split(/[/\\]/).pop() || filePath;
+          const ext = fileName.split('.').pop()?.toLowerCase();
+          const language =
+            ext === 'ini' ? 'ini' : ext === 'json' ? 'json' : ext === 'md' ? 'markdown' : 'cpp';
+          get().openFile({
+            path: filePath,
+            name: fileName,
+            language,
+            content: res.content,
+            isDirty: false,
+          });
+          return;
+        }
+      } catch (e) {
+        console.error('Failed reading file from disk:', e);
+      }
+    }
+
+    // Fallback if backend not ready
+    const fileName = filePath.split(/[/\\]/).pop() || filePath;
+    get().openFile({
+      path: filePath,
+      name: fileName,
+      language: 'cpp',
+      content: `// ${filePath}\n`,
+      isDirty: false,
+    });
+  },
+
+  createNewFileTab: async (fileName = 'Untitled.cpp') => {
+    const ext = fileName.split('.').pop()?.toLowerCase();
+    const language =
+      ext === 'ini' ? 'ini' : ext === 'json' ? 'json' : ext === 'md' ? 'markdown' : 'cpp';
+    const newPath = `src/${fileName}`;
+
+    get().openFile({
+      path: newPath,
+      name: fileName,
+      language,
+      content: `// ${fileName}\n#include <Arduino.h>\n\n`,
+      isDirty: true,
+    });
+  },
+
+  saveFile: async (path: string) => {
+    const file = get().openFiles.find((f) => f.path === path);
+    if (file) {
+      const ide = (window as any).ideBackend;
+      if (ide && ide.fs && ide.fs.writeFile) {
+        try {
+          await ide.fs.writeFile(file.path, file.content);
+        } catch (e) {
+          console.error('Failed writing file to disk:', e);
+        }
+      }
+      set((state) => ({
+        openFiles: state.openFiles.map((f) =>
+          f.path === path ? { ...f, isDirty: false } : f
+        ),
+      }));
+    }
+  },
+
+  saveAll: async () => {
+    const ide = (window as any).ideBackend;
+    for (const f of get().openFiles) {
+      if (f.isDirty) {
+        if (ide && ide.fs && ide.fs.writeFile) {
+          try {
+            await ide.fs.writeFile(f.path, f.content);
+          } catch (e) {}
+        }
+      }
+    }
     set((state) => ({
       openFiles: state.openFiles.map((f) => ({ ...f, isDirty: false })),
-    })),
+    }));
+  },
 
   setActiveFile: (path) => set({ activeFilePath: path }),
   setCursorPosition: (pos) => set({ cursorPosition: pos }),

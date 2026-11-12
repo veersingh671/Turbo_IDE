@@ -1,35 +1,140 @@
-import React, { useState } from 'react';
-import { Search, Library, Check, Download, Trash2 } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { Search, Library, Check, Download, Trash2, FileArchive, RefreshCw, ArrowUpDown } from 'lucide-react';
 import { useProjectStore } from '../../stores/projectStore';
 import { Button } from '../common/Button';
 import { notificationService } from '../../services/notificationService';
 
 export const LibraryManager: React.FC = () => {
-  const { libraries, installLibrary, uninstallLibrary } = useProjectStore();
+  const {
+    libraries,
+    installLibrary,
+    uninstallLibrary,
+    loadLibraries,
+    setLibraryVersion,
+    installZipLibrary,
+    projectPath,
+    projectName,
+  } = useProjectStore();
+
   const [searchQuery, setSearchQuery] = useState('');
-  const [filter, setFilter] = useState<'all' | 'installed'>('all');
+  const [filter, setFilter] = useState<'all' | 'installed' | 'zip'>('all');
+  const [installingId, setInstallingId] = useState<string | null>(null);
+
+  useEffect(() => {
+    loadLibraries();
+  }, [projectPath]);
 
   const filtered = libraries.filter((lib) => {
+    const q = searchQuery.toLowerCase();
     const matchesQuery =
-      lib.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      lib.description.toLowerCase().includes(searchQuery.toLowerCase());
+      lib.name.toLowerCase().includes(q) ||
+      lib.description.toLowerCase().includes(q) ||
+      lib.author.toLowerCase().includes(q) ||
+      (lib.packageSpec && lib.packageSpec.toLowerCase().includes(q));
+
     if (filter === 'installed') {
       return matchesQuery && lib.isInstalled;
+    }
+    if (filter === 'zip') {
+      return matchesQuery && lib.installSource === 'local_zip';
     }
     return matchesQuery;
   });
 
+  const handleInstallZip = async () => {
+    try {
+      const res = await installZipLibrary();
+      if (res && res.success) {
+        notificationService.success(`Installed library "${res.name}" v${res.version} into lib/!`);
+      } else if (res && !res.canceled) {
+        notificationService.error(res.error || 'Failed to install ZIP library');
+      }
+    } catch (err: any) {
+      notificationService.error(err.message);
+    }
+  };
+
+  const handleInstall = async (libId: string, version?: string) => {
+    setInstallingId(libId);
+    try {
+      const res = await installLibrary(libId, version);
+      if (res && res.success) {
+        notificationService.success(`Installed ${libId} v${version || 'latest'}!`);
+      } else {
+        notificationService.error(res?.error || 'Installation failed');
+      }
+    } catch (err: any) {
+      notificationService.error(err.message);
+    } finally {
+      setInstallingId(null);
+    }
+  };
+
+  const handleUninstall = async (libId: string, name: string) => {
+    try {
+      const res = await uninstallLibrary(libId);
+      if (res && res.success) {
+        notificationService.info(`Uninstalled ${name}`);
+      } else {
+        notificationService.error(res?.error || 'Uninstall failed');
+      }
+    } catch (err: any) {
+      notificationService.error(err.message);
+    }
+  };
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%', padding: '10px' }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '10px' }}>
-        <Library size={16} color="var(--accent-primary)" />
-        <span className="text-sidebar-heading">PLATFORMIO LIBRARIES</span>
+      {/* Header */}
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+          <Library size={16} color="var(--accent-primary)" />
+          <span className="text-sidebar-heading">LIBRARIES: {projectName}</span>
+        </div>
+        <button
+          onClick={() => loadLibraries()}
+          title="Refresh library status"
+          style={{
+            background: 'none',
+            border: 'none',
+            color: 'var(--text-muted)',
+            cursor: 'pointer',
+            padding: '2px',
+          }}
+        >
+          <RefreshCw size={12} />
+        </button>
       </div>
 
+      {/* Add ZIP Library Button */}
+      <button
+        onClick={handleInstallZip}
+        style={{
+          width: '100%',
+          padding: '7px 10px',
+          marginBottom: '8px',
+          backgroundColor: 'rgba(255, 255, 255, 0.05)',
+          border: '1px solid var(--border-primary)',
+          borderRadius: 'var(--radius-small)',
+          color: 'var(--text-primary)',
+          fontSize: '11px',
+          fontWeight: 500,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          gap: '6px',
+          cursor: 'pointer',
+        }}
+      >
+        <FileArchive size={13} color="var(--accent-primary)" />
+        Add .ZIP Library (Arduino standard)...
+      </button>
+
+      {/* Search Input */}
       <div style={{ position: 'relative', marginBottom: '8px' }}>
         <input
           type="text"
-          placeholder="Filter or search libraries..."
+          placeholder="Search Arduino & PlatformIO registry..."
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
           style={{ width: '100%', paddingLeft: '26px' }}
@@ -41,16 +146,19 @@ export const LibraryManager: React.FC = () => {
         />
       </div>
 
+      {/* Filter Tabs */}
       <div style={{ display: 'flex', gap: '4px', marginBottom: '10px' }}>
         <button
           onClick={() => setFilter('all')}
           style={{
             flex: 1,
-            padding: '3px 8px',
+            padding: '4px 6px',
             fontSize: '11px',
             borderRadius: '3px',
             backgroundColor: filter === 'all' ? 'var(--accent-primary)' : 'var(--bg-hover)',
             color: filter === 'all' ? '#fff' : 'var(--text-secondary)',
+            border: 'none',
+            cursor: 'pointer',
           }}
         >
           Registry
@@ -59,85 +167,206 @@ export const LibraryManager: React.FC = () => {
           onClick={() => setFilter('installed')}
           style={{
             flex: 1,
-            padding: '3px 8px',
+            padding: '4px 6px',
             fontSize: '11px',
             borderRadius: '3px',
             backgroundColor: filter === 'installed' ? 'var(--accent-primary)' : 'var(--bg-hover)',
             color: filter === 'installed' ? '#fff' : 'var(--text-secondary)',
+            border: 'none',
+            cursor: 'pointer',
           }}
         >
           Installed ({libraries.filter((l) => l.isInstalled).length})
         </button>
+        <button
+          onClick={() => setFilter('zip')}
+          style={{
+            flex: 1,
+            padding: '4px 6px',
+            fontSize: '11px',
+            borderRadius: '3px',
+            backgroundColor: filter === 'zip' ? 'var(--accent-primary)' : 'var(--bg-hover)',
+            color: filter === 'zip' ? '#fff' : 'var(--text-secondary)',
+            border: 'none',
+            cursor: 'pointer',
+          }}
+        >
+          ZIP ({libraries.filter((l) => l.installSource === 'local_zip').length})
+        </button>
       </div>
 
+      {/* Library Cards List */}
       <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-        {filtered.map((lib) => (
-          <div
-            key={lib.id}
-            style={{
-              padding: '8px',
-              backgroundColor: 'var(--bg-main)',
-              border: '1px solid var(--border-secondary)',
-              borderRadius: 'var(--radius-small)',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '4px',
-            }}
-          >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-              <span style={{ fontWeight: 600, fontSize: '13px', color: 'var(--text-primary)' }}>
-                {lib.name}
-              </span>
-              <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>v{lib.version}</span>
-            </div>
+        {filtered.length === 0 ? (
+          <div style={{ padding: '20px', textAlign: 'center', color: 'var(--text-muted)', fontSize: '12px' }}>
+            No libraries found matching "{searchQuery}"
+          </div>
+        ) : (
+          filtered.map((lib) => {
+            const versionsList = lib.versions && lib.versions.length > 0 ? lib.versions : [lib.version];
+            const activeVersion = lib.selectedVersion || lib.installedVersion || lib.version;
+            const isInstalled = lib.isInstalled;
+            const isVersionMatch = isInstalled && (!lib.installedVersion || lib.installedVersion === activeVersion);
+            const isBuiltin = lib.installSource === 'builtin';
+            const isLocalZip = lib.installSource === 'local_zip';
 
-            <p style={{ fontSize: '11px', color: 'var(--text-secondary)', lineHeight: '1.3' }}>
-              {lib.description}
-            </p>
+            return (
+              <div
+                key={lib.id}
+                style={{
+                  padding: '9px',
+                  backgroundColor: 'var(--bg-main)',
+                  border: isInstalled
+                    ? '1px solid rgba(76, 175, 80, 0.3)'
+                    : '1px solid var(--border-secondary)',
+                  borderRadius: 'var(--radius-small)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '6px',
+                }}
+              >
+                {/* Title & Badge */}
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                    <span style={{ fontWeight: 600, fontSize: '12px', color: 'var(--text-primary)' }}>
+                      {lib.name}
+                    </span>
+                    {isBuiltin && (
+                      <span
+                        style={{
+                          fontSize: '9px',
+                          padding: '1px 5px',
+                          borderRadius: '3px',
+                          backgroundColor: 'rgba(33, 150, 243, 0.15)',
+                          color: '#2196F3',
+                          border: '1px solid rgba(33, 150, 243, 0.3)',
+                        }}
+                      >
+                        Core Built-in
+                      </span>
+                    )}
+                    {isLocalZip && (
+                      <span
+                        style={{
+                          fontSize: '9px',
+                          padding: '1px 5px',
+                          borderRadius: '3px',
+                          backgroundColor: 'rgba(255, 152, 0, 0.15)',
+                          color: '#FF9800',
+                          border: '1px solid rgba(255, 152, 0, 0.3)',
+                        }}
+                      >
+                        ZIP Library
+                      </span>
+                    )}
+                  </div>
 
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '4px' }}>
-              <span style={{ fontSize: '10px', color: 'var(--text-muted)' }}>By {lib.author}</span>
-
-              {lib.isInstalled ? (
-                <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                  <span
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '3px',
-                      fontSize: '11px',
-                      color: 'var(--success)',
-                    }}
-                  >
-                    <Check size={12} /> Installed
-                  </span>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    onClick={() => {
-                      uninstallLibrary(lib.id);
-                      notificationService.info(`Uninstalled ${lib.name}`);
-                    }}
-                  >
-                    <Trash2 size={12} color="var(--error)" />
-                  </Button>
+                  {isInstalled && isVersionMatch && (
+                    <span
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '3px',
+                        fontSize: '10px',
+                        color: 'var(--success)',
+                        fontWeight: 500,
+                      }}
+                    >
+                      <Check size={11} /> Installed
+                    </span>
+                  )}
                 </div>
-              ) : (
-                <Button
-                  size="sm"
-                  variant="primary"
-                  icon={<Download size={12} />}
-                  onClick={() => {
-                    installLibrary(lib.id);
-                    notificationService.success(`Installed ${lib.name} v${lib.version}`);
+
+                {/* Description */}
+                <p style={{ fontSize: '11px', color: 'var(--text-secondary)', lineHeight: '1.35', margin: 0 }}>
+                  {lib.description}
+                </p>
+
+                {/* Author */}
+                <span style={{ fontSize: '10px', color: 'var(--text-muted)' }}>By {lib.author}</span>
+
+                {/* Version Selector & Action Row (Arduino IDE Style) */}
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    marginTop: '2px',
+                    paddingTop: '6px',
+                    borderTop: '1px solid var(--border-secondary)',
+                    gap: '6px',
                   }}
                 >
-                  Install
-                </Button>
-              )}
-            </div>
-          </div>
-        ))}
+                  {/* Version Picker */}
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flex: 1 }}>
+                    <span style={{ fontSize: '10px', color: 'var(--text-muted)' }}>Version:</span>
+                    <select
+                      value={activeVersion}
+                      disabled={isBuiltin || isLocalZip}
+                      onChange={(e) => setLibraryVersion(lib.id, e.target.value)}
+                      style={{
+                        padding: '2px 4px',
+                        fontSize: '11px',
+                        borderRadius: '3px',
+                        backgroundColor: 'var(--bg-input)',
+                        color: 'var(--text-primary)',
+                        border: '1px solid var(--border-primary)',
+                        flex: 1,
+                        maxWidth: '100px',
+                      }}
+                    >
+                      {versionsList.map((ver) => (
+                        <option key={ver} value={ver}>
+                          v{ver}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  {/* Install / Switch / Uninstall Actions */}
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                    {!isBuiltin && (
+                      <>
+                        {!isInstalled ? (
+                          <Button
+                            size="sm"
+                            variant="primary"
+                            icon={<Download size={11} />}
+                            disabled={installingId === lib.id}
+                            onClick={() => handleInstall(lib.id, activeVersion)}
+                          >
+                            Install
+                          </Button>
+                        ) : !isVersionMatch ? (
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            icon={<ArrowUpDown size={11} />}
+                            disabled={installingId === lib.id}
+                            onClick={() => handleInstall(lib.id, activeVersion)}
+                          >
+                            Switch v{activeVersion}
+                          </Button>
+                        ) : null}
+
+                        {isInstalled && (
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            title="Uninstall library"
+                            onClick={() => handleUninstall(lib.id, lib.name)}
+                          >
+                            <Trash2 size={12} color="var(--error)" />
+                          </Button>
+                        )}
+                      </>
+                    )}
+                  </div>
+                </div>
+              </div>
+            );
+          })
+        )}
       </div>
     </div>
   );
