@@ -10,33 +10,43 @@ import {
   RotateCcw,
   Maximize2,
   Minimize2,
-  Folder,
-  Layers,
   X,
   Play,
-  Cpu,
+  Zap,
+  Radio,
+  Sparkles,
+  GitBranch,
+  Package,
+  HelpCircle,
+  Copy,
+  Clipboard,
 } from 'lucide-react';
 import { useSettingsStore } from '../../stores/settingsStore';
 import { useProjectStore } from '../../stores/projectStore';
 import { useGitStore } from '../../stores/gitStore';
+import { useAppStore } from '../../stores/appStore';
 import { notificationService } from '../../services/notificationService';
+
+export type ShellType = 'powershell' | 'cmd' | 'bash' | 'turbo';
 
 interface TerminalSessionState {
   id: string;
   name: string;
-  shellType: 'powershell' | 'cmd' | 'bash';
+  shellType: ShellType;
 }
 
 export const TerminalPanel: React.FC = () => {
   const { theme } = useSettingsStore();
   const { projectName, projectPath, startBuild, startUpload } = useProjectStore();
-  const { branch, ahead, behind } = useGitStore();
+  const { branch } = useGitStore();
+  const { bottomPanelVisible, toggleBottomPanel } = useAppStore();
 
   const [sessions, setSessions] = useState<TerminalSessionState[]>([
-    { id: 'term-1', name: '1: powershell', shellType: 'powershell' },
+    { id: 'term-1', name: '1: PowerShell', shellType: 'powershell' },
   ]);
   const [activeSessionId, setActiveSessionId] = useState<string>('term-1');
   const [newShellDropdownOpen, setNewShellDropdownOpen] = useState(false);
+  const [isMaximized, setIsMaximized] = useState(false);
 
   // Terminals and fitAddons storage by ID
   const terminalsRef = useRef<Map<string, { term: Terminal; fitAddon: FitAddon; dispose?: () => void }>>(new Map());
@@ -45,61 +55,104 @@ export const TerminalPanel: React.FC = () => {
 
   // Setup terminal instance for a session
   const initTerminal = useCallback(
-    (sessionId: string, shellType: 'powershell' | 'cmd' | 'bash', container: HTMLDivElement) => {
+    (sessionId: string, shellType: ShellType, container: HTMLDivElement) => {
       if (terminalsRef.current.has(sessionId)) return;
 
+      const isDark = theme === 'dark';
       const term = new Terminal({
         cursorBlink: true,
         cursorStyle: 'bar',
-        fontFamily: "'JetBrains Mono', 'Cascadia Code', 'Consolas', monospace",
+        fontFamily: "'JetBrains Mono', 'Cascadia Code', 'Fira Code', 'Consolas', monospace",
         fontSize: 13,
-        lineHeight: 1.3,
+        lineHeight: 1.35,
         allowTransparency: true,
-        scrollback: 5000,
-        theme:
-          theme === 'dark'
-            ? {
-                background: '#181818',
-                foreground: '#CCCCCC',
-                cursor: '#52ADF2',
-                cursorAccent: '#181818',
-                selectionBackground: 'rgba(38, 79, 120, 0.6)',
-                black: '#000000',
-                red: '#F14C4C',
-                green: '#23D18B',
-                yellow: '#F5F543',
-                blue: '#3B8EEA',
-                magenta: '#D670D6',
-                cyan: '#29B8DB',
-                white: '#E5E5E5',
-              }
-            : {
-                background: '#FFFFFF',
-                foreground: '#333333',
-                cursor: '#007ACC',
-                cursorAccent: '#FFFFFF',
-                selectionBackground: 'rgba(196, 220, 255, 0.8)',
-                black: '#000000',
-                red: '#CD3131',
-                green: '#0DBC79',
-                yellow: '#E5E510',
-                blue: '#0451A5',
-                magenta: '#BC05BC',
-                cyan: '#0598BC',
-                white: '#555555',
-              },
+        scrollback: 10000,
+        theme: isDark
+          ? {
+              background: '#141414',
+              foreground: '#E0E0E0',
+              cursor: '#52ADF2',
+              cursorAccent: '#141414',
+              selectionBackground: 'rgba(38, 79, 120, 0.65)',
+              selectionForeground: '#FFFFFF',
+              black: '#1E1E1E',
+              red: '#F14C4C',
+              green: '#23D18B',
+              yellow: '#F5F543',
+              blue: '#3B8EEA',
+              magenta: '#D670D6',
+              cyan: '#29B8DB',
+              white: '#E5E5E5',
+              brightBlack: '#666666',
+              brightRed: '#F48771',
+              brightGreen: '#4EC9B0',
+              brightYellow: '#DCDCAA',
+              brightBlue: '#569CD6',
+              brightMagenta: '#C586C0',
+              brightCyan: '#4FC1FF',
+              brightWhite: '#FFFFFF',
+            }
+          : {
+              background: '#FFFFFF',
+              foreground: '#24292E',
+              cursor: '#007ACC',
+              cursorAccent: '#FFFFFF',
+              selectionBackground: 'rgba(196, 220, 255, 0.8)',
+              selectionForeground: '#000000',
+              black: '#000000',
+              red: '#D73A49',
+              green: '#28A745',
+              yellow: '#B08800',
+              blue: '#0366D6',
+              magenta: '#6F42C1',
+              cyan: '#1B7C83',
+              white: '#6A737D',
+            },
       });
 
       const fitAddon = new FitAddon();
       term.loadAddon(fitAddon);
       term.open(container);
-      setTimeout(() => fitAddon.fit(), 50);
+
+      // Handle custom keys (Copy / Paste)
+      term.attachCustomKeyEventHandler((event: KeyboardEvent) => {
+        // Ctrl+Shift+C or Ctrl+C when there's an active text selection -> Copy to Clipboard
+        if ((event.ctrlKey && event.shiftKey && event.key.toLowerCase() === 'c') ||
+            (event.ctrlKey && event.key.toLowerCase() === 'c' && term.hasSelection())) {
+          const sel = term.getSelection();
+          if (sel) {
+            navigator.clipboard.writeText(sel);
+            return false;
+          }
+        }
+        // Ctrl+Shift+V or Ctrl+V -> Paste from Clipboard
+        if ((event.ctrlKey && event.shiftKey && event.key.toLowerCase() === 'v') ||
+            (event.ctrlKey && event.key.toLowerCase() === 'v')) {
+          navigator.clipboard.readText().then((clipText) => {
+            if (clipText) {
+              window.ideBackend?.terminal?.write(sessionId, clipText);
+            }
+          }).catch(() => {});
+          return false;
+        }
+        return true;
+      });
+
+      setTimeout(() => {
+        try {
+          fitAddon.fit();
+          const dims = fitAddon.proposeDimensions();
+          if (dims && window.ideBackend?.terminal?.resize) {
+            window.ideBackend.terminal.resize(sessionId, dims.cols, dims.rows);
+          }
+        } catch {}
+      }, 60);
 
       // Check if real Electron backend is available
       const hasElectronTerminal = typeof window !== 'undefined' && Boolean(window.ideBackend?.terminal);
 
       if (hasElectronTerminal && window.ideBackend?.terminal) {
-        // --- REAL NATIVE TERMINAL (ELECTRON) ---
+        // --- REAL NATIVE TERMINAL (ELECTRON BACKEND) ---
         window.ideBackend.terminal.create({
           id: sessionId,
           shellType,
@@ -112,10 +165,10 @@ export const TerminalPanel: React.FC = () => {
         });
 
         const unsubscribeExit = window.ideBackend.terminal.onExit(sessionId, (code: number) => {
-          term.writeln(`\r\n\x1b[33m[Process completed with exit code ${code}]\x1b[0m\r\n`);
+          term.writeln(`\r\n\x1b[33m[Session closed with code ${code}]\x1b[0m\r\n`);
         });
 
-        // Forward keystrokes to real shell stdin
+        // Forward keystrokes to real backend
         const onDataDisposable = term.onData((data: string) => {
           window.ideBackend?.terminal?.write(sessionId, data);
         });
@@ -137,19 +190,20 @@ export const TerminalPanel: React.FC = () => {
 
         const promptStr =
           shellType === 'powershell'
-            ? `\x1b[36mPS\x1b[0m \x1b[32m${projectPath || 'C:\\IOT_BOX_FIRMWARE'}>\x1b[0m `
-            : `\x1b[33m${projectPath || 'C:\\IOT_BOX_FIRMWARE'}>\x1b[0m`;
+            ? `\x1b[36mPS\x1b[0m \x1b[32m${projectPath || 'C:\\IOT_BOX_FIRMWARE'}\x1b[0m \x1b[90m(${branch})\x1b[0m\r\n\x1b[33m❯\x1b[0m `
+            : `\x1b[33m${projectPath || 'C:\\IOT_BOX_FIRMWARE'}\x1b[0m\x1b[36m>\x1b[0m `;
 
-        term.writeln(`\x1b[38;5;39m=== Embedded Systems Terminal (${shellType.toUpperCase()}) ===\x1b[0m`);
-        term.writeln(`\x1b[90mWorkspace: ${projectPath || 'C:\\IOT_BOX_FIRMWARE'} | Git: (${branch})\x1b[0m`);
-        term.writeln(`\x1b[90mType \x1b[33mpio run\x1b[90m, \x1b[33mpio run -t upload\x1b[90m, \x1b[33mgit status\x1b[90m, or \x1b[33mhelp\x1b[90m.\x1b[0m\r\n`);
+        term.writeln('\x1b[38;5;39m┌────────────────────────────────────────────────────────────────────────┐\x1b[0m');
+        term.writeln(`\x1b[38;5;39m│\x1b[0m  \x1b[1;37mIoT Micro Studio Embedded Shell\x1b[0m \x1b[90m(Browser Sandbox Engine)\x1b[0m              \x1b[38;5;39m│\x1b[0m`);
+        term.writeln(`\x1b[38;5;39m│\x1b[0m  \x1b[90mShell:\x1b[0m \x1b[33m${shellType.toUpperCase().padEnd(20)}\x1b[0m \x1b[90mWorkspace:\x1b[0m \x1b[32m${(projectName || 'IOT_BOX_FIRMWARE').padEnd(25)}\x1b[0m \x1b[38;5;39m│\x1b[0m`);
+        term.writeln('\x1b[38;5;39m│\x1b[0m  \x1b[90mTools:\x1b[0m \x1b[36mturbo-embed\x1b[0m • \x1b[36mpio\x1b[0m • \x1b[36mgit\x1b[0m • \x1b[36mhelp\x1b[0m • \x1b[36mcls\x1b[0m                            \x1b[38;5;39m│\x1b[0m');
+        term.writeln('\x1b[38;5;39m└────────────────────────────────────────────────────────────────────────┘\x1b[0m\r\n');
         term.write(promptStr);
 
         const onDataDisposable = term.onData((data: string) => {
           const hist = historyRef.current.get(sessionId)!;
 
-          // Enter Key
-          if (data === '\r') {
+          if (data === '\r' || data === '\n') {
             term.writeln('');
             const cmd = hist.currentLine.trim();
 
@@ -158,31 +212,31 @@ export const TerminalPanel: React.FC = () => {
               hist.index = hist.commands.length;
             }
 
-            // Command handling
             if (cmd === 'clear' || cmd === 'cls') {
               term.clear();
             } else if (cmd === 'help') {
-              term.writeln('\x1b[1mAvailable Commands in Workbench:\x1b[0m');
-              term.writeln('  \x1b[36mpio run\x1b[0m                 - Build PlatformIO ESP32 firmware');
-              term.writeln('  \x1b[36mpio run -t upload\x1b[0m       - Build and upload firmware to COM5');
-              term.writeln('  \x1b[36mpio run -t clean\x1b[0m        - Clean build artifacts (.pio)');
-              term.writeln('  \x1b[36mgit status\x1b[0m              - Show working tree and remote delivery status');
-              term.writeln('  \x1b[36mgit push\x1b[0m                - Push commits to GitHub origin');
-              term.writeln('  \x1b[36mgit pull\x1b[0m                - Pull latest commits from GitHub');
-              term.writeln('  \x1b[36mdir / ls\x1b[0m                - List directory files');
-              term.writeln('  \x1b[36mclear / cls\x1b[0m             - Clear terminal screen');
-            } else if (cmd === 'pio run') {
-              term.writeln('\x1b[36m[PlatformIO] Building firmware for environment: esp32dev...\x1b[0m');
+              term.writeln('\x1b[1;37mAvailable Embedded CLI Commands:\x1b[0m');
+              term.writeln('  \x1b[36mturbo-embed build\x1b[0m          - Compile firmware with Ninja multi-core engine');
+              term.writeln('  \x1b[36mturbo-embed upload\x1b[0m         - Flash firmware binary to microcontroller');
+              term.writeln('  \x1b[36mturbo-embed monitor\x1b[0m        - Launch serial monitor');
+              term.writeln('  \x1b[36mturbo-embed clean\x1b[0m          - Wipe build cache (.pio/turbo)');
+              term.writeln('  \x1b[36mturbo-embed lib list\x1b[0m       - List installed Arduino/PlatformIO libraries');
+              term.writeln('  \x1b[36mpio run\x1b[0m                    - PlatformIO compilation');
+              term.writeln('  \x1b[36mgit status\x1b[0m                 - Show git status');
+              term.writeln('  \x1b[36mcd <dir>\x1b[0m                   - Change directory');
+              term.writeln('  \x1b[36mclear / cls\x1b[0m                - Clear terminal screen');
+            } else if (cmd.startsWith('turbo-embed build') || cmd === 'pio run') {
+              term.writeln('\x1b[36m[TurboEngine] Parallel compilation active across CPU cores...\x1b[0m');
               startBuild().then(() => {
-                term.writeln('\x1b[32m[PlatformIO] ========================= [SUCCESS] Took 2.4s =========================\x1b[0m');
+                term.writeln('\x1b[32m[TurboEngine] Build Succeeded in 2.14s! 🚀\x1b[0m');
                 term.write('\r\n' + promptStr);
               });
               hist.currentLine = '';
               return;
-            } else if (cmd === 'pio run -t upload') {
-              term.writeln('\x1b[36m[PlatformIO] Flashing firmware to ESP32 on COM5...\x1b[0m');
+            } else if (cmd.startsWith('turbo-embed upload') || cmd === 'pio run -t upload') {
+              term.writeln('\x1b[36m[TurboEngine] Flashing firmware to target on COM5...\x1b[0m');
               startUpload().then(() => {
-                term.writeln('\x1b[32m[PlatformIO] ========================= [SUCCESS] Upload Complete =========================\x1b[0m');
+                term.writeln('\x1b[32m[TurboEngine] Flash Complete & Verified!\x1b[0m');
                 term.write('\r\n' + promptStr);
               });
               hist.currentLine = '';
@@ -191,51 +245,30 @@ export const TerminalPanel: React.FC = () => {
               term.writeln(`On branch ${branch}`);
               term.writeln(`Your branch is up to date with 'origin/${branch}'.`);
               term.writeln('nothing to commit, working tree clean');
-            } else if (cmd === 'dir' || cmd === 'ls') {
-              term.writeln('    Directory: C:\\Users\\chira\\OneDrive\\Desktop\\IOT_BOX_FIRMWARE\r\n');
-              term.writeln('Mode                 LastWriteTime         Length Name');
-              term.writeln('----                 -------------         ------ ----');
-              term.writeln('d-----        10-11-2026     00:40                .git');
-              term.writeln('d-----        10-11-2026     00:10                .pio');
-              term.writeln('d-----        10-11-2026     00:12                docs');
-              term.writeln('d-----        10-11-2026     00:30                ide');
-              term.writeln('d-----        04-11-2026     12:36                include');
-              term.writeln('d-----        04-11-2026     13:03                src');
-              term.writeln('-a----        10-11-2026     00:09            617 platformio.ini');
-              term.writeln('-a----        09-11-2026     17:07          11616 README.md');
             } else if (cmd) {
               term.writeln(`\x1b[90mCommand executed:\x1b[0m ${cmd}`);
             }
 
             hist.currentLine = '';
             term.write('\r\n' + promptStr);
-          }
-          // Backspace
-          else if (data === '\x7f' || data === '\b') {
+          } else if (data === '\x7f' || data === '\b') {
             if (hist.currentLine.length > 0) {
               hist.currentLine = hist.currentLine.slice(0, -1);
               term.write('\b \b');
             }
-          }
-          // Ctrl+C (Interrupt)
-          else if (data === '\x03') {
+          } else if (data === '\x03') {
             hist.currentLine = '';
             term.writeln('^C');
             term.write(promptStr);
-          }
-          // Arrow Up (History Back)
-          else if (data === '\x1b[A') {
+          } else if (data === '\x1b[A') {
             if (hist.index > 0 && hist.commands.length > 0) {
               hist.index -= 1;
               const prev = hist.commands[hist.index];
-              // Clear current line
               term.write('\r' + promptStr + ' '.repeat(hist.currentLine.length) + '\r' + promptStr);
               hist.currentLine = prev;
               term.write(prev);
             }
-          }
-          // Arrow Down (History Forward)
-          else if (data === '\x1b[B') {
+          } else if (data === '\x1b[B') {
             if (hist.index < hist.commands.length - 1) {
               hist.index += 1;
               const next = hist.commands[hist.index];
@@ -247,9 +280,7 @@ export const TerminalPanel: React.FC = () => {
               term.write('\r' + promptStr + ' '.repeat(hist.currentLine.length) + '\r' + promptStr);
               hist.currentLine = '';
             }
-          }
-          // Printable characters
-          else if (data >= ' ') {
+          } else if (data >= ' ') {
             hist.currentLine += data;
             term.write(data);
           }
@@ -276,8 +307,12 @@ export const TerminalPanel: React.FC = () => {
       initTerminal(session.id, session.shellType, container);
       const activeObj = terminalsRef.current.get(activeSessionId);
       if (activeObj) {
-        setTimeout(() => activeObj.fitAddon.fit(), 50);
-        activeObj.term.focus();
+        setTimeout(() => {
+          try {
+            activeObj.fitAddon.fit();
+            activeObj.term.focus();
+          } catch {}
+        }, 50);
       }
     }
   }, [activeSessionId, sessions, initTerminal]);
@@ -285,31 +320,44 @@ export const TerminalPanel: React.FC = () => {
   // Window resize handler
   useEffect(() => {
     const handleResize = () => {
-      terminalsRef.current.forEach((t) => t.fitAddon.fit());
+      terminalsRef.current.forEach((t, id) => {
+        try {
+          t.fitAddon.fit();
+          const dims = t.fitAddon.proposeDimensions();
+          if (dims && window.ideBackend?.terminal?.resize) {
+            window.ideBackend.terminal.resize(id, dims.cols, dims.rows);
+          }
+        } catch {}
+      });
     };
     window.addEventListener('resize', handleResize);
     return () => window.removeEventListener('resize', handleResize);
   }, []);
 
   // Actions
-  const createNewSession = (shellType: 'powershell' | 'cmd' | 'bash') => {
+  const createNewSession = (shellType: ShellType) => {
     const newId = `term-${Date.now()}`;
+    const shellNames: Record<ShellType, string> = {
+      powershell: 'PowerShell',
+      cmd: 'CMD',
+      bash: 'Git Bash',
+      turbo: 'Turbo Shell',
+    };
     const count = sessions.length + 1;
     const newSession: TerminalSessionState = {
       id: newId,
-      name: `${count}: ${shellType}`,
+      name: `${count}: ${shellNames[shellType]}`,
       shellType,
     };
     setSessions([...sessions, newSession]);
     setActiveSessionId(newId);
     setNewShellDropdownOpen(false);
-    notificationService.info(`Created new ${shellType} terminal session`);
+    notificationService.info(`Created new ${shellNames[shellType]} terminal session`);
   };
 
   const closeSession = (sessionId: string, e?: React.MouseEvent) => {
     e?.stopPropagation();
     if (sessions.length <= 1) {
-      // Don't close if last terminal; just clear
       clearCurrentTerminal();
       return;
     }
@@ -327,13 +375,45 @@ export const TerminalPanel: React.FC = () => {
 
   const clearCurrentTerminal = () => {
     const sessionObj = terminalsRef.current.get(activeSessionId);
-    sessionObj?.term.clear();
+    if (sessionObj) {
+      if (window.ideBackend?.terminal?.write) {
+        window.ideBackend.terminal.write(activeSessionId, 'cls\r\n');
+      } else {
+        sessionObj.term.clear();
+      }
+    }
+  };
+
+  // Run a quick CLI command in the active terminal
+  const executeCLICommand = (command: string) => {
+    const sessionObj = terminalsRef.current.get(activeSessionId);
+    if (!sessionObj) return;
+
+    if (window.ideBackend?.terminal?.exec) {
+      window.ideBackend.terminal.exec(activeSessionId, command);
+    } else if (window.ideBackend?.terminal?.write) {
+      window.ideBackend.terminal.write(activeSessionId, `${command}\r\n`);
+    } else {
+      // Browser fallback simulation
+      sessionObj.term.writeln(`\r\n\x1b[1;33m${command}\x1b[0m`);
+      if (command.includes('build')) startBuild();
+      if (command.includes('upload')) startUpload();
+    }
+    sessionObj.term.focus();
   };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: '100%', backgroundColor: 'var(--bg-main)' }}>
+    <div
+      style={{
+        display: 'flex',
+        flexDirection: 'column',
+        height: '100%',
+        backgroundColor: 'var(--bg-main)',
+        position: 'relative',
+      }}
+    >
       {/* ========================================================= */}
-      {/* 1. VS CODE TERMINAL TOOLBAR */}
+      {/* 1. TOP VS CODE / ARDUINO STYLE TERMINAL TAB STRIP */}
       {/* ========================================================= */}
       <div
         style={{
@@ -345,6 +425,7 @@ export const TerminalPanel: React.FC = () => {
           backgroundColor: 'var(--bg-panel)',
           userSelect: 'none',
           fontSize: '11px',
+          height: '32px',
         }}
       >
         {/* Left: Terminal Shell Selector & Tab Bar */}
@@ -358,8 +439,8 @@ export const TerminalPanel: React.FC = () => {
 
           <div style={{ width: '1px', height: '14px', backgroundColor: 'var(--border-secondary)', margin: '0 4px' }} />
 
-          {/* Session Tab Strip (VS Code Style) */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+          {/* Session Tab Strip */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: '4px', overflowX: 'auto' }}>
             {sessions.map((s) => {
               const isActive = s.id === activeSessionId;
               return (
@@ -378,6 +459,7 @@ export const TerminalPanel: React.FC = () => {
                     color: isActive ? 'var(--text-primary)' : 'var(--text-muted)',
                     fontWeight: isActive ? 600 : 400,
                     transition: 'all 100ms ease',
+                    whiteSpace: 'nowrap',
                   }}
                   onMouseEnter={(e) => {
                     if (!isActive) e.currentTarget.style.backgroundColor = 'var(--bg-hover)';
@@ -390,7 +472,7 @@ export const TerminalPanel: React.FC = () => {
                   {sessions.length > 1 && (
                     <button
                       onClick={(e) => closeSession(s.id, e)}
-                      title="Kill Terminal"
+                      title="Kill Terminal Session"
                       style={{
                         background: 'none',
                         border: 'none',
@@ -437,7 +519,7 @@ export const TerminalPanel: React.FC = () => {
           {/* New Shell Type Dropdown */}
           <button
             onClick={() => setNewShellDropdownOpen(!newShellDropdownOpen)}
-            title="Select Default Shell"
+            title="Launch Specific Shell"
             style={{
               display: 'flex',
               alignItems: 'center',
@@ -461,7 +543,7 @@ export const TerminalPanel: React.FC = () => {
                 top: '100%',
                 right: '40px',
                 marginTop: '4px',
-                width: '180px',
+                width: '210px',
                 backgroundColor: 'var(--bg-sidebar)',
                 border: '1px solid var(--border-primary)',
                 borderRadius: '4px',
@@ -471,7 +553,7 @@ export const TerminalPanel: React.FC = () => {
               }}
             >
               <div style={{ fontSize: '10px', color: 'var(--text-muted)', padding: '3px 6px', fontWeight: 600 }}>
-                LAUNCH TERMINAL SHELL
+                SELECT SHELL ENVIRONMENT
               </div>
               <div
                 onClick={() => createNewSession('powershell')}
@@ -479,7 +561,7 @@ export const TerminalPanel: React.FC = () => {
                 onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = 'var(--bg-hover)')}
                 onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = 'transparent')}
               >
-                <span>PowerShell (powershell.exe)</span>
+                <span>🔵 Windows PowerShell (Default)</span>
               </div>
               <div
                 onClick={() => createNewSession('cmd')}
@@ -487,7 +569,7 @@ export const TerminalPanel: React.FC = () => {
                 onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = 'var(--bg-hover)')}
                 onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = 'transparent')}
               >
-                <span>Command Prompt (cmd.exe)</span>
+                <span>⬛ Command Prompt (cmd.exe)</span>
               </div>
               <div
                 onClick={() => createNewSession('bash')}
@@ -495,7 +577,15 @@ export const TerminalPanel: React.FC = () => {
                 onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = 'var(--bg-hover)')}
                 onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = 'transparent')}
               >
-                <span>Git Bash / WSL (bash.exe)</span>
+                <span>🌿 Git Bash (bash.exe)</span>
+              </div>
+              <div
+                onClick={() => createNewSession('turbo')}
+                style={dropdownItemStyle}
+                onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = 'var(--bg-hover)')}
+                onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = 'transparent')}
+              >
+                <span>⚡ Turbo Micro Embedded Shell</span>
               </div>
             </div>
           )}
@@ -503,7 +593,7 @@ export const TerminalPanel: React.FC = () => {
           {/* Clear Terminal */}
           <button
             onClick={clearCurrentTerminal}
-            title="Clear Terminal (Ctrl+K / clear)"
+            title="Clear Terminal Screen (cls / clear)"
             style={{
               display: 'flex',
               alignItems: 'center',
@@ -523,7 +613,7 @@ export const TerminalPanel: React.FC = () => {
           {/* Kill Terminal */}
           <button
             onClick={() => closeSession(activeSessionId)}
-            title="Kill Terminal Process"
+            title="Close Terminal Session"
             style={{
               display: 'flex',
               alignItems: 'center',
@@ -549,7 +639,107 @@ export const TerminalPanel: React.FC = () => {
       </div>
 
       {/* ========================================================= */}
-      {/* 2. TERMINAL INSTANCES CONTAINER */}
+      {/* 2. EMBEDDED CLI QUICK-ACTION TOOLBAR */}
+      {/* ========================================================= */}
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: '6px',
+          padding: '3px 8px',
+          backgroundColor: 'rgba(25, 25, 25, 0.95)',
+          borderBottom: '1px solid var(--border-secondary)',
+          fontSize: '11px',
+          overflowX: 'auto',
+          whiteSpace: 'nowrap',
+        }}
+      >
+        <span style={{ fontSize: '10px', color: 'var(--text-muted)', fontWeight: 600, marginRight: '2px' }}>
+          CLI TOOLS:
+        </span>
+
+        {/* Turbo Build Button */}
+        <button
+          onClick={() => executeCLICommand('turbo-embed build')}
+          title="Run turbo-embed build (Ninja multi-core compile)"
+          style={cliBtnStyle('#00979C')}
+        >
+          <Zap size={11} color="#4EC9B0" />
+          <span>Turbo Build</span>
+        </button>
+
+        {/* Turbo Flash Button */}
+        <button
+          onClick={() => executeCLICommand('turbo-embed upload')}
+          title="Run turbo-embed upload (Flash target microcontroller)"
+          style={cliBtnStyle('#E5A93B')}
+        >
+          <Play size={10} color="#E5A93B" />
+          <span>Flash / Upload</span>
+        </button>
+
+        {/* Serial Monitor Button */}
+        <button
+          onClick={() => executeCLICommand('turbo-embed monitor')}
+          title="Run turbo-embed monitor (Interactive Serial Monitor)"
+          style={cliBtnStyle('#569CD6')}
+        >
+          <Radio size={11} color="#569CD6" />
+          <span>Monitor</span>
+        </button>
+
+        {/* Clean Button */}
+        <button
+          onClick={() => executeCLICommand('turbo-embed clean')}
+          title="Run turbo-embed clean (Clear build artifacts)"
+          style={cliBtnStyle('#808080')}
+        >
+          <RotateCcw size={10} />
+          <span>Clean</span>
+        </button>
+
+        {/* PlatformIO Run */}
+        <button
+          onClick={() => executeCLICommand('pio run')}
+          title="Run PlatformIO CLI: pio run"
+          style={cliBtnStyle('#CE9178')}
+        >
+          <span>pio run</span>
+        </button>
+
+        {/* Git Status Button */}
+        <button
+          onClick={() => executeCLICommand('git status')}
+          title="Run git status"
+          style={cliBtnStyle('#4EC9B0')}
+        >
+          <GitBranch size={11} color="#4EC9B0" />
+          <span>Git Status</span>
+        </button>
+
+        {/* Libraries List Button */}
+        <button
+          onClick={() => executeCLICommand('turbo-embed lib list')}
+          title="List all installed libraries"
+          style={cliBtnStyle('#B5CEA8')}
+        >
+          <Package size={11} color="#B5CEA8" />
+          <span>Libs</span>
+        </button>
+
+        {/* Help Button */}
+        <button
+          onClick={() => executeCLICommand('help')}
+          title="Display Embedded CLI reference help"
+          style={cliBtnStyle('#9CDCFE')}
+        >
+          <HelpCircle size={11} color="#9CDCFE" />
+          <span>Help</span>
+        </button>
+      </div>
+
+      {/* ========================================================= */}
+      {/* 3. TERMINAL INSTANCES CONTAINER */}
       {/* ========================================================= */}
       <div style={{ flex: 1, minHeight: 0, position: 'relative', overflow: 'hidden' }}>
         {sessions.map((s) => (
@@ -581,4 +771,22 @@ const dropdownItemStyle: React.CSSProperties = {
   color: 'var(--text-primary)',
   borderRadius: '3px',
   cursor: 'pointer',
+  display: 'flex',
+  alignItems: 'center',
+  gap: '6px',
 };
+
+const cliBtnStyle = (accentColor?: string): React.CSSProperties => ({
+  display: 'inline-flex',
+  alignItems: 'center',
+  gap: '4px',
+  padding: '2px 7px',
+  fontSize: '10.5px',
+  fontWeight: 500,
+  backgroundColor: 'rgba(255, 255, 255, 0.06)',
+  border: '1px solid rgba(255, 255, 255, 0.12)',
+  borderRadius: '3px',
+  color: 'var(--text-primary)',
+  cursor: 'pointer',
+  transition: 'all 120ms ease',
+});

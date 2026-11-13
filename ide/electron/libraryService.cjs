@@ -572,7 +572,7 @@ class LibraryService {
     }
 
     // Move from temp to final destination
-    fs.renameSync(finalSourceDir, finalDestDir);
+    fs.cpSync(finalSourceDir, finalDestDir, { recursive: true });
     try { fs.rmSync(tempExtract, { recursive: true, force: true }); } catch {}
 
     return {
@@ -583,6 +583,107 @@ class LibraryService {
       author: libAuthor,
       description: libDesc,
       installedPath: finalDestDir,
+    };
+  }
+
+  /**
+   * Installs an Arduino / embedded library directly from a GitHub URL
+   */
+  static installGit({ projectDir, repoUrl, branch }) {
+    if (!repoUrl || !repoUrl.trim()) {
+      throw new Error('GitHub repository URL is required.');
+    }
+
+    let cleanUrl = repoUrl.trim();
+    // Support shorthand "username/repository"
+    if (!cleanUrl.includes('://') && cleanUrl.includes('/')) {
+      cleanUrl = `https://github.com/${cleanUrl}.git`;
+    }
+
+    const libDir = path.join(projectDir, 'lib');
+    fs.mkdirSync(libDir, { recursive: true });
+
+    // Derive library folder name from repository URL
+    let repoName = cleanUrl.split('/').pop().replace(/\.git$/i, '').replace(/#.*$/, '');
+    if (!repoName) repoName = 'github_library_' + Date.now();
+    const safeFolderName = repoName.replace(/[^a-zA-Z0-9._-]/g, '_');
+    const targetDir = path.join(libDir, safeFolderName);
+
+    if (fs.existsSync(targetDir)) {
+      fs.rmSync(targetDir, { recursive: true, force: true });
+    }
+
+    // Try git clone first
+    try {
+      const branchFlag = branch ? `-b "${branch}"` : '';
+      execSync(`git clone --depth 1 ${branchFlag} "${cleanUrl}" "${targetDir}"`, {
+        windowsHide: true,
+        stdio: 'ignore',
+        timeout: 40000,
+      });
+
+      // Remove .git directory so it acts as a clean standalone library
+      const gitDir = path.join(targetDir, '.git');
+      if (fs.existsSync(gitDir)) {
+        fs.rmSync(gitDir, { recursive: true, force: true });
+      }
+    } catch (gitErr) {
+      // Fallback: If git clone fails, try downloading repository ZIP from GitHub
+      const match = cleanUrl.match(/github\.com\/([^/]+)\/([^/.]+)/i);
+      if (match) {
+        const owner = match[1];
+        const repo = match[2];
+        const zipUrl = `https://github.com/${owner}/${repo}/archive/refs/heads/${branch || 'master'}.zip`;
+        const tempZip = path.join(libDir, `_download_${Date.now()}.zip`);
+
+        try {
+          execSync(
+            `powershell.exe -NoProfile -Command "Invoke-WebRequest -Uri '${zipUrl}' -OutFile '${tempZip}'"`,
+            { windowsHide: true, stdio: 'ignore', timeout: 40000 }
+          );
+          const zipRes = this.installZip({ projectDir, zipFilePath: tempZip });
+          try { fs.unlinkSync(tempZip); } catch {}
+          return { ...zipRes, source: 'github_zip' };
+        } catch (downloadErr) {
+          try { if (fs.existsSync(tempZip)) fs.unlinkSync(tempZip); } catch {}
+          throw new Error(`Failed to download library from GitHub (${cleanUrl}): ${gitErr.message}`);
+        }
+      } else {
+        throw new Error(`Failed to clone from GitHub: ${gitErr.message}`);
+      }
+    }
+
+    // Read library.properties if present
+    const propsPath = path.join(targetDir, 'library.properties');
+    let libName = repoName;
+    let libVersion = '1.0.0';
+    let libAuthor = 'GitHub Author';
+    let libDesc = `Installed from ${cleanUrl}`;
+
+    if (fs.existsSync(propsPath)) {
+      try {
+        const props = fs.readFileSync(propsPath, 'utf8');
+        const nameM = props.match(/^name=(.*)$/m);
+        const verM = props.match(/^version=(.*)$/m);
+        const authM = props.match(/^author=(.*)$/m);
+        const descM = props.match(/^(?:sentence|paragraph)=(.*)$/m);
+        if (nameM && nameM[1].trim()) libName = nameM[1].trim();
+        if (verM && verM[1].trim()) libVersion = verM[1].trim();
+        if (authM && authM[1].trim()) libAuthor = authM[1].trim();
+        if (descM && descM[1].trim()) libDesc = descM[1].trim();
+      } catch {}
+    }
+
+    return {
+      success: true,
+      name: libName,
+      folderName: safeFolderName,
+      version: libVersion,
+      author: libAuthor,
+      description: libDesc,
+      installedPath: targetDir,
+      repoUrl: cleanUrl,
+      source: 'github',
     };
   }
 }

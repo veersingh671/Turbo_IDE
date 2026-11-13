@@ -179,11 +179,13 @@ class TurboEngine {
       }
     }
 
-    // Collect all .cpp and .c files from the used libraries
+    // Collect all .cpp and .c files from the used framework libraries
+    const normSources = new Set(sources.map((s) => path.normalize(s).toLowerCase()));
     for (const libDir of usedLibDirs) {
       const libFiles = this.scanSources(libDir, ['.cpp', '.c']);
       for (const lf of libFiles) {
-        if (!librarySources.includes(lf)) {
+        const normLf = path.normalize(lf).toLowerCase();
+        if (!librarySources.includes(lf) && !normSources.has(normLf)) {
           librarySources.push(lf);
         }
       }

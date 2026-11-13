@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Search, Library, Check, Download, Trash2, FileArchive, RefreshCw, ArrowUpDown } from 'lucide-react';
+import { Search, Library, Check, Download, Trash2, FileArchive, RefreshCw, ArrowUpDown, Github, Loader2 } from 'lucide-react';
 import { useProjectStore } from '../../stores/projectStore';
 import { Button } from '../common/Button';
 import { notificationService } from '../../services/notificationService';
@@ -12,6 +12,7 @@ export const LibraryManager: React.FC = () => {
     loadLibraries,
     setLibraryVersion,
     installZipLibrary,
+    installGitLibrary,
     projectPath,
     projectName,
   } = useProjectStore();
@@ -19,6 +20,9 @@ export const LibraryManager: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [filter, setFilter] = useState<'all' | 'installed' | 'zip'>('all');
   const [installingId, setInstallingId] = useState<string | null>(null);
+  const [showGithubInput, setShowGithubInput] = useState(false);
+  const [githubUrl, setGithubUrl] = useState('');
+  const [isCloningGit, setIsCloningGit] = useState(false);
 
   useEffect(() => {
     loadLibraries();
@@ -51,6 +55,28 @@ export const LibraryManager: React.FC = () => {
       }
     } catch (err: any) {
       notificationService.error(err.message);
+    }
+  };
+
+  const handleInstallGit = async () => {
+    if (!githubUrl || !githubUrl.trim()) {
+      notificationService.error('Please enter a GitHub repository URL');
+      return;
+    }
+    setIsCloningGit(true);
+    try {
+      const res = await installGitLibrary(githubUrl.trim());
+      if (res && res.success) {
+        notificationService.success(`Installed "${res.name}" v${res.version} from GitHub!`);
+        setGithubUrl('');
+        setShowGithubInput(false);
+      } else {
+        notificationService.error(res?.error || 'Failed to install library from GitHub');
+      }
+    } catch (err: any) {
+      notificationService.error(err.message);
+    } finally {
+      setIsCloningGit(false);
     }
   };
 
@@ -106,29 +132,101 @@ export const LibraryManager: React.FC = () => {
         </button>
       </div>
 
-      {/* Add ZIP Library Button */}
-      <button
-        onClick={handleInstallZip}
-        style={{
-          width: '100%',
-          padding: '7px 10px',
-          marginBottom: '8px',
-          backgroundColor: 'rgba(255, 255, 255, 0.05)',
-          border: '1px solid var(--border-primary)',
-          borderRadius: 'var(--radius-small)',
-          color: 'var(--text-primary)',
-          fontSize: '11px',
-          fontWeight: 500,
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          gap: '6px',
-          cursor: 'pointer',
-        }}
-      >
-        <FileArchive size={13} color="var(--accent-primary)" />
-        Add .ZIP Library (Arduino standard)...
-      </button>
+      {/* Library Install Buttons Row (ZIP & GitHub) */}
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px', marginBottom: '8px' }}>
+        <button
+          onClick={handleInstallZip}
+          style={{
+            padding: '6px 8px',
+            backgroundColor: 'rgba(255, 255, 255, 0.05)',
+            border: '1px solid var(--border-primary)',
+            borderRadius: 'var(--radius-small)',
+            color: 'var(--text-primary)',
+            fontSize: '11px',
+            fontWeight: 500,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: '5px',
+            cursor: 'pointer',
+          }}
+          title="Install from downloaded .ZIP archive (Arduino standard)"
+        >
+          <FileArchive size={13} color="var(--accent-primary)" />
+          Add .ZIP...
+        </button>
+
+        <button
+          onClick={() => setShowGithubInput(!showGithubInput)}
+          style={{
+            padding: '6px 8px',
+            backgroundColor: showGithubInput ? 'rgba(33, 150, 243, 0.15)' : 'rgba(255, 255, 255, 0.05)',
+            border: showGithubInput ? '1px solid var(--accent-primary)' : '1px solid var(--border-primary)',
+            borderRadius: 'var(--radius-small)',
+            color: 'var(--text-primary)',
+            fontSize: '11px',
+            fontWeight: 500,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: '5px',
+            cursor: 'pointer',
+          }}
+          title="Install directly from GitHub repository link"
+        >
+          <Github size={13} color="var(--accent-primary)" />
+          From GitHub...
+        </button>
+      </div>
+
+      {/* GitHub URL Install Box */}
+      {showGithubInput && (
+        <div
+          style={{
+            padding: '8px',
+            marginBottom: '8px',
+            backgroundColor: 'var(--bg-main)',
+            border: '1px solid var(--border-primary)',
+            borderRadius: 'var(--radius-small)',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '6px',
+          }}
+        >
+          <label style={{ fontSize: '10px', color: 'var(--text-secondary)', display: 'block' }}>
+            Paste GitHub Repository Link:
+          </label>
+          <div style={{ display: 'flex', gap: '4px' }}>
+            <input
+              type="text"
+              placeholder="e.g. https://github.com/bblanchon/ArduinoJson"
+              value={githubUrl}
+              disabled={isCloningGit}
+              onChange={(e) => setGithubUrl(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') handleInstallGit();
+              }}
+              style={{
+                flex: 1,
+                fontSize: '11px',
+                padding: '4px 6px',
+              }}
+            />
+            <Button
+              size="sm"
+              variant="primary"
+              disabled={isCloningGit || !githubUrl.trim()}
+              icon={isCloningGit ? <Loader2 size={11} className="animate-spin" /> : <Download size={11} />}
+              onClick={handleInstallGit}
+            >
+              {isCloningGit ? 'Cloning...' : 'Install'}
+            </Button>
+          </div>
+          <span style={{ fontSize: '9px', color: 'var(--text-muted)' }}>
+            Automatically downloads, parses library.properties, and compiles with TurboEngine.
+          </span>
+        </div>
+      )}
 
       {/* Search Input */}
       <div style={{ position: 'relative', marginBottom: '8px' }}>

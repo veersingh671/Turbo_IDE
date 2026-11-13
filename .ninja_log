@@ -59,3 +59,14 @@
 2142	6522	8161896469451323	.pio/turbo/firmware.elf	2c21ebfb51b5b4a6
 4	4779	8161897437787547	.pio/turbo/firmware.elf	42be88bfac801e4e
 5	4172	8161898459790751	.pio/turbo/firmware.elf	42be88bfac801e4e
+8	18177	8162163198537448	.pio/turbo/obj/lib/WiFiManager/WiFiManager.cpp.o	8332414917deebaa
+16	18201	8162163198796372	.pio/turbo/obj/lib_WiFiManager/WiFiManager.cpp.o	da689385b0354924
+9	5685	8162171630647993	.pio/turbo/firmware.elf	f44e68545bd3cc2f
+7	4480	8162183288006612	.pio/turbo/obj/lib/Bounce2/src/Bounce2.cpp.o	3a273518185f91ea
+4482	9977	8162183342432423	.pio/turbo/firmware.elf	2e27cae953ff0f9a
+83	334	8162189166681028	.pio/turbo/obj/lib/blynk-library/src/utility/utility.cpp.o	86d7f7cb8c6d8b17
+20	5001	8162189213342575	.pio/turbo/obj/lib/blynk-library/src/utility/BlynkDebug.cpp.o	45ef27697da3cf02
+72	5004	8162189213332569	.pio/turbo/obj/lib/blynk-library/src/utility/BlynkHelpers.cpp.o	8f2e1489da36b8ac
+36	5028	8162189213626917	.pio/turbo/obj/lib/blynk-library/src/utility/BlynkHandlers.cpp.o	65a92bcd0ea3db4f
+58	5116	8162189214504629	.pio/turbo/obj/lib/blynk-library/src/utility/BlynkTimeUtils.cpp.o	c3cc125fc86d38f1
+48	5170	8162189215048821	.pio/turbo/obj/lib/blynk-library/src/utility/BlynkTimer.cpp.o	9ecb6affa7d65641

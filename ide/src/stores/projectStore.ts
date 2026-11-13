@@ -24,6 +24,7 @@ interface ProjectStore {
   installLibrary: (id: string, version?: string) => Promise<any>;
   uninstallLibrary: (id: string) => Promise<any>;
   installZipLibrary: (zipFilePath?: string) => Promise<any>;
+  installGitLibrary: (repoUrl: string, branch?: string) => Promise<any>;
 }
 
 const DEFAULT_BOARD_CONFIG: BoardConfig = {
@@ -451,6 +452,19 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
     const ide = (window as any).ideBackend;
     if (ide && ide.library && ide.library.installZip) {
       const res = await ide.library.installZip({ zipFilePath });
+      if (res && res.success) {
+        await get().loadLibraries();
+        await get().loadFileTree();
+      }
+      return res;
+    }
+    return { success: false, error: 'Backend not available' };
+  },
+
+  installGitLibrary: async (repoUrl: string, branch?: string) => {
+    const ide = (window as any).ideBackend;
+    if (ide && ide.library && ide.library.installGit) {
+      const res = await ide.library.installGit({ repoUrl, branch });
       if (res && res.success) {
         await get().loadLibraries();
         await get().loadFileTree();

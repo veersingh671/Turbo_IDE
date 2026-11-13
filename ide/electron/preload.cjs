@@ -41,6 +41,7 @@ contextBridge.exposeInMainWorld('ideBackend', {
     install: (params) => ipcRenderer.invoke('library:install', params),
     uninstall: (params) => ipcRenderer.invoke('library:uninstall', params),
     installZip: (params) => ipcRenderer.invoke('library:installZip', params),
+    installGit: (params) => ipcRenderer.invoke('library:installGit', params),
   },
   installLibrary: (lib) => ipcRenderer.invoke('library:install', lib),
   windowMinimize: () => ipcRenderer.send('window:minimize'),
@@ -68,7 +69,10 @@ contextBridge.exposeInMainWorld('ideBackend', {
   terminal: {
     create: (options) => ipcRenderer.invoke('terminal:create', options),
     write: (id, data) => ipcRenderer.invoke('terminal:write', { id, data }),
+    exec: (id, command) => ipcRenderer.invoke('terminal:exec', { id, command }),
+    resize: (id, cols, rows) => ipcRenderer.invoke('terminal:resize', { id, cols, rows }),
     kill: (id) => ipcRenderer.invoke('terminal:kill', { id }),
+    listSessions: () => ipcRenderer.invoke('terminal:listSessions'),
     onData: (id, callback) => {
       const channel = `terminal:data:${id}`;
       const listener = (event, data) => callback(data);

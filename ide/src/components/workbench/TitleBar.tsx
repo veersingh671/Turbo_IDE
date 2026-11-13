@@ -54,6 +54,7 @@ export const TitleBar: React.FC = () => {
     restoreOriginalFirmware,
     openProjectFolder,
     installZipLibrary,
+    installGitLibrary,
   } = useProjectStore();
 
   const {
@@ -160,6 +161,24 @@ export const TitleBar: React.FC = () => {
           }
         } catch (e: any) {
           notificationService.error(e.message);
+        }
+      },
+    },
+    {
+      label: 'Install Library from GitHub Link...',
+      action: async () => {
+        const url = window.prompt('Enter GitHub repository link (e.g. https://github.com/bblanchon/ArduinoJson):');
+        if (url && url.trim()) {
+          try {
+            const res = await installGitLibrary(url.trim());
+            if (res && res.success) {
+              notificationService.success(`Installed library "${res.name}" from GitHub!`);
+            } else {
+              notificationService.error(res?.error || 'Failed to install library from GitHub');
+            }
+          } catch (e: any) {
+            notificationService.error(e.message);
+          }
         }
       },
     },
@@ -305,6 +324,78 @@ export const TitleBar: React.FC = () => {
     },
   ];
 
+  const terminalMenuItems: MenuItemConfig[] = [
+    {
+      label: 'New Terminal',
+      shortcut: 'Ctrl+Shift+`',
+      action: () => {
+        setActiveTab('terminal');
+        setBottomPanelVisible(true);
+      },
+    },
+    { isSeparator: true },
+    {
+      label: 'Run Turbo Build Task',
+      action: () => {
+        setActiveTab('terminal');
+        setBottomPanelVisible(true);
+        if (window.ideBackend?.terminal?.write) {
+          window.ideBackend.terminal.write('term-1', 'turbo-embed build\r\n');
+        }
+      },
+    },
+    {
+      label: 'Run Flash / Upload Task',
+      action: () => {
+        setActiveTab('terminal');
+        setBottomPanelVisible(true);
+        if (window.ideBackend?.terminal?.write) {
+          window.ideBackend.terminal.write('term-1', 'turbo-embed upload\r\n');
+        }
+      },
+    },
+    {
+      label: 'Run Serial Monitor',
+      action: () => {
+        setActiveTab('terminal');
+        setBottomPanelVisible(true);
+        if (window.ideBackend?.terminal?.write) {
+          window.ideBackend.terminal.write('term-1', 'turbo-embed monitor\r\n');
+        }
+      },
+    },
+    {
+      label: 'Run PlatformIO Task (pio run)',
+      action: () => {
+        setActiveTab('terminal');
+        setBottomPanelVisible(true);
+        if (window.ideBackend?.terminal?.write) {
+          window.ideBackend.terminal.write('term-1', 'pio run\r\n');
+        }
+      },
+    },
+    { isSeparator: true },
+    {
+      label: 'Check Git Status',
+      action: () => {
+        setActiveTab('terminal');
+        setBottomPanelVisible(true);
+        if (window.ideBackend?.terminal?.write) {
+          window.ideBackend.terminal.write('term-1', 'git status\r\n');
+        }
+      },
+    },
+    {
+      label: 'Clear Terminal Screen',
+      shortcut: 'Ctrl+K',
+      action: () => {
+        if (window.ideBackend?.terminal?.write) {
+          window.ideBackend.terminal.write('term-1', 'cls\r\n');
+        }
+      },
+    },
+  ];
+
   const toolsMenuItems: MenuItemConfig[] = [
     {
       label: `Board: "${boardConfig.board}"`,
@@ -356,6 +447,7 @@ export const TitleBar: React.FC = () => {
           <DropdownMenu label="Git" items={gitMenuItems} />
           <DropdownMenu label="Build" items={buildMenuItems} />
           <DropdownMenu label="Upload" items={uploadMenuItems} />
+          <DropdownMenu label="Terminal" items={terminalMenuItems} />
           <DropdownMenu label="Tools" items={toolsMenuItems} />
           <DropdownMenu label="Help" items={helpMenuItems} />
         </nav>
@@ -499,6 +591,29 @@ export const TitleBar: React.FC = () => {
         </div>
 
         {/* Serial Monitor & Plotter Quick Access */}
+        <button
+          onClick={() => {
+            setActiveTab('terminal');
+            setBottomPanelVisible(true);
+          }}
+          title="Open Embedded Interactive Terminal (Ctrl+`)"
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '3px',
+            backgroundColor: 'var(--bg-hover)',
+            color: 'var(--text-primary)',
+            padding: '3px 6px',
+            borderRadius: 'var(--radius-small)',
+            border: '1px solid var(--border-primary)',
+            fontSize: '10px',
+            cursor: 'pointer',
+          }}
+        >
+          <Terminal size={12} color="#4EC9B0" />
+          <span>Terminal</span>
+        </button>
+
         <button
           onClick={() => {
             setActiveTab('serial');

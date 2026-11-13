@@ -4,7 +4,10 @@ import { IDEBackendGit } from '../types/git';
 export interface IDEBackendTerminal {
   create(options: { id: string; shellType: string; cwd?: string }): Promise<{ success: boolean; id?: string; error?: string }>;
   write(id: string, data: string): Promise<{ success: boolean; error?: string }>;
+  exec?(id: string, command: string): Promise<{ success: boolean; error?: string }>;
+  resize?(id: string, cols: number, rows: number): Promise<{ success: boolean }>;
   kill(id: string): Promise<{ success: boolean }>;
+  listSessions?(): Promise<{ success: boolean; sessions: Array<{ id: string; shellType: string; cwd: string; isExecuting: boolean }> }>;
   onData(id: string, callback: (data: string) => void): () => void;
   onExit(id: string, callback: (code: number) => void): () => void;
 }

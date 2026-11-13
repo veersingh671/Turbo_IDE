@@ -6,6 +6,7 @@ const util = require('util');
 const TurboEngine = require('./turboEngine.cjs');
 const InoConverter = require('./inoConverter.cjs');
 const LibraryService = require('./libraryService.cjs');
+const TerminalService = require('./terminalService.cjs');
 
 const execAsync = util.promisify(exec);
 
@@ -456,6 +457,19 @@ ipcMain.handle('library:installZip', async (event, { zipFilePath } = {}) => {
   }
 });
 
+ipcMain.handle('library:installGit', async (event, { repoUrl, branch } = {}) => {
+  try {
+    const res = LibraryService.installGit({
+      projectDir: currentWorkspacePath,
+      repoUrl,
+      branch,
+    });
+    return { success: true, ...res };
+  } catch (err) {
+    return { success: false, error: err.message };
+  }
+});
+
 // =========================================================
 // Git & GitHub Automation IPC Handlers
 // =========================================================
@@ -791,95 +805,14 @@ ipcMain.handle('git:checkoutBranch', async (event, { branch, createNew }) => {
 });
 
 // =========================================================
-// Real Terminal Backend Engine (Pty / ChildProcess)
+// Real Terminal Backend Engine (TerminalService)
 // =========================================================
-const activeTerminals = new Map();
-
-ipcMain.handle('terminal:create', async (event, { id, shellType, cwd }) => {
-  const terminalCwd = cwd || currentWorkspacePath;
-  const isWindows = process.platform === 'win32';
-
-  let executable = 'powershell.exe';
-  let args = ['-NoLogo'];
-
-  if (shellType === 'cmd') {
-    executable = 'cmd.exe';
-    args = [];
-  } else if (shellType === 'bash') {
-    executable = 'bash.exe';
-    args = ['-i'];
-  } else if (!isWindows) {
-    executable = process.env.SHELL || 'bash';
-    args = ['-i'];
-  } else {
-    // Default powershell on windows
-    executable = 'powershell.exe';
-    args = ['-NoLogo', '-NoExit', '-Command', '-'];
-  }
-
-  try {
-    const termProc = spawn(executable, args, {
-      cwd: terminalCwd,
-      env: { ...process.env, TERM: 'xterm-256color' },
-      windowsHide: true,
-      shell: false,
-    });
-
-    activeTerminals.set(id, termProc);
-
-    termProc.stdout.on('data', (chunk) => {
-      if (mainWindow && !mainWindow.isDestroyed()) {
-        mainWindow.webContents.send(`terminal:data:${id}`, chunk.toString());
-      }
-    });
-
-    termProc.stderr.on('data', (chunk) => {
-      if (mainWindow && !mainWindow.isDestroyed()) {
-        mainWindow.webContents.send(`terminal:data:${id}`, chunk.toString());
-      }
-    });
-
-    termProc.on('close', (code) => {
-      activeTerminals.delete(id);
-      if (mainWindow && !mainWindow.isDestroyed()) {
-        mainWindow.webContents.send(`terminal:exit:${id}`, code);
-      }
-    });
-
-    termProc.on('error', (err) => {
-      if (mainWindow && !mainWindow.isDestroyed()) {
-        mainWindow.webContents.send(`terminal:data:${id}`, `\r\n\x1b[31m[Terminal Error] ${err.message}\x1b[0m\r\n`);
-      }
-    });
-
-    return { success: true, id, shellType, cwd: terminalCwd };
-  } catch (err) {
-    return { success: false, error: err.message };
-  }
-});
-
-ipcMain.handle('terminal:write', async (event, { id, data }) => {
-  const termProc = activeTerminals.get(id);
-  if (termProc && termProc.stdin && !termProc.stdin.destroyed) {
-    termProc.stdin.write(data);
-    return { success: true };
-  }
-  return { success: false, error: 'Terminal process not active' };
-});
-
-ipcMain.handle('terminal:kill', async (event, { id }) => {
-  const termProc = activeTerminals.get(id);
-  if (termProc) {
-    termProc.kill();
-    activeTerminals.delete(id);
-    return { success: true };
-  }
-  return { success: false };
-});
+TerminalService.initTerminalService(
+  ipcMain,
+  () => mainWindow,
+  () => currentWorkspacePath
+);
 
 app.on('will-quit', () => {
-  for (const proc of activeTerminals.values()) {
-    try { proc.kill(); } catch {}
-  }
-  activeTerminals.clear();
+  TerminalService.cleanUpTerminals();
 });

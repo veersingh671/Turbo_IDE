@@ -4,6 +4,7 @@ const path = require('path');
 const fs = require('fs');
 const InoConverter = require('../ide/electron/inoConverter.cjs');
 const TurboEngine = require('../ide/electron/turboEngine.cjs');
+const LibraryService = require('../ide/electron/libraryService.cjs');
 
 const args = process.argv.slice(2);
 const command = args[0] || 'help';
@@ -27,6 +28,11 @@ function printHelp() {
   console.log('                               --out <dir>        (create project inside specific folder)');
   console.log('                               --inplace          (transpile in current workspace)');
   console.log('  \x1b[33mrestore\x1b[0m                      Restore original multi-file firmware if archived');
+  console.log('  \x1b[33mlib\x1b[0m     <list|install|zip>   Manage Arduino & PlatformIO libraries with versions');
+  console.log('                               lib list');
+  console.log('                               lib install <name> [version]');
+  console.log('                               lib zip <file.zip>');
+  console.log('                               lib uninstall <name>');
   console.log('  \x1b[33mclean\x1b[0m                        Clear build artifacts and temporary objects');
   console.log('  \x1b[33mboards\x1b[0m                       List supported microcontroller targets');
   console.log('  \x1b[33minfo\x1b[0m                         Inspect installed toolchains and Ninja engine\n');
@@ -160,6 +166,83 @@ async function main() {
       } catch (err) {
         console.error('\x1b[31m[RESTORE FAILED]\x1b[0m', err.message);
         process.exit(1);
+      }
+      break;
+    }
+
+    case 'lib':
+    case 'library': {
+      printBanner();
+      const subCmd = (args[1] || 'list').toLowerCase();
+
+      if (subCmd === 'list') {
+        const libs = LibraryService.getLibraries(projectDir);
+        console.log('LIBRARIES & REGISTRY (ARDUINO & PLATFORMIO):\n');
+        for (const l of libs) {
+          const status = l.isInstalled
+            ? `\x1b[32m[INSTALLED v${l.installedVersion || l.version}]\x1b[0m`
+            : '\x1b[90m[Not Installed]\x1b[0m';
+          const verStr = l.versions && l.versions.length > 1 ? `(available: ${l.versions.join(', ')})` : '';
+          console.log(`  • \x1b[1m${l.name.padEnd(26)}\x1b[0m ${status.padEnd(26)} ${verStr}`);
+          console.log(`    \x1b[90m${l.description}\x1b[0m`);
+        }
+        console.log('\nInstall with: turbo-embed lib install <name> [version]');
+        console.log('Add ZIP with: turbo-embed lib zip <path.zip>');
+      } else if (subCmd === 'install') {
+        const targetLib = args[2];
+        const targetVer = args[3];
+        if (!targetLib) {
+          console.error('\x1b[31m[ERROR]\x1b[0m Specify library name. Example: turbo-embed lib install arduinojson 6.21.4');
+          process.exit(1);
+        }
+        try {
+          const res = LibraryService.install({ projectDir, libId: targetLib, version: targetVer });
+          console.log(`\x1b[32m✓ Installed ${res.packageSpec} v${res.version} into platformio.ini!\x1b[0m`);
+        } catch (err) {
+          console.error('\x1b[31m[INSTALL ERROR]\x1b[0m', err.message);
+          process.exit(1);
+        }
+      } else if (subCmd === 'zip') {
+        const zipTarget = args[2];
+        if (!zipTarget) {
+          console.error('\x1b[31m[ERROR]\x1b[0m Specify .zip path. Example: turbo-embed lib zip MySensor.zip');
+          process.exit(1);
+        }
+        try {
+          const fullZip = path.resolve(projectDir, zipTarget);
+          const res = LibraryService.installZip({ projectDir, zipFilePath: fullZip });
+          console.log(`\x1b[32m✓ Installed ZIP Library "${res.name}" v${res.version} into lib/${res.folderName}!\x1b[0m`);
+        } catch (err) {
+          console.error('\x1b[31m[ZIP ERROR]\x1b[0m', err.message);
+          process.exit(1);
+        }
+      } else if (subCmd === 'git' || subCmd === 'github') {
+        const repoUrl = args[2];
+        if (!repoUrl) {
+          console.error('\x1b[31m[ERROR]\x1b[0m Specify GitHub repository link. Example: turbo-embed lib git https://github.com/bblanchon/ArduinoJson');
+          process.exit(1);
+        }
+        try {
+          console.log(`\x1b[34m[GITHUB]\x1b[0m Downloading library from: ${repoUrl}...`);
+          const res = LibraryService.installGit({ projectDir, repoUrl });
+          console.log(`\x1b[32m✓ Installed GitHub Library "${res.name}" v${res.version} into lib/${res.folderName}!\x1b[0m`);
+        } catch (err) {
+          console.error('\x1b[31m[GITHUB ERROR]\x1b[0m', err.message);
+          process.exit(1);
+        }
+      } else if (subCmd === 'uninstall' || subCmd === 'remove') {
+        const targetLib = args[2];
+        if (!targetLib) {
+          console.error('\x1b[31m[ERROR]\x1b[0m Specify library name to uninstall.');
+          process.exit(1);
+        }
+        try {
+          LibraryService.uninstall({ projectDir, libId: targetLib, name: targetLib });
+          console.log(`\x1b[32m✓ Uninstalled ${targetLib} successfully.\x1b[0m`);
+        } catch (err) {
+          console.error('\x1b[31m[UNINSTALL ERROR]\x1b[0m', err.message);
+          process.exit(1);
+        }
       }
       break;
     }
