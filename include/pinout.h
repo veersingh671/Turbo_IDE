@@ -7,13 +7,7 @@
  * ==============================================================================
  * Target MCU:  ESP32-WROOM-32 (Dual Core 240MHz, 4MB Flash)
  * Peripherals: Quectel EC200U LTE Cat 1, PCM5102 I2S DAC, TPA3116D2 Amplifier,
- *              RGB Status LED, Push Buttons
- *
- * PCB DESIGN SAFETY NOTES:
- *  - DO NOT use GPIO 6, 7, 8, 9, 10, 11 (connected to internal SPI flash).
- *  - GPIO 34, 35, 36, 39 are INPUT-ONLY pins (no internal pull-up/down resistors).
- *    External 10k pull-up resistors are required if used for push buttons.
- *  - GPIO 0, 2, 12, 15 are Strapping Pins. Be careful with pull-up/pull-down.
+ *              WS2812B RGB Status LED, Hardware Push Buttons, WiFi, and Bluetooth
  * ==============================================================================
  */
 
@@ -23,9 +17,14 @@
 // Connected to ESP32 Hardware UART2
 #define PIN_GSM_RX              16      // ESP32 U2RXD <- EC200U TXD
 #define PIN_GSM_TX              17      // ESP32 U2TXD -> EC200U RXD
-#define PIN_GSM_PWRKEY          33      // Drives NPN MBT3904 (HIGH = pulls PWRKEY to GND)
+#define PIN_GSM_PWRKEY          27      // Drives NPN MBT3904 (HIGH = pulls PWRKEY to GND)
 #define PIN_GSM_RESET           32      // Optional HW Reset (Set to -1 if unpopulated)
 #define PIN_GSM_STATUS          35      // EC200U STATUS pin input (HIGH = modem is ON)
+
+// Alias defines to match schematic naming conventions
+#define GSM_RX                  PIN_GSM_RX
+#define GSM_TX                  PIN_GSM_TX
+#define GSM_PWRKEY              PIN_GSM_PWRKEY
 
 // -----------------------------------------------------------------------------
 // [2] PCM5102 24-BIT STEREO I2S DAC
@@ -34,6 +33,11 @@
 #define PIN_I2S_BCK             26      // Continuous Bit Clock (BCK / BCLK)
 #define PIN_I2S_LRCK            25      // Word Select / Left-Right Clock (LCK / WS)
 #define PIN_I2S_DATA            22      // Serial Audio Data Output (DIN / DOUT)
+
+// Alias defines to match schematic naming conventions
+#define I2S_BCLK                PIN_I2S_BCK
+#define I2S_LRCK                PIN_I2S_LRCK
+#define I2S_DOUT                PIN_I2S_DATA
 
 /**
  * PCM5102 Hardware PCB Strap Configuration:
@@ -52,27 +56,22 @@
 #define AMP_MUTE_ACTIVE_LEVEL   HIGH    // Set HIGH if driving MUTE pin (>2V), or LOW if driving SD pin (<0.8V)
 
 // -----------------------------------------------------------------------------
-// [4] RGB STATUS INDICATOR
+// [4] RGB STATUS INDICATOR (WS2812B / NEOPIXEL)
 // -----------------------------------------------------------------------------
-// Choose between WS2812B Addressable LED (Single Pin) OR Discrete 3-Pin RGB
-#define USE_WS2812_NEOPIXEL     1       // 1 = WS2812B / SK6812 (NeoPixel), 0 = 3x PWM Pins
-
-#if USE_WS2812_NEOPIXEL
-  #define PIN_RGB_DATA          4       // Data pin for WS2812B
-  #define RGB_LED_COUNT         1       // Number of LEDs chained
-#else
-  #define PIN_RGB_RED           4       // PWM Red Channel
-  #define PIN_RGB_GREEN         18      // PWM Green Channel
-  #define PIN_RGB_BLUE          19      // PWM Blue Channel
-#endif
+#define USE_WS2812_NEOPIXEL     1       // 1 = WS2812B Addressable LED
+#define PIN_RGB_DATA            12      // Data pin for WS2812B (GPIO 12)
+#define RGB_LED_COUNT           1       // Number of chained LEDs
+#define WS2812_PIN              PIN_RGB_DATA
 
 // -----------------------------------------------------------------------------
 // [5] PUSH BUTTONS (User Controls)
 // -----------------------------------------------------------------------------
-// Using pins with internal pull-up support (INPUT_PULLUP, active LOW)
-#define PIN_BTN_VOL_UP          13      // Volume Up button
-#define PIN_BTN_VOL_DOWN        14      // Volume Down button
-#define PIN_BTN_PLAY_PAUSE      27      // Play / Pause / Mute / Mode button
-#define PIN_BTN_FUNCTION        -1      // Optional auxiliary button (-1 if unused)
+#define PIN_BTN_VOL_UP          34      // Volume Up button (Input-only, requires external 10k pull-up)
+#define PIN_BTN_VOL_DOWN        14      // Volume Down button (Internal INPUT_PULLUP enabled)
+#define PIN_BTN_PLAY_PAUSE      -1      // Reassigned (-1 if PWRKEY is on GPIO 27, or long-press Vol buttons used)
+#define PIN_BTN_FUNCTION        -1      // Auxiliary function button (-1 if unpopulated)
+
+#define VOL_UP_PIN              PIN_BTN_VOL_UP
+#define VOL_DOWN_PIN            PIN_BTN_VOL_DOWN
 
 #define BUTTON_ACTIVE_STATE     LOW     // LOW when pressed (connected to GND)

@@ -50,7 +50,7 @@
 // [5] BUTTON SETTINGS
 // -----------------------------------------------------------------------------
 #define BUTTON_DEBOUNCE_MS      45      // Debounce filter threshold (ms)
-#define BUTTON_LONG_PRESS_MS    1200    // Duration to trigger long press (ms)
+#define BUTTON_LONG_PRESS_MS    3000    // 3.0s hold duration to trigger WiFi Config Reset (Vol+)
 #define BUTTON_DOUBLE_CLICK_MS  350     // Max gap between clicks for double-click
 
 // -----------------------------------------------------------------------------
