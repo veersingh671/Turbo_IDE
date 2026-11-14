@@ -194,9 +194,9 @@ export const TerminalPanel: React.FC = () => {
             : `\x1b[33m${projectPath || 'C:\\IOT_BOX_FIRMWARE'}\x1b[0m\x1b[36m>\x1b[0m `;
 
         term.writeln('\x1b[38;5;39m┌────────────────────────────────────────────────────────────────────────┐\x1b[0m');
-        term.writeln(`\x1b[38;5;39m│\x1b[0m  \x1b[1;37mIoT Micro Studio Embedded Shell\x1b[0m \x1b[90m(Browser Sandbox Engine)\x1b[0m              \x1b[38;5;39m│\x1b[0m`);
+        term.writeln(`\x1b[38;5;39m│\x1b[0m  \x1b[1;37mAether Studio Real-Time Terminal\x1b[0m \x1b[90m(AetherFlow Reactive Shell)\x1b[0m     \x1b[38;5;39m│\x1b[0m`);
         term.writeln(`\x1b[38;5;39m│\x1b[0m  \x1b[90mShell:\x1b[0m \x1b[33m${shellType.toUpperCase().padEnd(20)}\x1b[0m \x1b[90mWorkspace:\x1b[0m \x1b[32m${(projectName || 'IOT_BOX_FIRMWARE').padEnd(25)}\x1b[0m \x1b[38;5;39m│\x1b[0m`);
-        term.writeln('\x1b[38;5;39m│\x1b[0m  \x1b[90mTools:\x1b[0m \x1b[36mturbo-embed\x1b[0m • \x1b[36mpio\x1b[0m • \x1b[36mgit\x1b[0m • \x1b[36mhelp\x1b[0m • \x1b[36mcls\x1b[0m                            \x1b[38;5;39m│\x1b[0m');
+        term.writeln('\x1b[38;5;39m│\x1b[0m  \x1b[90mCLI:\x1b[0m \x1b[36maetherforge\x1b[0m • \x1b[36mclaude\x1b[0m • \x1b[36mcopilot\x1b[0m • \x1b[36mantigravity\x1b[0m • \x1b[36mgit\x1b[0m • \x1b[36mhelp\x1b[0m         \x1b[38;5;39m│\x1b[0m');
         term.writeln('\x1b[38;5;39m└────────────────────────────────────────────────────────────────────────┘\x1b[0m\r\n');
         term.write(promptStr);
 
@@ -215,32 +215,39 @@ export const TerminalPanel: React.FC = () => {
             if (cmd === 'clear' || cmd === 'cls') {
               term.clear();
             } else if (cmd === 'help') {
-              term.writeln('\x1b[1;37mAvailable Embedded CLI Commands:\x1b[0m');
-              term.writeln('  \x1b[36mturbo-embed build\x1b[0m          - Compile firmware with Ninja multi-core engine');
-              term.writeln('  \x1b[36mturbo-embed upload\x1b[0m         - Flash firmware binary to microcontroller');
-              term.writeln('  \x1b[36mturbo-embed monitor\x1b[0m        - Launch serial monitor');
-              term.writeln('  \x1b[36mturbo-embed clean\x1b[0m          - Wipe build cache (.pio/turbo)');
-              term.writeln('  \x1b[36mturbo-embed lib list\x1b[0m       - List installed Arduino/PlatformIO libraries');
-              term.writeln('  \x1b[36mpio run\x1b[0m                    - PlatformIO compilation');
+              term.writeln('\x1b[1;37mEmbedded & AI CLI Reference:\x1b[0m');
+              term.writeln('  \x1b[38;5;45maetherforge build\x1b[0m          - Compile firmware with AetherForge multi-core engine');
+              term.writeln('  \x1b[38;5;45maetherforge upload\x1b[0m         - Flash firmware binary to microcontroller');
+              term.writeln('  \x1b[38;5;45maetherforge monitor\x1b[0m        - Launch serial hardware monitor');
+              term.writeln('  \x1b[38;5;45maetherforge clean\x1b[0m          - Wipe build cache & artifacts');
+              term.writeln('  \x1b[38;5;45maetherforge lib list\x1b[0m       - List installed hardware libraries');
+              term.writeln('  \x1b[33mclaude\x1b[0m                     - Launch Anthropic Claude Code AI CLI');
+              term.writeln('  \x1b[33mcopilot\x1b[0m                    - Launch GitHub Copilot CLI');
+              term.writeln('  \x1b[33mantigravity / agy\x1b[0m          - Launch Google Antigravity Agentic CLI');
               term.writeln('  \x1b[36mgit status\x1b[0m                 - Show git status');
-              term.writeln('  \x1b[36mcd <dir>\x1b[0m                   - Change directory');
               term.writeln('  \x1b[36mclear / cls\x1b[0m                - Clear terminal screen');
-            } else if (cmd.startsWith('turbo-embed build') || cmd === 'pio run') {
-              term.writeln('\x1b[36m[TurboEngine] Parallel compilation active across CPU cores...\x1b[0m');
+            } else if (cmd.startsWith('aetherforge build') || cmd.startsWith('turbo-embed build') || cmd === 'pio run') {
+              term.writeln('\x1b[36m[AetherForge] Parallel compilation active across CPU cores...\x1b[0m');
               startBuild().then(() => {
-                term.writeln('\x1b[32m[TurboEngine] Build Succeeded in 2.14s! 🚀\x1b[0m');
+                term.writeln('\x1b[32m[AetherForge] Build Succeeded in 2.14s! 🚀\x1b[0m');
                 term.write('\r\n' + promptStr);
               });
               hist.currentLine = '';
               return;
-            } else if (cmd.startsWith('turbo-embed upload') || cmd === 'pio run -t upload') {
-              term.writeln('\x1b[36m[TurboEngine] Flashing firmware to target on COM5...\x1b[0m');
+            } else if (cmd.startsWith('aetherforge upload') || cmd.startsWith('turbo-embed upload') || cmd === 'pio run -t upload') {
+              term.writeln('\x1b[36m[AetherForge] Flashing firmware to target hardware...\x1b[0m');
               startUpload().then(() => {
-                term.writeln('\x1b[32m[TurboEngine] Flash Complete & Verified!\x1b[0m');
+                term.writeln('\x1b[32m[AetherForge] Flash Complete & Hardware Verified!\x1b[0m');
                 term.write('\r\n' + promptStr);
               });
               hist.currentLine = '';
               return;
+            } else if (cmd.startsWith('claude')) {
+              term.writeln('\x1b[35m[Claude Code]\x1b[0m Claude Code 2.1.323 active.');
+            } else if (cmd.startsWith('copilot')) {
+              term.writeln('\x1b[36m[GitHub Copilot]\x1b[0m Copilot CLI 1.0.105 active.');
+            } else if (cmd.startsWith('antigravity') || cmd.startsWith('agy')) {
+              term.writeln('\x1b[32m[Antigravity]\x1b[0m Antigravity Agentic CLI 1.5.8 active.');
             } else if (cmd.startsWith('git status')) {
               term.writeln(`On branch ${branch}`);
               term.writeln(`Your branch is up to date with 'origin/${branch}'.`);
@@ -690,21 +697,52 @@ export const TerminalPanel: React.FC = () => {
 
         {/* Clean Button */}
         <button
-          onClick={() => executeCLICommand('turbo-embed clean')}
-          title="Run turbo-embed clean (Clear build artifacts)"
+          onClick={() => executeCLICommand('aetherforge clean')}
+          title="Run aetherforge clean (Clear build artifacts)"
           style={cliBtnStyle('#808080')}
         >
           <RotateCcw size={10} />
           <span>Clean</span>
         </button>
 
-        {/* PlatformIO Run */}
+        {/* AetherForge Build */}
         <button
-          onClick={() => executeCLICommand('pio run')}
-          title="Run PlatformIO CLI: pio run"
-          style={cliBtnStyle('#CE9178')}
+          onClick={() => executeCLICommand('aetherforge build')}
+          title="Run AetherForge Compiler CLI: aetherforge build"
+          style={cliBtnStyle('#00B4B9')}
         >
-          <span>pio run</span>
+          <Play size={10} />
+          <span>aetherforge</span>
+        </button>
+
+        {/* Claude Code CLI */}
+        <button
+          onClick={() => executeCLICommand('claude')}
+          title="Launch Claude Code CLI in Terminal"
+          style={cliBtnStyle('#D97706')}
+        >
+          <Sparkles size={10} color="#D97706" />
+          <span>Claude</span>
+        </button>
+
+        {/* Copilot CLI */}
+        <button
+          onClick={() => executeCLICommand('copilot')}
+          title="Launch GitHub Copilot CLI in Terminal"
+          style={cliBtnStyle('#38BDF8')}
+        >
+          <Sparkles size={10} color="#38BDF8" />
+          <span>Copilot</span>
+        </button>
+
+        {/* Antigravity CLI */}
+        <button
+          onClick={() => executeCLICommand('antigravity')}
+          title="Launch Antigravity Agentic Assistant CLI"
+          style={cliBtnStyle('#A855F7')}
+        >
+          <Sparkles size={10} color="#A855F7" />
+          <span>Antigravity</span>
         </button>
 
         {/* Git Status Button */}

@@ -10,36 +10,36 @@ const args = process.argv.slice(2);
 const command = args[0] || 'help';
 
 function printBanner() {
-  console.log('\x1b[36m' + '='.repeat(68) + '\x1b[0m');
-  console.log('\x1b[1m\x1b[32m  TURBO-EMBED CLI \x1b[0m- High-Speed Universal Embedded Build Engine');
-  console.log('\x1b[90m  Universal Microcontroller Support: ESP32 | STM32 | RP2040 | AVR\x1b[0m');
-  console.log('\x1b[36m' + '='.repeat(68) + '\x1b[0m\n');
+  console.log('\x1b[38;5;39m' + '='.repeat(68) + '\x1b[0m');
+  console.log('\x1b[1m\x1b[38;5;45m  AETHERFORGE COMPILER CLI \x1b[0m\x1b[90m(AetherFlow High-Speed Engine)\x1b[0m');
+  console.log('\x1b[90m  Universal Microcontroller Hardware: ESP32 | STM32 | RP2040 | AVR\x1b[0m');
+  console.log('\x1b[38;5;39m' + '='.repeat(68) + '\x1b[0m\n');
 }
 
 function printHelp() {
   printBanner();
   console.log('USAGE:');
-  console.log('  turbo-embed <command> [options]\n');
+  console.log('  aetherforge <command> [options]  (alias: aetherflow, turbo-embed)\n');
   console.log('COMMANDS:');
-  console.log('  \x1b[33mbuild\x1b[0m   [env]                Compile firmware at flash speed (Ninja multi-core)');
+  console.log('  \x1b[33mbuild\x1b[0m   [env]                Compile firmware at flash speed (Multi-core Ninja)');
   console.log('  \x1b[33mupload\x1b[0m  [env] [port]         Upload compiled firmware to target microcontroller');
   console.log('  \x1b[33mconvert\x1b[0m <file.ino> [flags]  Convert Arduino .ino sketch into standalone project');
   console.log('                               --board <target>   (e.g., esp32dev, uno, pico, bluepill_f103c8)');
   console.log('                               --out <dir>        (create project inside specific folder)');
   console.log('                               --inplace          (transpile in current workspace)');
   console.log('  \x1b[33mrestore\x1b[0m                      Restore original multi-file firmware if archived');
-  console.log('  \x1b[33mlib\x1b[0m     <list|install|zip>   Manage Arduino & PlatformIO libraries with versions');
+  console.log('  \x1b[33mlib\x1b[0m     <list|install|zip>   Manage embedded hardware libraries with versions');
   console.log('                               lib list');
   console.log('                               lib install <name> [version]');
   console.log('                               lib zip <file.zip>');
   console.log('                               lib uninstall <name>');
   console.log('  \x1b[33mclean\x1b[0m                        Clear build artifacts and temporary objects');
   console.log('  \x1b[33mboards\x1b[0m                       List supported microcontroller targets');
-  console.log('  \x1b[33minfo\x1b[0m                         Inspect installed toolchains and Ninja engine\n');
+  console.log('  \x1b[33minfo\x1b[0m                         Inspect installed toolchains and AetherForge engine\n');
   console.log('EXAMPLES:');
-  console.log('  turbo-embed build');
-  console.log('  turbo-embed upload esp32dev COM5');
-  console.log('  turbo-embed convert test_sketch.ino --board esp32dev');
+  console.log('  aetherforge build');
+  console.log('  aetherforge upload esp32dev COM5');
+  console.log('  aetherforge convert test_sketch.ino --board esp32dev');
 }
 
 async function main() {

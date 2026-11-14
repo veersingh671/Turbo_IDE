@@ -1,11 +1,12 @@
 {
-  "name": "iot-micro-ide",
+  "name": "aether-studio-ide",
   "private": true,
-  "version": "1.0.0",
+  "version": "2.4.0",
   "type": "module",
   "main": "electron/main.cjs",
   "scripts": {
     "dev": "vite",
+    "dev:electron": "set NODE_ENV=development && electron electron/main.cjs",
     "build": "tsc && vite build",
     "preview": "vite preview",
     "electron": "electron electron/main.cjs",

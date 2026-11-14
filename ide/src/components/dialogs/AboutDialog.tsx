@@ -56,10 +56,10 @@ export const AboutDialog: React.FC = () => {
         </div>
 
         <h3 style={{ fontSize: '18px', fontWeight: 600, color: 'var(--text-primary)' }}>
-          Embedded Systems IDE
+          Aether Studio
         </h3>
         <p style={{ fontSize: '12px', color: 'var(--text-secondary)', lineHeight: '1.4' }}>
-          Professional Embedded Systems Development Environment inspired by Visual Studio Code Workbench architecture.
+          Next-Generation Embedded Systems Development Environment powered by the AetherFlow Reactive Workflow and AetherForge High-Performance Multi-Core Compiler Engine.
         </p>
 
         <div
@@ -77,11 +77,12 @@ export const AboutDialog: React.FC = () => {
             gap: '4px',
           }}
         >
-          <div>Version: 1.0.0-release</div>
-          <div>Frontend: React 18 + TypeScript + Monaco Editor</div>
-          <div>Build Engine: PlatformIO Core 6.1.16</div>
-          <div>Desktop Runtime: Electron 33</div>
-          <div>Real-time Plotting: uPlot 1.6</div>
+          <div>Version: 2.4.0-enterprise</div>
+          <div>Workflow Engine: AetherFlow Real-Time Architecture</div>
+          <div>Compiler & Toolchain: AetherForge Multi-Core Turbo Compiler</div>
+          <div>Frontend: React 18 + TypeScript + Monaco Editor (Real-Time HMR)</div>
+          <div>Desktop Runtime: Electron 33 + Hardware IPC Bridge</div>
+          <div>AI Agents & CLI: Claude Code, GitHub Copilot, Antigravity Integrated</div>
         </div>
 
         <Button variant="primary" style={{ width: '100%', marginTop: '8px' }} onClick={() => setAboutModalOpen(false)}>

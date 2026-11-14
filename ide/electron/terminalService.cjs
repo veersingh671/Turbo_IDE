@@ -42,18 +42,56 @@ class TerminalSession {
     const esptoolDir = path.join(pioPackages, 'tool-esptoolpy');
     const ninjaDir = path.join(pioPackages, 'tool-ninja');
     const binDir = path.join(this.cwd, 'bin');
+    const workspaceBinDir = path.resolve(__dirname, '../../bin');
     const gitCmd = 'C:\\Program Files\\Git\\cmd';
     const gitBin = 'C:\\Program Files\\Git\\bin';
 
+    // AI & Dev CLI Tool Directories
+    const npmDir = path.join(os.homedir(), 'AppData', 'Roaming', 'npm');
+    const agyDir = path.join(os.homedir(), 'AppData', 'Local', 'agy', 'bin');
+    const copilotCliDir = path.join(
+      os.homedir(),
+      'AppData',
+      'Roaming',
+      'Code',
+      'User',
+      'globalStorage',
+      'github.copilot-chat',
+      'copilotCli'
+    );
+    const localPrograms = path.join(os.homedir(), 'AppData', 'Local', 'Programs');
+
+    // Auto-detect Claude Native Binary from VS Code extensions
+    let claudeBinDir = null;
+    const vscodeExtDir = path.join(os.homedir(), '.vscode', 'extensions');
+    if (fs.existsSync(vscodeExtDir)) {
+      try {
+        const matches = fs.readdirSync(vscodeExtDir).filter((d) => d.startsWith('anthropic.claude-code-'));
+        for (const match of matches) {
+          const candidate = path.join(vscodeExtDir, match, 'resources', 'native-binary');
+          if (fs.existsSync(path.join(candidate, 'claude.exe'))) {
+            claudeBinDir = candidate;
+            break;
+          }
+        }
+      } catch {}
+    }
+
     const extraPaths = [
+      workspaceBinDir,
       binDir,
       this.cwd,
+      agyDir,
+      npmDir,
+      copilotCliDir,
+      claudeBinDir,
+      localPrograms,
       pioScripts,
       ninjaDir,
       esptoolDir,
       gitCmd,
       gitBin,
-    ].filter(p => fs.existsSync(p));
+    ].filter((p) => p && fs.existsSync(p));
 
     const existingPath = process.env.PATH || '';
     const newPath = [...extraPaths, existingPath].join(sep);
@@ -94,16 +132,16 @@ class TerminalSession {
       powershell: 'Windows PowerShell 5.1',
       cmd: 'Command Prompt (cmd.exe)',
       bash: 'Git Bash / Unix Subsystem',
-      turbo: 'Turbo Embedded Micro Shell',
+      turbo: 'AetherFlow Embedded Shell',
     };
     const shellLabel = shellNames[this.shellType] || this.shellType.toUpperCase();
     const branch = this.getGitBranch();
 
     let banner = '\r\n';
     banner += '\x1b[38;5;39m┌────────────────────────────────────────────────────────────────────────┐\x1b[0m\r\n';
-    banner += '\x1b[38;5;39m│\x1b[0m  \x1b[1;37mIoT Micro Studio Turbo Terminal\x1b[0m \x1b[90m(High-Speed Embedded Shell)\x1b[0m           \x1b[38;5;39m│\x1b[0m\r\n';
+    banner += '\x1b[38;5;39m│\x1b[0m  \x1b[1;37mAether Studio Real-Time Terminal\x1b[0m \x1b[90m(AetherFlow Reactive Shell)\x1b[0m     \x1b[38;5;39m│\x1b[0m\r\n';
     banner += `\x1b[38;5;39m│\x1b[0m  \x1b[90mShell:\x1b[0m \x1b[33m${shellLabel.padEnd(30)}\x1b[0m \x1b[90mGit Branch:\x1b[0m \x1b[35m${(branch || 'none').padEnd(16)}\x1b[0m \x1b[38;5;39m│\x1b[0m\r\n`;
-    banner += '\x1b[38;5;39m│\x1b[0m  \x1b[90mEmbedded CLI:\x1b[0m \x1b[36mturbo-embed\x1b[0m • \x1b[36mpio\x1b[0m • \x1b[36mgit\x1b[0m • \x1b[36mesptool\x1b[0m • \x1b[36mninja\x1b[0m • \x1b[36mnpm\x1b[0m       \x1b[38;5;39m│\x1b[0m\r\n';
+    banner += '\x1b[38;5;39m│\x1b[0m  \x1b[90mAI & Compiler CLI:\x1b[0m \x1b[36maetherforge\x1b[0m • \x1b[36mclaude\x1b[0m • \x1b[36mcopilot\x1b[0m • \x1b[36mantigravity\x1b[0m • \x1b[36mgit\x1b[0m \x1b[38;5;39m│\x1b[0m\r\n';
     banner += '\x1b[38;5;39m└────────────────────────────────────────────────────────────────────────┘\x1b[0m\r\n\r\n';
 
     this.sendData(banner);
@@ -354,28 +392,32 @@ class TerminalSession {
 
     // Standard CLI tools keywords dictionary
     const cliCandidates = [
+      'aetherforge',
+      'aetherforge build',
+      'aetherforge upload',
+      'aetherforge monitor',
+      'aetherforge clean',
+      'aetherforge boards',
+      'aetherforge info',
+      'aetherforge lib list',
+      'aetherforge lib install',
+      'aetherforge lib zip',
+      'aetherforge lib git',
+      'aetherforge convert',
+      'aetherflow',
+      'claude',
+      'claude --help',
+      'claude -p',
+      'copilot',
+      'copilot --help',
+      'copilot suggest',
+      'copilot explain',
+      'antigravity',
+      'antigravity --help',
+      'agy',
       'turbo-embed',
       'turbo-embed build',
-      'turbo-embed flash',
       'turbo-embed upload',
-      'turbo-embed monitor',
-      'turbo-embed clean',
-      'turbo-embed boards',
-      'turbo-embed info',
-      'turbo-embed lib list',
-      'turbo-embed lib install',
-      'turbo-embed lib zip',
-      'turbo-embed lib git',
-      'turbo-embed lib uninstall',
-      'turbo-embed convert',
-      'pio',
-      'pio run',
-      'pio run -t upload',
-      'pio run -t clean',
-      'pio device monitor',
-      'pio device list',
-      'pio lib list',
-      'pio lib install',
       'git status',
       'git diff',
       'git add .',
@@ -383,8 +425,6 @@ class TerminalSession {
       'git push',
       'git pull',
       'git log --oneline',
-      'git checkout',
-      'git branch',
       'clear',
       'cls',
       'help',
@@ -571,22 +611,20 @@ class TerminalSession {
   }
 
   displayHelp() {
-    let out = '\r\n\x1b[1;37mIoT Micro Studio - Embedded CLI Reference Guide:\x1b[0m\r\n';
-    out += '  \x1b[36mturbo-embed build\x1b[0m          - Compile firmware with Ninja multi-core engine\r\n';
-    out += '  \x1b[36mturbo-embed upload [port]\x1b[0m  - Flash firmware binary to target microcontroller\r\n';
-    out += '  \x1b[36mturbo-embed monitor\x1b[0m        - Launch embedded serial monitor\r\n';
-    out += '  \x1b[36mturbo-embed clean\x1b[0m          - Wipe build cache and objects\r\n';
-    out += '  \x1b[36mturbo-embed lib list\x1b[0m       - List installed Arduino/PlatformIO libraries\r\n';
-    out += '  \x1b[36mturbo-embed lib git <url>\x1b[0m  - Install library directly from GitHub URL\r\n';
-    out += '  \x1b[36mturbo-embed lib zip <path>\x1b[0m - Install library from .ZIP archive\r\n';
-    out += '  \x1b[36mturbo-embed convert <.ino>\x1b[0m - Transpile Arduino .ino sketch into project\r\n';
-    out += '  \x1b[36mpio run\x1b[0m                    - PlatformIO compilation\r\n';
-    out += '  \x1b[36mpio run -t upload\x1b[0m          - PlatformIO flash & upload\r\n';
-    out += '  \x1b[36mpio device monitor\x1b[0m         - PlatformIO serial monitor\r\n';
+    let out = '\r\n\x1b[1;37mAether Studio - Real-Time Embedded & AI CLI Reference:\x1b[0m\r\n';
+    out += '  \x1b[38;5;45maetherforge build\x1b[0m          - Compile firmware with AetherForge multi-core engine\r\n';
+    out += '  \x1b[38;5;45maetherforge upload [port]\x1b[0m  - Flash firmware binary to target microcontroller\r\n';
+    out += '  \x1b[38;5;45maetherforge monitor\x1b[0m        - Launch serial hardware monitor\r\n';
+    out += '  \x1b[38;5;45maetherforge clean\x1b[0m          - Wipe build cache and objects\r\n';
+    out += '  \x1b[38;5;45maetherforge lib list\x1b[0m       - List installed hardware libraries\r\n';
+    out += '  \x1b[38;5;45maetherforge convert <.ino>\x1b[0m - Transpile Arduino sketch into standalone project\r\n';
+    out += '  \x1b[33mclaude\x1b[0m                     - Launch Anthropic Claude Code AI CLI in terminal\r\n';
+    out += '  \x1b[33mcopilot\x1b[0m                    - Launch GitHub Copilot CLI in terminal\r\n';
+    out += '  \x1b[33mantigravity / agy\x1b[0m          - Launch Google Antigravity Agentic Assistant CLI\r\n';
     out += '  \x1b[36mgit status\x1b[0m                 - Show working directory Git status\r\n';
     out += '  \x1b[36mcd <dir>\x1b[0m                   - Change working directory\r\n';
     out += '  \x1b[36mcls / clear\x1b[0m                - Clear terminal screen (or Ctrl+L)\r\n';
-    out += '  \x1b[36mCtrl+C\x1b[0m                     - Cancel current line or kill running process\r\n\r\n';
+    out += '  \x1b[36mCtrl+C\x1b[0m                     - Cancel current line or abort running process\r\n\r\n';
     this.sendData(out);
   }
 }

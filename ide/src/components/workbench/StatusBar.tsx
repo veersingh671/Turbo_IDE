@@ -121,7 +121,7 @@ export const StatusBar: React.FC = () => {
         {/* Environment indicator */}
         <div
           style={itemStyle}
-          title="PlatformIO Environment"
+          title="AetherForge Target Environment"
           onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = 'var(--accent-hover)')}
           onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = 'transparent')}
         >

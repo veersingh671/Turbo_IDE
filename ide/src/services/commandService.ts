@@ -18,15 +18,15 @@ export const getCommandRegistry = (): CommandItem[] => {
   return [
     {
       id: 'build.project',
-      title: 'Build Project (PlatformIO)',
+      title: 'Build Project (AetherForge Compiler)',
       category: 'Build',
       shortcut: 'Ctrl+Shift+B',
       action: async () => {
         panel.setActiveTab('build');
         app.setBottomPanelVisible(true);
-        notificationService.info('Starting build for ' + project.boardConfig.environment + '...');
+        notificationService.info('Starting AetherForge build for ' + project.boardConfig.environment + '...');
         await project.startBuild();
-        notificationService.success('Build completed successfully!');
+        notificationService.success('AetherForge compilation completed successfully!');
       },
     },
     {
@@ -44,12 +44,12 @@ export const getCommandRegistry = (): CommandItem[] => {
     },
     {
       id: 'build.clean',
-      title: 'Clean Build Cache (.pio)',
+      title: 'Clean Build Cache & Artifacts',
       category: 'Build',
       action: async () => {
         panel.setActiveTab('output');
         await project.cleanBuild();
-        notificationService.info('PlatformIO build artifacts cleaned.');
+        notificationService.info('AetherForge build cache and artifacts cleaned.');
       },
     },
     {
@@ -91,11 +91,47 @@ export const getCommandRegistry = (): CommandItem[] => {
     },
     {
       id: 'view.library_manager',
-      title: 'PlatformIO Library Manager',
+      title: 'Aether Hardware Library Manager',
       category: 'View',
       action: () => {
         app.setActiveView('libraries');
         app.setSidebarVisible(true);
+      },
+    },
+    {
+      id: 'ai.claude',
+      title: 'Launch Claude Code AI in Terminal',
+      category: 'AI Assistant',
+      action: () => {
+        panel.setActiveTab('terminal');
+        app.setBottomPanelVisible(true);
+        if (window.ideBackend?.terminal?.write) {
+          window.ideBackend.terminal.write('term-1', 'claude\r\n');
+        }
+      },
+    },
+    {
+      id: 'ai.copilot',
+      title: 'Launch GitHub Copilot CLI in Terminal',
+      category: 'AI Assistant',
+      action: () => {
+        panel.setActiveTab('terminal');
+        app.setBottomPanelVisible(true);
+        if (window.ideBackend?.terminal?.write) {
+          window.ideBackend.terminal.write('term-1', 'copilot\r\n');
+        }
+      },
+    },
+    {
+      id: 'ai.antigravity',
+      title: 'Launch Antigravity Agentic CLI in Terminal',
+      category: 'AI Assistant',
+      action: () => {
+        panel.setActiveTab('terminal');
+        app.setBottomPanelVisible(true);
+        if (window.ideBackend?.terminal?.write) {
+          window.ideBackend.terminal.write('term-1', 'antigravity\r\n');
+        }
       },
     },
     {

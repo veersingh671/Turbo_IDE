@@ -1,6 +1,7 @@
 const { app, BrowserWindow, ipcMain, dialog } = require('electron');
 const path = require('path');
 const fs = require('fs');
+const http = require('http');
 const { exec, spawn } = require('child_process');
 const util = require('util');
 const TurboEngine = require('./turboEngine.cjs');
@@ -33,14 +34,34 @@ function createWindow() {
   const distPath = path.join(__dirname, '../dist/index.html');
   const isDev = process.env.NODE_ENV === 'development';
 
+  // Automatically check if Vite HMR Dev Server is running for real-time live reloading
+  const loadDevOrDist = () => {
+    const req = http.get('http://localhost:5173', (res) => {
+      mainWindow.loadURL('http://localhost:5173');
+    });
+    req.on('error', () => {
+      if (fs.existsSync(distPath)) {
+        mainWindow.loadFile(distPath);
+      } else {
+        mainWindow.loadURL('http://localhost:5173');
+      }
+    });
+    req.setTimeout(1200, () => {
+      req.destroy();
+      if (fs.existsSync(distPath)) {
+        mainWindow.loadFile(distPath);
+      } else {
+        mainWindow.loadURL('http://localhost:5173');
+      }
+    });
+  };
+
   if (isDev) {
     mainWindow.loadURL('http://localhost:5173').catch(() => {
       mainWindow.loadFile(distPath);
     });
-  } else if (fs.existsSync(distPath)) {
-    mainWindow.loadFile(distPath);
   } else {
-    mainWindow.loadURL('http://localhost:5173');
+    loadDevOrDist();
   }
 
   mainWindow.once('ready-to-show', () => {

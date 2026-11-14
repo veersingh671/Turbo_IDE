@@ -197,12 +197,12 @@ export const BoardManager: React.FC = () => {
         }}
       >
         <CheckCircle2 size={14} />
-        <span>Hardware toolchain synchronized with platformio.ini</span>
+        <span>Hardware toolchain synchronized with active project configuration</span>
       </div>
 
       <div style={{ marginTop: '8px', borderTop: '1px solid var(--border-secondary)', paddingTop: '12px' }}>
         <span style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-secondary)', display: 'block', marginBottom: '6px' }}>
-          ARDUINO TO TURBO IDE CONVERTER
+          ARDUINO TO AETHER IDE CONVERTER
         </span>
         <button
           onClick={handleConvertInoNewProject}
@@ -270,7 +270,7 @@ export const BoardManager: React.FC = () => {
           Restore Original Multi-file Firmware
         </button>
         <span style={{ display: 'block', fontSize: '10px', color: 'var(--text-muted)', marginTop: '4px' }}>
-          Creates a standalone project folder with platformio.ini & C++ transpiled source without modifying existing files.
+          Creates a standalone project folder with hardware configuration & C++ transpiled source without modifying existing files.
         </span>
       </div>
     </div>

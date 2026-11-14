@@ -365,12 +365,43 @@ export const TitleBar: React.FC = () => {
       },
     },
     {
-      label: 'Run PlatformIO Task (pio run)',
+      label: 'Run AetherForge Compiler (aetherforge build)',
       action: () => {
         setActiveTab('terminal');
         setBottomPanelVisible(true);
         if (window.ideBackend?.terminal?.write) {
-          window.ideBackend.terminal.write('term-1', 'pio run\r\n');
+          window.ideBackend.terminal.write('term-1', 'aetherforge build\r\n');
+        }
+      },
+    },
+    { isSeparator: true },
+    {
+      label: 'Launch Claude Code AI CLI',
+      action: () => {
+        setActiveTab('terminal');
+        setBottomPanelVisible(true);
+        if (window.ideBackend?.terminal?.write) {
+          window.ideBackend.terminal.write('term-1', 'claude\r\n');
+        }
+      },
+    },
+    {
+      label: 'Launch GitHub Copilot CLI',
+      action: () => {
+        setActiveTab('terminal');
+        setBottomPanelVisible(true);
+        if (window.ideBackend?.terminal?.write) {
+          window.ideBackend.terminal.write('term-1', 'copilot\r\n');
+        }
+      },
+    },
+    {
+      label: 'Launch Antigravity Agentic CLI',
+      action: () => {
+        setActiveTab('terminal');
+        setBottomPanelVisible(true);
+        if (window.ideBackend?.terminal?.write) {
+          window.ideBackend.terminal.write('term-1', 'antigravity\r\n');
         }
       },
     },
@@ -413,8 +444,8 @@ export const TitleBar: React.FC = () => {
   ];
 
   const helpMenuItems: MenuItemConfig[] = [
-    { label: 'Documentation', action: () => window.open('https://docs.platformio.org', '_blank') },
-    { label: 'About Custom IDE', action: () => setAboutModalOpen(true) },
+    { label: 'Aether Studio Architecture', action: () => setAboutModalOpen(true) },
+    { label: 'About Aether Studio', action: () => setAboutModalOpen(true) },
   ];
 
   return (
@@ -434,9 +465,22 @@ export const TitleBar: React.FC = () => {
       {/* Left: Branding & Main Menus */}
       <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginRight: '6px' }}>
-          <Cpu size={18} color="var(--accent-primary)" />
-          <span style={{ fontWeight: 600, color: 'var(--text-primary)', letterSpacing: '0.3px' }}>
-            Micro IDE
+          <Cpu size={18} color="#00B4B9" />
+          <span style={{ fontWeight: 700, color: 'var(--text-primary)', letterSpacing: '0.4px' }}>
+            AETHER STUDIO
+          </span>
+          <span
+            style={{
+              fontSize: '9px',
+              fontWeight: 800,
+              backgroundColor: 'rgba(0, 180, 185, 0.2)',
+              color: '#00B4B9',
+              padding: '1px 5px',
+              borderRadius: '8px',
+              letterSpacing: '0.5px',
+            }}
+          >
+            PRO
           </span>
         </div>
 

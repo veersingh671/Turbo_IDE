@@ -70,3 +70,16 @@
 36	5028	8162189213626917	.pio/turbo/obj/lib/blynk-library/src/utility/BlynkHandlers.cpp.o	65a92bcd0ea3db4f
 58	5116	8162189214504629	.pio/turbo/obj/lib/blynk-library/src/utility/BlynkTimeUtils.cpp.o	c3cc125fc86d38f1
 48	5170	8162189215048821	.pio/turbo/obj/lib/blynk-library/src/utility/BlynkTimer.cpp.o	9ecb6affa7d65641
+91	14346	8163267801858936	.pio/turbo/obj/lib_WiFi/WiFiServer.cpp.o	963f49d77171af3e
+23	14351	8163267801858936	.pio/turbo/obj/lib/Bounce2/src/Bounce2.cpp.o	3a273518185f91ea
+46	14352	8163267801879043	.pio/turbo/obj/lib_WiFi/WiFi.cpp.o	7c4b5deae91f2a3e
+32	14356	8163267801879043	.pio/turbo/obj/src/main.cpp.o	e667f406dcbbf58a
+85	14362	8163267802051017	.pio/turbo/obj/lib_WiFi/WiFiUdp.cpp.o	a18d8fe74baac39c
+53	14364	8163267802051017	.pio/turbo/obj/lib_WiFi/WiFiAP.cpp.o	1e0ed350062e0634
+59	14366	8163267802119824	.pio/turbo/obj/lib_WiFi/WiFiMulti.cpp.o	276d3168918ea5f9
+65	14369	8163267802139929	.pio/turbo/obj/lib_WiFi/WiFiScan.cpp.o	c561b5c0f55433c3
+98	14411	8163267802575991	.pio/turbo/obj/lib_WiFi/WiFiSTA.cpp.o	64940acfc2e94f16
+71	14465	8163267803120467	.pio/turbo/obj/lib_WiFi/WiFiClient.cpp.o	ee765f71a054676e
+77	14783	8163267806266748	.pio/turbo/obj/lib_WiFi/WiFiGeneric.cpp.o	92651559eaf9de76
+39	16929	8163267827649487	.pio/turbo/obj/lib/WiFiManager/WiFiManager.cpp.o	8332414917deebaa
+16929	22736	8163267885545264	.pio/turbo/firmware.elf	2e27cae953ff0f9a
