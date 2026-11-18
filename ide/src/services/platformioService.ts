@@ -25,6 +25,12 @@ export interface IDEBackend {
   getCurrentProjectPath?(): Promise<string>;
   git?: IDEBackendGit;
   terminal?: IDEBackendTerminal;
+  fs?: {
+    readTree(customPath?: string): Promise<any>;
+    readFile(path: string): Promise<string>;
+    writeFile(path: string, content: string): Promise<boolean>;
+    createFile(path: string, initialContent?: string): Promise<boolean>;
+  };
 }
 
 declare global {

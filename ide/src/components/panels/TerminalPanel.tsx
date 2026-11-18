@@ -148,8 +148,9 @@ export const TerminalPanel: React.FC = () => {
         } catch {}
       }, 60);
 
-      // Check if real Electron backend is available
+      // Check if real Electron backend or Vite Dev HMR bridge is available
       const hasElectronTerminal = typeof window !== 'undefined' && Boolean(window.ideBackend?.terminal);
+      const isViteHmrAvailable = typeof import.meta !== 'undefined' && Boolean((import.meta as any).hot);
 
       if (hasElectronTerminal && window.ideBackend?.terminal) {
         // --- REAL NATIVE TERMINAL (ELECTRON BACKEND) ---
@@ -184,115 +185,53 @@ export const TerminalPanel: React.FC = () => {
             term.dispose();
           },
         });
-      } else {
-        // --- INTERACTIVE VIRTUAL SHELL (BROWSER / DEV FALLBACK) ---
-        historyRef.current.set(sessionId, { commands: [], index: -1, currentLine: '' });
-
-        const promptStr =
-          shellType === 'powershell'
-            ? `\x1b[36mPS\x1b[0m \x1b[32m${projectPath || 'C:\\IOT_BOX_FIRMWARE'}\x1b[0m \x1b[90m(${branch})\x1b[0m\r\n\x1b[33m❯\x1b[0m `
-            : `\x1b[33m${projectPath || 'C:\\IOT_BOX_FIRMWARE'}\x1b[0m\x1b[36m>\x1b[0m `;
-
-        term.writeln('\x1b[38;5;39m┌────────────────────────────────────────────────────────────────────────┐\x1b[0m');
-        term.writeln(`\x1b[38;5;39m│\x1b[0m  \x1b[1;37mAether Studio Real-Time Terminal\x1b[0m \x1b[90m(AetherFlow Reactive Shell)\x1b[0m     \x1b[38;5;39m│\x1b[0m`);
-        term.writeln(`\x1b[38;5;39m│\x1b[0m  \x1b[90mShell:\x1b[0m \x1b[33m${shellType.toUpperCase().padEnd(20)}\x1b[0m \x1b[90mWorkspace:\x1b[0m \x1b[32m${(projectName || 'IOT_BOX_FIRMWARE').padEnd(25)}\x1b[0m \x1b[38;5;39m│\x1b[0m`);
-        term.writeln('\x1b[38;5;39m│\x1b[0m  \x1b[90mCLI:\x1b[0m \x1b[36maetherforge\x1b[0m • \x1b[36mclaude\x1b[0m • \x1b[36mcopilot\x1b[0m • \x1b[36mantigravity\x1b[0m • \x1b[36mgit\x1b[0m • \x1b[36mhelp\x1b[0m         \x1b[38;5;39m│\x1b[0m');
-        term.writeln('\x1b[38;5;39m└────────────────────────────────────────────────────────────────────────┘\x1b[0m\r\n');
-        term.write(promptStr);
-
-        const onDataDisposable = term.onData((data: string) => {
-          const hist = historyRef.current.get(sessionId)!;
-
-          if (data === '\r' || data === '\n') {
-            term.writeln('');
-            const cmd = hist.currentLine.trim();
-
-            if (cmd) {
-              hist.commands.push(cmd);
-              hist.index = hist.commands.length;
-            }
-
-            if (cmd === 'clear' || cmd === 'cls') {
-              term.clear();
-            } else if (cmd === 'help') {
-              term.writeln('\x1b[1;37mEmbedded & AI CLI Reference:\x1b[0m');
-              term.writeln('  \x1b[38;5;45maetherforge build\x1b[0m          - Compile firmware with AetherForge multi-core engine');
-              term.writeln('  \x1b[38;5;45maetherforge upload\x1b[0m         - Flash firmware binary to microcontroller');
-              term.writeln('  \x1b[38;5;45maetherforge monitor\x1b[0m        - Launch serial hardware monitor');
-              term.writeln('  \x1b[38;5;45maetherforge clean\x1b[0m          - Wipe build cache & artifacts');
-              term.writeln('  \x1b[38;5;45maetherforge lib list\x1b[0m       - List installed hardware libraries');
-              term.writeln('  \x1b[33mclaude\x1b[0m                     - Launch Anthropic Claude Code AI CLI');
-              term.writeln('  \x1b[33mcopilot\x1b[0m                    - Launch GitHub Copilot CLI');
-              term.writeln('  \x1b[33mantigravity / agy\x1b[0m          - Launch Google Antigravity Agentic CLI');
-              term.writeln('  \x1b[36mgit status\x1b[0m                 - Show git status');
-              term.writeln('  \x1b[36mclear / cls\x1b[0m                - Clear terminal screen');
-            } else if (cmd.startsWith('aetherforge build') || cmd.startsWith('turbo-embed build') || cmd === 'pio run') {
-              term.writeln('\x1b[36m[AetherForge] Parallel compilation active across CPU cores...\x1b[0m');
-              startBuild().then(() => {
-                term.writeln('\x1b[32m[AetherForge] Build Succeeded in 2.14s! 🚀\x1b[0m');
-                term.write('\r\n' + promptStr);
-              });
-              hist.currentLine = '';
-              return;
-            } else if (cmd.startsWith('aetherforge upload') || cmd.startsWith('turbo-embed upload') || cmd === 'pio run -t upload') {
-              term.writeln('\x1b[36m[AetherForge] Flashing firmware to target hardware...\x1b[0m');
-              startUpload().then(() => {
-                term.writeln('\x1b[32m[AetherForge] Flash Complete & Hardware Verified!\x1b[0m');
-                term.write('\r\n' + promptStr);
-              });
-              hist.currentLine = '';
-              return;
-            } else if (cmd.startsWith('claude')) {
-              term.writeln('\x1b[35m[Claude Code]\x1b[0m Claude Code 2.1.323 active.');
-            } else if (cmd.startsWith('copilot')) {
-              term.writeln('\x1b[36m[GitHub Copilot]\x1b[0m Copilot CLI 1.0.105 active.');
-            } else if (cmd.startsWith('antigravity') || cmd.startsWith('agy')) {
-              term.writeln('\x1b[32m[Antigravity]\x1b[0m Antigravity Agentic CLI 1.5.8 active.');
-            } else if (cmd.startsWith('git status')) {
-              term.writeln(`On branch ${branch}`);
-              term.writeln(`Your branch is up to date with 'origin/${branch}'.`);
-              term.writeln('nothing to commit, working tree clean');
-            } else if (cmd) {
-              term.writeln(`\x1b[90mCommand executed:\x1b[0m ${cmd}`);
-            }
-
-            hist.currentLine = '';
-            term.write('\r\n' + promptStr);
-          } else if (data === '\x7f' || data === '\b') {
-            if (hist.currentLine.length > 0) {
-              hist.currentLine = hist.currentLine.slice(0, -1);
-              term.write('\b \b');
-            }
-          } else if (data === '\x03') {
-            hist.currentLine = '';
-            term.writeln('^C');
-            term.write(promptStr);
-          } else if (data === '\x1b[A') {
-            if (hist.index > 0 && hist.commands.length > 0) {
-              hist.index -= 1;
-              const prev = hist.commands[hist.index];
-              term.write('\r' + promptStr + ' '.repeat(hist.currentLine.length) + '\r' + promptStr);
-              hist.currentLine = prev;
-              term.write(prev);
-            }
-          } else if (data === '\x1b[B') {
-            if (hist.index < hist.commands.length - 1) {
-              hist.index += 1;
-              const next = hist.commands[hist.index];
-              term.write('\r' + promptStr + ' '.repeat(hist.currentLine.length) + '\r' + promptStr);
-              hist.currentLine = next;
-              term.write(next);
-            } else {
-              hist.index = hist.commands.length;
-              term.write('\r' + promptStr + ' '.repeat(hist.currentLine.length) + '\r' + promptStr);
-              hist.currentLine = '';
-            }
-          } else if (data >= ' ') {
-            hist.currentLine += data;
-            term.write(data);
-          }
+      } else if (isViteHmrAvailable && (import.meta as any).hot) {
+        // --- REAL SYSTEM TERMINAL VIA VITE DEV SERVER HMR BRIDGE ---
+        const hot = (import.meta as any).hot;
+        hot.send('aether:terminal:create', {
+          id: sessionId,
+          shellType,
+          cwd: projectPath,
         });
 
+        const handleData = (payload: { id: string; data: string }) => {
+          if (payload && payload.id === sessionId) {
+            term.write(payload.data);
+          }
+        };
+
+        const handleExit = (payload: { id: string; code: number }) => {
+          if (payload && payload.id === sessionId) {
+            term.writeln(`\r\n\x1b[33m[Session closed with code ${payload.code}]\x1b[0m\r\n`);
+          }
+        };
+
+        hot.on('aether:terminal:data', handleData);
+        hot.on('aether:terminal:exit', handleExit);
+
+        const onDataDisposable = term.onData((data: string) => {
+          hot.send('aether:terminal:write', { id: sessionId, data });
+        });
+
+        terminalsRef.current.set(sessionId, {
+          term,
+          fitAddon,
+          dispose: () => {
+            try {
+              hot.off('aether:terminal:data', handleData);
+              hot.off('aether:terminal:exit', handleExit);
+              hot.send('aether:terminal:kill', { id: sessionId });
+            } catch {}
+            onDataDisposable.dispose();
+            term.dispose();
+          },
+        });
+      } else {
+        // Static preview fallback
+        term.writeln('\x1b[33m[Terminal Notice] Real system terminal requires running with "ide.cmd" or Vite Dev Server.\x1b[0m\r\n');
+        const onDataDisposable = term.onData((data: string) => {
+          term.write(data);
+        });
         terminalsRef.current.set(sessionId, {
           term,
           fitAddon,
@@ -331,8 +270,12 @@ export const TerminalPanel: React.FC = () => {
         try {
           t.fitAddon.fit();
           const dims = t.fitAddon.proposeDimensions();
-          if (dims && window.ideBackend?.terminal?.resize) {
-            window.ideBackend.terminal.resize(id, dims.cols, dims.rows);
+          if (dims) {
+            if (window.ideBackend?.terminal?.resize) {
+              window.ideBackend.terminal.resize(id, dims.cols, dims.rows);
+            } else if (typeof import.meta !== 'undefined' && (import.meta as any).hot) {
+              (import.meta as any).hot.send('aether:terminal:resize', { id, cols: dims.cols, rows: dims.rows });
+            }
           }
         } catch {}
       });
@@ -385,6 +328,8 @@ export const TerminalPanel: React.FC = () => {
     if (sessionObj) {
       if (window.ideBackend?.terminal?.write) {
         window.ideBackend.terminal.write(activeSessionId, 'cls\r\n');
+      } else if (typeof import.meta !== 'undefined' && (import.meta as any).hot) {
+        (import.meta as any).hot.send('aether:terminal:write', { id: activeSessionId, data: 'cls\r\n' });
       } else {
         sessionObj.term.clear();
       }
@@ -400,11 +345,8 @@ export const TerminalPanel: React.FC = () => {
       window.ideBackend.terminal.exec(activeSessionId, command);
     } else if (window.ideBackend?.terminal?.write) {
       window.ideBackend.terminal.write(activeSessionId, `${command}\r\n`);
-    } else {
-      // Browser fallback simulation
-      sessionObj.term.writeln(`\r\n\x1b[1;33m${command}\x1b[0m`);
-      if (command.includes('build')) startBuild();
-      if (command.includes('upload')) startUpload();
+    } else if (typeof import.meta !== 'undefined' && (import.meta as any).hot) {
+      (import.meta as any).hot.send('aether:terminal:exec', { id: activeSessionId, command });
     }
     sessionObj.term.focus();
   };
