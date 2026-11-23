@@ -72,7 +72,7 @@ export const BottomPanel: React.FC = () => {
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
-          height: '32px',
+          height: '36px',
           borderBottom: '1px solid var(--border-secondary)',
           backgroundColor: 'var(--bg-sidebar)',
           padding: '0 8px',

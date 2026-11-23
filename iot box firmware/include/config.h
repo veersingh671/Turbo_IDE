@@ -1,24 +1,23 @@
 #pragma once
 #include <Arduino.h>
 
+
+
 #define FIRMWARE_NAME           "IOT-BOX-AUDIO"
 #define FIRMWARE_VERSION        "v2.0.0"
 #define HARDWARE_REVISION       "HW-REV-1.0"
 #define SERIAL_DEBUG_BAUD       115200
-
 #define MODEM_DEFAULT_BAUD      115200
 #define MODEM_PWRKEY_PULSE_MS   2200
 #define MODEM_BOOT_WAIT_MS      7000
 #define MODEM_DEFAULT_APN       "airtelgprs.com"
 #define MODEM_DEFAULT_TIMEOUT   2500
 #define MODEM_STATUS_POLL_MS    15000
-
 #define AUDIO_SAMPLE_RATE       44100
 #define AUDIO_BITS_PER_SAMPLE   16
 #define AUDIO_DEFAULT_VOLUME    75
 #define AUDIO_VOLUME_STEP       5
 #define AUDIO_UNMUTE_DELAY_MS   200
-
 #define WIFI_AP_SSID            "IOT-BOX-CONFIG"
 #define WIFI_AP_PASSWORD        "12345678"
 #define WIFI_AP_CHANNEL         1
@@ -28,6 +27,7 @@
 
 #define BT_DEVICE_NAME          "IOT-BOX-AUDIO"
 #define BT_ENABLE_SPP           1
+
 
 #define RGB_BRIGHTNESS_DEFAULT  80
 #define RGB_BREATHE_PERIOD_MS   2500

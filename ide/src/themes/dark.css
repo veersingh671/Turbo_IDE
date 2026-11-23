@@ -1,32 +1,32 @@
 :root,
 [data-theme="dark"] {
   /* Main backgrounds */
-  --bg-main: #1E1E1E;
-  --bg-sidebar: #252526;
-  --bg-activity: #333333;
+  --bg-main: #1F1F1F;
+  --bg-sidebar: #181818;
+  --bg-activity: #181818;
   --bg-panel: #181818;
-  --bg-titlebar: #3C3C3C;
-  --bg-editor-tab: #2D2D2D;
-  --bg-editor-active: #1E1E1E;
+  --bg-titlebar: #181818;
+  --bg-editor-tab: #181818;
+  --bg-editor-active: #1F1F1F;
   --bg-hover: #2A2D2E;
-  --bg-selected: #04395E;
-  --bg-input: #3C3C3C;
+  --bg-selected: #37373D;
+  --bg-input: #313131;
 
   /* Borders */
-  --border-primary: #3C3C3C;
-  --border-secondary: #2B2B2B;
-  --border-focus: #007ACC;
+  --border-primary: #2B2B2B;
+  --border-secondary: #252525;
+  --border-focus: #0078D4;
 
   /* Typography */
-  --text-primary: #D4D4D4;
-  --text-secondary: #9D9D9D;
-  --text-muted: #6E7681;
-  --text-disabled: #666666;
+  --text-primary: #E6EDF3;
+  --text-secondary: #A9B1BD;
+  --text-muted: #7D8590;
+  --text-disabled: #5D6673;
 
   /* Accent */
-  --accent-primary: #007ACC;
-  --accent-hover: #1177BB;
-  --accent-active: #005A9E;
+  --accent-primary: #0078D4;
+  --accent-hover: #1A86D9;
+  --accent-active: #0067B8;
 
   /* Semantic colors */
   --success: #4CAF50;

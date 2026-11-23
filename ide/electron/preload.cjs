@@ -6,6 +6,11 @@ contextBridge.exposeInMainWorld('ideBackend', {
   createProject: (params) => ipcRenderer.invoke('project:create', params),
   getCurrentProjectPath: () => ipcRenderer.invoke('project:getCurrentPath'),
   setProjectPath: (path) => ipcRenderer.invoke('project:setPath', path),
+  onCliOpenTarget: (callback) => {
+    const listener = (event, target) => callback(target);
+    ipcRenderer.on('cli:open-target', listener);
+    return () => ipcRenderer.removeListener('cli:open-target', listener);
+  },
   buildProject: (env) => ipcRenderer.invoke('project:build', env),
   uploadFirmware: (env, port) => ipcRenderer.invoke('project:upload', { env, port }),
   cleanProject: () => ipcRenderer.invoke('project:clean'),
@@ -36,6 +41,22 @@ contextBridge.exposeInMainWorld('ideBackend', {
   listSerialPorts: () => ipcRenderer.invoke('serial:list'),
   connectSerial: (port, baudRate) => ipcRenderer.invoke('serial:connect', { port, baudRate }),
   disconnectSerial: () => ipcRenderer.invoke('serial:disconnect'),
+  writeSerial: (data) => ipcRenderer.invoke('serial:write', data),
+  onSerialData: (callback) => {
+    const listener = (event, data) => callback(data);
+    ipcRenderer.on('serial:data', listener);
+    return () => ipcRenderer.removeListener('serial:data', listener);
+  },
+  onSerialStatus: (callback) => {
+    const listener = (event, status) => callback(status);
+    ipcRenderer.on('serial:status', listener);
+    return () => ipcRenderer.removeListener('serial:status', listener);
+  },
+  onSerialError: (callback) => {
+    const listener = (event, err) => callback(err);
+    ipcRenderer.on('serial:error', listener);
+    return () => ipcRenderer.removeListener('serial:error', listener);
+  },
   library: {
     list: () => ipcRenderer.invoke('library:list'),
     install: (params) => ipcRenderer.invoke('library:install', params),
@@ -73,6 +94,7 @@ contextBridge.exposeInMainWorld('ideBackend', {
     resize: (id, cols, rows) => ipcRenderer.invoke('terminal:resize', { id, cols, rows }),
     kill: (id) => ipcRenderer.invoke('terminal:kill', { id }),
     listSessions: () => ipcRenderer.invoke('terminal:listSessions'),
+    getCapabilities: () => ipcRenderer.invoke('terminal:capabilities'),
     onData: (id, callback) => {
       const channel = `terminal:data:${id}`;
       const listener = (event, data) => callback(data);

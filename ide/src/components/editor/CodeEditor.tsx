@@ -3,6 +3,8 @@ import MonacoEditor, { OnMount } from '@monaco-editor/react';
 import { useEditorStore } from '../../stores/editorStore';
 import { useSettingsStore } from '../../stores/settingsStore';
 import { Code2 } from 'lucide-react';
+import { useAppStore } from '../../stores/appStore';
+import { useProjectStore } from '../../stores/projectStore';
 
 export const CodeEditor: React.FC = () => {
   const { openFiles, activeFilePath, updateFileContent, setCursorPosition } = useEditorStore();
@@ -10,32 +12,11 @@ export const CodeEditor: React.FC = () => {
 
   const activeFile = openFiles.find((f) => f.path === activeFilePath);
   const editorRef = useRef<any>(null);
+  const { setNewProjectModalOpen } = useAppStore();
+  const { openProjectFolder } = useProjectStore();
 
   const handleEditorDidMount: OnMount = (editor, monaco) => {
     editorRef.current = editor;
-
-    // Define Monaco Custom Dark Modern Theme
-    monaco.editor.defineTheme('dark-modern', {
-      base: 'vs-dark',
-      inherit: true,
-      rules: [
-        { token: 'keyword', foreground: '569CD6' },
-        { token: 'type', foreground: '4EC9B0' },
-        { token: 'string', foreground: 'CE9178' },
-        { token: 'comment', foreground: '6A9955', fontStyle: 'italic' },
-        { token: 'number', foreground: 'B5CEA8' },
-        { token: 'identifier', foreground: '9CDCFE' },
-      ],
-      colors: {
-        'editor.background': '#1E1E1E',
-        'editor.foreground': '#D4D4D4',
-        'editorLineNumber.foreground': '#858585',
-        'editorLineNumber.activeForeground': '#C6C6C6',
-        'editor.lineHighlightBackground': '#2A2D2E',
-        'editor.selectionBackground': '#264F78',
-        'editorCursor.foreground': '#007ACC',
-      },
-    });
 
     // Listen to cursor position changes to update status bar
     editor.onDidChangeCursorPosition((e) => {
@@ -57,13 +38,40 @@ export const CodeEditor: React.FC = () => {
           height: '100%',
           backgroundColor: 'var(--bg-main)',
           color: 'var(--text-muted)',
-          gap: '12px',
+          gap: '18px',
         }}
       >
-        <Code2 size={48} opacity={0.3} />
-        <div style={{ fontSize: '14px' }}>No editor tab open</div>
-        <div style={{ fontSize: '12px' }}>
-          Select a file from the explorer or press <kbd style={{ padding: '2px 4px', backgroundColor: 'var(--bg-hover)', borderRadius: '3px' }}>Ctrl + O</kbd>
+        <div
+          style={{
+            width: '68px',
+            height: '68px',
+            borderRadius: '12px',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            backgroundColor: 'var(--bg-panel)',
+            border: '1px solid var(--border-primary)',
+          }}
+        >
+          <Code2 size={36} color="#569CD6" strokeWidth={1.5} />
+        </div>
+        <div style={{ textAlign: 'center' }}>
+          <div style={{ fontSize: '20px', fontWeight: 600, color: 'var(--text-primary)', marginBottom: '6px' }}>Aether Studio</div>
+          <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>Embedded development workspace</div>
+        </div>
+        <div style={{ display: 'flex', gap: '8px' }}>
+          <button
+            onClick={() => setNewProjectModalOpen(true)}
+            style={{ padding: '7px 12px', borderRadius: '5px', background: 'var(--accent-primary)', color: '#fff', fontSize: '12px' }}
+          >
+            New Project
+          </button>
+          <button
+            onClick={openProjectFolder}
+            style={{ padding: '7px 12px', borderRadius: '5px', background: 'var(--bg-hover)', color: 'var(--text-primary)', border: '1px solid var(--border-primary)', fontSize: '12px' }}
+          >
+            Open Folder
+          </button>
         </div>
       </div>
     );
@@ -85,7 +93,7 @@ export const CodeEditor: React.FC = () => {
         options={{
           fontSize: editorFontSize,
           lineHeight: editorLineHeight,
-          fontFamily: "'JetBrains Mono', 'Fira Code', 'Courier New', monospace",
+          fontFamily: "'Cascadia Code', 'Cascadia Mono', Consolas, monospace",
           minimap: { enabled: minimap },
           lineNumbers: lineNumbers ? 'on' : 'off',
           wordWrap: wordWrap ? 'on' : 'off',

@@ -9,6 +9,9 @@ import {
   ArrowDownToLine,
   Pause,
   Play,
+  RefreshCw,
+  History,
+  Zap,
 } from 'lucide-react';
 import { useDeviceStore } from '../../stores/deviceStore';
 import { usePanelStore } from '../../stores/panelStore';
@@ -16,19 +19,55 @@ import { LineEnding } from '../../types/device';
 import { IconButton } from '../common/IconButton';
 import { Button } from '../common/Button';
 import { notificationService } from '../../services/notificationService';
+import { platformioService } from '../../services/platformioService';
 
 const BAUD_RATES = [
   300, 1200, 2400, 4800, 9600, 19200, 38400, 57600, 74880, 115200, 230400, 460800, 921600,
 ];
 
+const QUICK_COMMANDS = [
+  { command: 'status', label: 'Status' },
+  { command: 'csq', label: 'Signal' },
+  { command: 'net', label: 'Network' },
+  { command: 'test', label: 'Diagnostics' },
+  { command: 'play', label: 'Play chime' },
+  { command: 'vol 80', label: 'Volume 80' },
+  { command: 'mute', label: 'Mute' },
+  { command: 'unmute', label: 'Unmute' },
+];
+
+const HISTORY_STORAGE_KEY = 'aether-studio.serial-command-history';
+
 export const SerialMonitor: React.FC = () => {
-  const { availablePorts, connection, connect, disconnect, setBaudRate, setPort, setLineEnding } = useDeviceStore();
+  const { availablePorts, connection, scanPorts, connect, disconnect, setBaudRate, setPort, setLineEnding } = useDeviceStore();
   const { serialLogs, addSerialLog, clearSerialLogs, addPlotDataPoint, isPlotterRunning } = usePanelStore();
   const [inputText, setInputText] = useState('');
   const [isPaused, setIsPaused] = useState(false);
   const [showTimestamps, setShowTimestamps] = useState(true);
   const [autoScroll, setAutoScroll] = useState(true);
+  const [isScanning, setIsScanning] = useState(false);
+  const [commandHistory, setCommandHistory] = useState<string[]>([]);
+  const [historyIndex, setHistoryIndex] = useState(-1);
+  const [showQuickCommands, setShowQuickCommands] = useState(true);
   const outputRef = useRef<HTMLDivElement>(null);
+  const rxBufferRef = useRef<string>('');
+
+  // Scan available ports on initial load
+  useEffect(() => {
+    scanPorts();
+  }, [scanPorts]);
+
+  useEffect(() => {
+    try {
+      const savedHistory = window.localStorage.getItem(HISTORY_STORAGE_KEY);
+      if (savedHistory) {
+        const parsed = JSON.parse(savedHistory);
+        if (Array.isArray(parsed)) setCommandHistory(parsed.filter((item): item is string => typeof item === 'string'));
+      }
+    } catch {
+      // Ignore malformed local history and start with an empty list.
+    }
+  }, []);
 
   // Auto-scroll effect
   useEffect(() => {
@@ -37,34 +76,87 @@ export const SerialMonitor: React.FC = () => {
     }
   }, [serialLogs, autoScroll, isPaused]);
 
-  // Telemetry stream generator when connected
+  // Real Hardware Serial Data Listener
   useEffect(() => {
-    if (!connection.isConnected || isPaused) return;
+    const unsubData = platformioService.onSerialData?.((chunk) => {
+      if (isPaused) return;
 
-    const interval = setInterval(() => {
-      const now = Date.now();
-      const temp = Number((24.5 + Math.sin(now / 2000) * 3.5).toFixed(2));
-      const humidity = Number((55.0 + Math.cos(now / 3000) * 10.0).toFixed(2));
-      const pressure = Number((1013.25 + Math.sin(now / 5000) * 5.0).toFixed(2));
+      rxBufferRef.current += chunk;
+      const lines = rxBufferRef.current.split(/\r?\n/);
 
-      // Stream to serial logs
-      addSerialLog(`${temp},${humidity},${pressure}`, 'rx');
+      // Keep whatever incomplete fragment remains at the end
+      rxBufferRef.current = lines.pop() || '';
 
-      // Also stream to plotter
-      if (isPlotterRunning) {
-        addPlotDataPoint({
-          time: now,
-          values: [temp, humidity, pressure],
-        });
+      for (const line of lines) {
+        if (!line && lines.length > 1) continue;
+        addSerialLog(line, 'rx');
+
+        // Feed comma/space separated numeric values directly to Serial Plotter
+        if (isPlotterRunning) {
+          const numbers = line
+            .trim()
+            .split(/[,;\t ]+/)
+            .map((v) => parseFloat(v))
+            .filter((n) => !isNaN(n));
+          if (numbers.length > 0) {
+            addPlotDataPoint({
+              time: Date.now(),
+              values: numbers,
+            });
+          }
+        }
       }
-    }, 1000);
+    });
 
-    return () => clearInterval(interval);
-  }, [connection.isConnected, isPaused, isPlotterRunning, addSerialLog, addPlotDataPoint]);
+    const unsubStatus = platformioService.onSerialStatus?.((status) => {
+      if (status?.disconnected) {
+        disconnect();
+        notificationService.info(`Serial port ${status.port || connection.port} disconnected`);
+      } else if (status?.connected) {
+        notificationService.success(`Connected to ${status.port} @ ${status.baudRate} baud`);
+      }
+    });
 
-  const handleSend = () => {
-    if (!inputText.trim()) return;
-    addSerialLog(inputText, 'tx');
+    const unsubError = platformioService.onSerialError?.((err) => {
+      notificationService.error(`Serial Error: ${err}`);
+    });
+
+    return () => {
+      if (unsubData) unsubData();
+      if (unsubStatus) unsubStatus();
+      if (unsubError) unsubError();
+    };
+  }, [isPaused, isPlotterRunning, addSerialLog, addPlotDataPoint, disconnect, connection.port]);
+
+  const handleManualScan = async () => {
+    setIsScanning(true);
+    await scanPorts();
+    setIsScanning(false);
+    notificationService.info('Scanned connected COM ports');
+  };
+
+  const handleSend = (command = inputText) => {
+    const trimmedCommand = command.trim();
+    if (!trimmedCommand) return;
+
+    if (!connection.isConnected) {
+      notificationService.warning('Cannot send: Serial port is not connected');
+      return;
+    }
+
+    let toSend = trimmedCommand;
+    if (connection.lineEnding === 'nl') toSend += '\n';
+    else if (connection.lineEnding === 'cr') toSend += '\r';
+    else if (connection.lineEnding === 'both') toSend += '\r\n';
+
+    platformioService.writeSerial?.(toSend);
+    addSerialLog(trimmedCommand, 'tx');
+    setCommandHistory((previous) => {
+      const nextHistory = [trimmedCommand, ...previous.filter((item) => item !== trimmedCommand)].slice(0, 30);
+      window.localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(nextHistory));
+      return nextHistory;
+    });
+    setHistoryIndex(-1);
     setInputText('');
   };
 
@@ -72,6 +164,16 @@ export const SerialMonitor: React.FC = () => {
     if (e.key === 'Enter') {
       e.preventDefault();
       handleSend();
+    } else if (e.key === 'ArrowUp' && commandHistory.length > 0) {
+      e.preventDefault();
+      const nextIndex = Math.min(historyIndex + 1, commandHistory.length - 1);
+      setHistoryIndex(nextIndex);
+      setInputText(commandHistory[nextIndex]);
+    } else if (e.key === 'ArrowDown' && historyIndex >= 0) {
+      e.preventDefault();
+      const nextIndex = historyIndex - 1;
+      setHistoryIndex(nextIndex);
+      setInputText(nextIndex < 0 ? '' : commandHistory[nextIndex]);
     }
   };
 
@@ -109,14 +211,21 @@ export const SerialMonitor: React.FC = () => {
               value={connection.port}
               onChange={(e) => setPort(e.target.value)}
               disabled={connection.isConnected}
-              style={{ height: '24px', fontSize: '11px', padding: '0 4px' }}
+              style={{ height: '24px', fontSize: '11px', padding: '0 4px', maxWidth: '170px' }}
             >
               {availablePorts.map((p) => (
-                <option key={p.port} value={p.port}>
-                  {p.port}
+                <option key={p.port} value={p.port} title={p.description}>
+                  {p.port} {p.description ? `(${p.description.replace(`(${p.port})`, '').trim()})` : ''}
                 </option>
               ))}
             </select>
+            <IconButton
+              size="sm"
+              title="Rescan Ports"
+              icon={<RefreshCw size={12} className={isScanning ? 'animate-spin' : ''} />}
+              onClick={handleManualScan}
+              disabled={connection.isConnected}
+            />
           </div>
 
           {/* Baud Rate Selector */}
@@ -200,6 +309,55 @@ export const SerialMonitor: React.FC = () => {
         </div>
       </div>
 
+      {/* Device-aware quick commands */}
+      {showQuickCommands && (
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '6px',
+            padding: '5px 10px',
+            borderBottom: '1px solid var(--border-secondary)',
+            backgroundColor: 'var(--bg-main)',
+            overflowX: 'auto',
+          }}
+        >
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', color: 'var(--text-muted)', fontSize: '11px', whiteSpace: 'nowrap' }}>
+            <Zap size={12} />
+            Quick actions
+          </span>
+          {QUICK_COMMANDS.map(({ command, label }) => (
+            <button
+              key={command}
+              type="button"
+              title={`Send "${command}"`}
+              onClick={() => handleSend(command)}
+              disabled={!connection.isConnected}
+              style={{
+                padding: '3px 8px',
+                border: '1px solid var(--border-primary)',
+                borderRadius: 'var(--radius-small)',
+                backgroundColor: 'var(--bg-panel)',
+                color: connection.isConnected ? 'var(--text-secondary)' : 'var(--text-muted)',
+                fontSize: '11px',
+                whiteSpace: 'nowrap',
+                opacity: connection.isConnected ? 1 : 0.6,
+              }}
+            >
+              {label}
+            </button>
+          ))}
+          <button
+            type="button"
+            title="Hide quick commands"
+            onClick={() => setShowQuickCommands(false)}
+            style={{ marginLeft: 'auto', color: 'var(--text-muted)', fontSize: '11px', whiteSpace: 'nowrap' }}
+          >
+            Hide
+          </button>
+        </div>
+      )}
+
       {/* Output Area */}
       <div
         ref={outputRef}
@@ -250,11 +408,33 @@ export const SerialMonitor: React.FC = () => {
           type="text"
           placeholder="Send command to device... (Enter to send)"
           value={inputText}
-          onChange={(e) => setInputText(e.target.value)}
+          onChange={(e) => {
+            setInputText(e.target.value);
+            setHistoryIndex(-1);
+          }}
           onKeyDown={handleKeyDown}
           style={{ flex: 1, height: '26px', fontSize: '12px', fontFamily: 'var(--font-code)' }}
         />
-        <Button size="sm" variant="primary" icon={<Send size={12} />} onClick={handleSend}>
+        <IconButton
+          size="sm"
+          title={showQuickCommands ? 'Hide quick commands' : 'Show quick commands'}
+          active={showQuickCommands}
+          icon={<Zap size={13} />}
+          onClick={() => setShowQuickCommands(!showQuickCommands)}
+        />
+        <IconButton
+          size="sm"
+          title="Recall command history"
+          icon={<History size={13} />}
+          onClick={() => {
+            if (commandHistory.length > 0) {
+              setHistoryIndex(0);
+              setInputText(commandHistory[0]);
+            }
+          }}
+          disabled={commandHistory.length === 0}
+        />
+        <Button size="sm" variant="primary" icon={<Send size={12} />} onClick={() => handleSend()}>
           Send
         </Button>
       </div>

@@ -17,6 +17,7 @@ import {
   Radio,
   Activity,
   Terminal,
+  Blocks,
 } from 'lucide-react';
 import { DropdownMenu, MenuItemConfig } from '../menus/DropdownMenu';
 import { useAppStore } from '../../stores/appStore';
@@ -464,24 +465,22 @@ export const TitleBar: React.FC = () => {
     >
       {/* Left: Branding & Main Menus */}
       <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginRight: '6px' }}>
-          <Cpu size={18} color="#00B4B9" />
-          <span style={{ fontWeight: 700, color: 'var(--text-primary)', letterSpacing: '0.4px' }}>
-            AETHER STUDIO
-          </span>
-          <span
-            style={{
-              fontSize: '9px',
-              fontWeight: 800,
-              backgroundColor: 'rgba(0, 180, 185, 0.2)',
-              color: '#00B4B9',
-              padding: '1px 5px',
-              borderRadius: '8px',
-              letterSpacing: '0.5px',
-            }}
-          >
-            PRO
-          </span>
+        <div
+          title="Aether Studio"
+          style={{
+            width: '24px',
+            height: '24px',
+            borderRadius: '5px',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            marginRight: '2px',
+            backgroundColor: 'transparent',
+            color: 'var(--text-secondary)',
+            border: '1px solid transparent',
+          }}
+        >
+          <Blocks size={16} strokeWidth={1.7} />
         </div>
 
         <nav style={{ display: 'flex', alignItems: 'center', gap: '2px' }}>
@@ -506,9 +505,9 @@ export const TitleBar: React.FC = () => {
           gap: '8px',
           backgroundColor: 'var(--bg-main)',
           border: '1px solid var(--border-secondary)',
-          borderRadius: 'var(--radius-small)',
-          padding: '3px 12px',
-          width: '320px',
+          borderRadius: '6px',
+          padding: '4px 12px',
+          width: '360px',
           cursor: 'pointer',
           color: 'var(--text-secondary)',
           fontSize: '12px',

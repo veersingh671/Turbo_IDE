@@ -47,7 +47,7 @@ export const StatusBar: React.FC = () => {
     <div
       style={{
         height: 'var(--statusbar-height)',
-        backgroundColor: 'var(--accent-primary)',
+        backgroundColor: '#007ACC',
         color: '#ffffff',
         display: 'flex',
         alignItems: 'center',

@@ -13,12 +13,13 @@ export const NewProjectDialog: React.FC = () => {
   const [name, setName] = useState('My_ESP32_Firmware');
   const [board, setBoard] = useState('esp32dev');
   const [framework, setFramework] = useState('Arduino');
+  const [template, setTemplate] = useState('blank');
 
   if (!newProjectModalOpen) return null;
 
   const handleCreate = async () => {
     try {
-      const res = await createNewProject({ name, board, framework });
+      const res = await createNewProject({ name, board, framework, template });
       if (res && res.success) {
         notificationService.success(`Created project "${res.name}" for ${res.board}!`);
         await openFileFromDisk('src/main.cpp');
@@ -107,6 +108,39 @@ export const NewProjectDialog: React.FC = () => {
               <option value="ESP-IDF">Espressif IoT Development Framework (ESP-IDF)</option>
               <option value="Baremetal">Bare-metal CMSIS / LLVM</option>
             </select>
+          </div>
+
+          <div>
+            <label style={{ display: 'block', fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '4px' }}>
+              Starter Template
+            </label>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px' }}>
+              {[
+                ['blank', 'Blank Project'],
+                ['blink', 'LED Blink'],
+                ['serial', 'Serial Console'],
+                ['rtos', 'Dual-Core RTOS'],
+                ['sensor', 'Sensor Telemetry'],
+                ['wifi', 'Wi-Fi / HTTP'],
+              ].map(([value, label]) => (
+                <button
+                  key={value}
+                  type="button"
+                  onClick={() => setTemplate(value)}
+                  style={{
+                    padding: '8px',
+                    textAlign: 'left',
+                    borderRadius: 'var(--radius-small)',
+                    border: template === value ? '1px solid var(--accent-primary)' : '1px solid var(--border-primary)',
+                    backgroundColor: template === value ? 'rgba(33, 150, 243, 0.12)' : 'var(--bg-main)',
+                    color: 'var(--text-primary)',
+                    fontSize: '11px',
+                  }}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
 

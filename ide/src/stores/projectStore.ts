@@ -15,7 +15,7 @@ interface ProjectStore {
   startUpload: () => Promise<void>;
   cleanBuild: () => Promise<void>;
   openProjectFolder: () => Promise<any>;
-  createNewProject: (params: { name: string; board: string; framework: string; location?: string }) => Promise<any>;
+  createNewProject: (params: { name: string; board: string; framework: string; template?: string; location?: string }) => Promise<any>;
   convertInoSketch: (options?: { inoPath?: string; asNewProject?: boolean; targetEnv?: string; destinationDir?: string } | string) => Promise<any>;
   restoreOriginalFirmware: () => Promise<any>;
   loadFileTree: () => Promise<void>;

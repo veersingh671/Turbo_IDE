@@ -47,6 +47,21 @@ export const TerminalPanel: React.FC = () => {
   const [activeSessionId, setActiveSessionId] = useState<string>('term-1');
   const [newShellDropdownOpen, setNewShellDropdownOpen] = useState(false);
   const [isMaximized, setIsMaximized] = useState(false);
+  const [ptyAvailable, setPtyAvailable] = useState<boolean | null>(null);
+  const [availableShells, setAvailableShells] = useState({
+    powershell: true,
+    cmd: true,
+    bash: true,
+  });
+
+  useEffect(() => {
+    window.ideBackend?.terminal?.getCapabilities?.().then((caps) => {
+      if (caps?.success) {
+        setPtyAvailable(caps.ptyAvailable);
+        setAvailableShells(caps.shellTypes);
+      }
+    }).catch(() => {});
+  }, []);
 
   // Terminals and fitAddons storage by ID
   const terminalsRef = useRef<Map<string, { term: Terminal; fitAddon: FitAddon; dispose?: () => void }>>(new Map());
@@ -384,6 +399,16 @@ export const TerminalPanel: React.FC = () => {
             <span style={{ fontWeight: 700, letterSpacing: '0.4px', textTransform: 'uppercase' }}>
               TERMINAL
             </span>
+            {ptyAvailable === true && (
+              <span title="Native ConPTY pseudo-terminal active" style={{ color: 'var(--success)', fontSize: '9px' }}>
+                PTY
+              </span>
+            )}
+            {ptyAvailable === false && (
+              <span title="Using native process fallback until node-pty is rebuilt" style={{ color: 'var(--warning)', fontSize: '9px' }}>
+                PIPE
+              </span>
+            )}
           </div>
 
           <div style={{ width: '1px', height: '14px', backgroundColor: 'var(--border-secondary)', margin: '0 4px' }} />

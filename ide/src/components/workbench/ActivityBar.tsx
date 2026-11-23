@@ -49,13 +49,13 @@ export const ActivityBar: React.FC = () => {
         flexDirection: 'column',
         justifyContent: 'space-between',
         alignItems: 'center',
-        padding: '8px 0',
+        padding: '6px 0 8px',
         userSelect: 'none',
         flexShrink: 0,
       }}
     >
       {/* Top action icons */}
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', width: '100%' }}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', width: '100%' }}>
         {topItems.map((item) => {
           const isActive = activeView === item.id && sidebarVisible;
           return (
@@ -68,9 +68,9 @@ export const ActivityBar: React.FC = () => {
                 display: 'flex',
                 justifyContent: 'center',
                 alignItems: 'center',
-                height: '40px',
+                height: '44px',
                 cursor: 'pointer',
-                color: isActive ? '#ffffff' : 'var(--text-secondary)',
+                color: isActive ? 'var(--text-primary)' : 'var(--text-muted)',
                 transition: 'color 150ms ease',
               }}
               onMouseEnter={(e) => {

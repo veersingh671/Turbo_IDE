@@ -8,11 +8,57 @@ const TurboEngine = require('./turboEngine.cjs');
 const InoConverter = require('./inoConverter.cjs');
 const LibraryService = require('./libraryService.cjs');
 const TerminalService = require('./terminalService.cjs');
+const SerialService = require('./serialService.cjs');
 
 const execAsync = util.promisify(exec);
 
 let mainWindow = null;
 let currentWorkspacePath = path.resolve(__dirname, '..', '..');
+
+const gotSingleInstanceLock = app.requestSingleInstanceLock();
+
+function resolveCliTarget(targetArg) {
+  if (!targetArg) return null;
+  const resolved = path.resolve(targetArg);
+  if (!fs.existsSync(resolved)) return null;
+  return {
+    path: resolved,
+    isDirectory: fs.statSync(resolved).isDirectory(),
+  };
+}
+
+function openCliTarget(targetArg) {
+  const target = resolveCliTarget(targetArg);
+  if (!target) return;
+
+  if (target.isDirectory) {
+    currentWorkspacePath = target.path;
+  }
+
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.show();
+    mainWindow.focus();
+    mainWindow.webContents.send('cli:open-target', target);
+  }
+}
+
+function findCliTargetFromArgs(argv) {
+  for (const arg of argv) {
+    if (arg.startsWith('--aether-open=')) {
+      return arg.slice('--aether-open='.length);
+    }
+  }
+  return null;
+}
+
+if (!gotSingleInstanceLock) {
+  app.quit();
+} else {
+  app.on('second-instance', (event, argv) => {
+    openCliTarget(findCliTargetFromArgs(argv));
+  });
+}
 
 function createWindow() {
   mainWindow = new BrowserWindow({
@@ -66,6 +112,10 @@ function createWindow() {
 
   mainWindow.once('ready-to-show', () => {
     mainWindow.show();
+    const startupTarget = findCliTargetFromArgs(process.argv);
+    if (startupTarget) {
+      setTimeout(() => openCliTarget(startupTarget), 250);
+    }
   });
 
   mainWindow.on('closed', () => {
@@ -195,7 +245,7 @@ ipcMain.handle('project:openFile', async () => {
   };
 });
 
-ipcMain.handle('project:create', async (event, { name, board, framework, location } = {}) => {
+ipcMain.handle('project:create', async (event, { name, board, framework, template = 'blank', location } = {}) => {
   try {
     const projName = (name || 'My_Embedded_Project').trim().replace(/[^a-zA-Z0-9_-]/g, '_');
     const baseDir = location || path.dirname(currentWorkspacePath);
@@ -207,7 +257,15 @@ ipcMain.handle('project:create', async (event, { name, board, framework, locatio
     fs.mkdirSync(path.join(targetDir, 'include'), { recursive: true });
     fs.mkdirSync(path.join(targetDir, 'lib'), { recursive: true });
 
-    const mainCpp = `/**\n * ${projName} - Embedded Firmware\n * Target: ${profile.name}\n */\n#include <Arduino.h>\n#include "project_config.h"\n\nvoid setup() {\n  Serial.begin(${profile.monitorSpeed});\n  delay(1000);\n  Serial.println("[SYSTEM] ${projName} initialized successfully.");\n}\n\nvoid loop() {\n  // Put your recurring loop tasks here:\n  delay(1000);\n}\n`;
+    const templateSources = {
+      blink: `/**\n * ${projName} - LED Blink\n * Target: ${profile.name}\n */\n#include <Arduino.h>\n#include "project_config.h"\n\n#ifndef LED_BUILTIN\n#define LED_BUILTIN 2\n#endif\n\nvoid setup() {\n  Serial.begin(SERIAL_BAUD_RATE);\n  pinMode(LED_BUILTIN, OUTPUT);\n}\n\nvoid loop() {\n  digitalWrite(LED_BUILTIN, HIGH);\n  delay(500);\n  digitalWrite(LED_BUILTIN, LOW);\n  delay(500);\n}\n`,
+      serial: `/**\n * ${projName} - Serial Console\n * Target: ${profile.name}\n */\n#include <Arduino.h>\n#include "project_config.h"\n\nvoid setup() {\n  Serial.begin(SERIAL_BAUD_RATE);\n  while (!Serial && millis() < 3000) { delay(10); }\n  Serial.println("Serial console ready");\n}\n\nvoid loop() {\n  if (Serial.available()) {\n    const String command = Serial.readStringUntil('\\n');\n    Serial.printf("RX: %s\\\\n", command.c_str());\n  }\n}\n`,
+      rtos: `/**\n * ${projName} - Dual-Core RTOS Template\n * Target: ${profile.name}\n */\n#include <Arduino.h>\n#include "project_config.h"\n\n#if defined(ARDUINO_ARCH_ESP32)\nTaskHandle_t core0Task;\nTaskHandle_t core1Task;\n\nvoid core0Loop(void *parameter) {\n  for (;;) {\n    Serial.println("[CORE 0] heartbeat");\n    vTaskDelay(pdMS_TO_TICKS(1000));\n  }\n}\n\nvoid core1Loop(void *parameter) {\n  for (;;) {\n    vTaskDelay(pdMS_TO_TICKS(1500));\n  }\n}\n#endif\n\nvoid setup() {\n  Serial.begin(SERIAL_BAUD_RATE);\n#if defined(ARDUINO_ARCH_ESP32)\n  xTaskCreatePinnedToCore(core0Loop, "core0", 4096, nullptr, 1, &core0Task, 0);\n  xTaskCreatePinnedToCore(core1Loop, "core1", 4096, nullptr, 1, &core1Task, 1);\n#endif\n}\n\nvoid loop() {\n  delay(1000);\n}\n`,
+      sensor: `/**\n * ${projName} - Sensor Telemetry\n * Target: ${profile.name}\n */\n#include <Arduino.h>\n#include "project_config.h"\n\nvoid setup() {\n  Serial.begin(SERIAL_BAUD_RATE);\n}\n\nvoid loop() {\n  const float sensorValue = analogRead(A0) * (5.0f / 1023.0f);\n  Serial.printf("sensor_v=%.3f\\\\n", sensorValue);\n  delay(500);\n}\n`,
+      wifi: `/**\n * ${projName} - Wi-Fi / HTTP Template\n * Target: ${profile.name}\n */\n#include <Arduino.h>\n#include "project_config.h"\n\n#if defined(ARDUINO_ARCH_ESP32)\n#include <WiFi.h>\n#endif\n\nvoid setup() {\n  Serial.begin(SERIAL_BAUD_RATE);\n#if defined(ARDUINO_ARCH_ESP32)\n  Serial.println("Configure Wi-Fi credentials and call WiFi.begin(...).");\n#endif\n}\n\nvoid loop() {\n  delay(1000);\n}\n`,
+      blank: `/**\n * ${projName} - Embedded Firmware\n * Target: ${profile.name}\n */\n#include <Arduino.h>\n#include "project_config.h"\n\nvoid setup() {\n  Serial.begin(SERIAL_BAUD_RATE);\n  delay(1000);\n  Serial.println("[SYSTEM] ${projName} initialized successfully.");\n}\n\nvoid loop() {\n  delay(1000);\n}\n`,
+    };
+    const mainCpp = templateSources[template] || templateSources.blank;
     fs.writeFileSync(path.join(targetDir, 'src', 'main.cpp'), mainCpp, 'utf8');
 
     const configH = `/**\n * Configuration Header\n */\n#ifndef PROJECT_CONFIG_H\n#define PROJECT_CONFIG_H\n\n#define TURBO_IDE_FIRMWARE 1\n#define SERIAL_BAUD_RATE ${profile.monitorSpeed}\n\n#endif // PROJECT_CONFIG_H\n`;
@@ -325,9 +383,19 @@ ipcMain.handle('project:build', async (event, env) => {
 
 ipcMain.handle('project:upload', async (event, { env, port }) => {
   try {
+    const uploadPort = port || 'COM3';
+    // Temporarily disconnect serial monitor if active on this port to prevent COM access lock
+    const wasConnected = SerialService.isActive() && SerialService.getActivePort() === uploadPort;
+    if (wasConnected) {
+      SerialService.disconnect();
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('serial:status', { disconnected: true, port: uploadPort });
+      }
+    }
+
     const engine = new TurboEngine(currentWorkspacePath);
     const result = await engine.upload({
-      port: port || 'COM5',
+      port: uploadPort,
       onLog: (msg) => {
         if (mainWindow && !mainWindow.isDestroyed()) {
           mainWindow.webContents.send('project:build-log', msg);
@@ -401,19 +469,50 @@ ipcMain.handle('project:restoreFirmware', async () => {
 });
 
 ipcMain.handle('serial:list', async () => {
-  return [
-    { port: 'COM5', manufacturer: 'Silicon Labs', description: 'CP210x USB to UART Bridge' },
-    { port: 'COM3', manufacturer: 'FTDI', description: 'FT232R USB UART' },
-    { port: 'COM8', manufacturer: 'Espressif', description: 'ESP32-S3 JTAG/Serial Debug Unit' },
-  ];
+  return SerialService.listPorts();
 });
 
 ipcMain.handle('serial:connect', async (event, { port, baudRate }) => {
-  return { connected: true, port, baudRate };
+  try {
+    const result = SerialService.connect({
+      port: port || 'COM3',
+      baudRate: baudRate || 115200,
+      onData: (chunk) => {
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.webContents.send('serial:data', chunk);
+        }
+      },
+      onError: (err) => {
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.webContents.send('serial:error', err);
+        }
+      },
+      onClose: (status) => {
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.webContents.send('serial:status', { disconnected: true, ...status });
+        }
+      },
+    });
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('serial:status', { connected: true, port, baudRate });
+    }
+    return { success: true, ...result };
+  } catch (err) {
+    return { success: false, error: err.message };
+  }
 });
 
 ipcMain.handle('serial:disconnect', async () => {
-  return { disconnected: true };
+  const result = SerialService.disconnect();
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send('serial:status', { disconnected: true });
+  }
+  return { success: true, ...result };
+});
+
+ipcMain.handle('serial:write', async (event, data) => {
+  const ok = SerialService.write(data);
+  return { success: ok };
 });
 
 ipcMain.handle('library:list', async () => {

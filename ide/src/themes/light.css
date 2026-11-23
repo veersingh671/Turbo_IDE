@@ -2,10 +2,10 @@
   /* Main backgrounds */
   --bg-main: #FFFFFF;
   --bg-sidebar: #F3F3F3;
-  --bg-activity: #2C2C2C;
+  --bg-activity: #F3F3F3;
   --bg-panel: #F8F8F8;
-  --bg-titlebar: #DDDDDD;
-  --bg-editor-tab: #ECECEC;
+  --bg-titlebar: #FFFFFF;
+  --bg-editor-tab: #E9EDF2;
   --bg-editor-active: #FFFFFF;
   --bg-hover: #E8E8E8;
   --bg-selected: #C4DCFF;

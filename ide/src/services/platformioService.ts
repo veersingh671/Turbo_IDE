@@ -8,6 +8,12 @@ export interface IDEBackendTerminal {
   resize?(id: string, cols: number, rows: number): Promise<{ success: boolean }>;
   kill(id: string): Promise<{ success: boolean }>;
   listSessions?(): Promise<{ success: boolean; sessions: Array<{ id: string; shellType: string; cwd: string; isExecuting: boolean }> }>;
+  getCapabilities?(): Promise<{
+    success: boolean;
+    ptyAvailable: boolean;
+    platform: string;
+    shellTypes: { powershell: boolean; cmd: boolean; bash: boolean };
+  }>;
   onData(id: string, callback: (data: string) => void): () => void;
   onExit(id: string, callback: (code: number) => void): () => void;
 }
@@ -18,11 +24,16 @@ export interface IDEBackend {
   uploadFirmware(environment?: string, port?: string): Promise<void>;
   cleanProject(): Promise<void>;
   listSerialPorts(): Promise<SerialPortInfo[]>;
-  connectSerial(port: string, baudRate: number): Promise<void>;
-  disconnectSerial(): Promise<void>;
+  connectSerial(port: string, baudRate: number): Promise<any>;
+  disconnectSerial(): Promise<any>;
+  writeSerial?(data: string): Promise<boolean>;
+  onSerialData?(callback: (data: string) => void): () => void;
+  onSerialStatus?(callback: (status: any) => void): () => void;
+  onSerialError?(callback: (err: string) => void): () => void;
   installLibrary(library: string): Promise<void>;
   setProjectPath?(path: string): Promise<{ success: boolean; path?: string }>;
   getCurrentProjectPath?(): Promise<string>;
+  onCliOpenTarget?(callback: (target: { path: string; isDirectory: boolean }) => void): () => void;
   git?: IDEBackendGit;
   terminal?: IDEBackendTerminal;
   fs?: {
@@ -65,19 +76,48 @@ class PlatformIOService implements IDEBackend {
   async listSerialPorts(): Promise<SerialPortInfo[]> {
     if (this.isElectron) return window.ideBackend!.listSerialPorts();
     return [
+      { port: 'COM3', manufacturer: 'wch.cn', description: 'USB-SERIAL CH340 (COM3)' },
       { port: 'COM5', manufacturer: 'Silicon Labs', description: 'CP210x USB to UART Bridge' },
-      { port: 'COM3', manufacturer: 'FTDI', description: 'FT232R USB UART' },
     ];
   }
 
-  async connectSerial(port: string, baudRate: number): Promise<void> {
+  async connectSerial(port: string, baudRate: number): Promise<any> {
     if (this.isElectron) return window.ideBackend!.connectSerial(port, baudRate);
     console.log(`[MockPlatformIO] Connected to ${port} @ ${baudRate}`);
   }
 
-  async disconnectSerial(): Promise<void> {
+  async disconnectSerial(): Promise<any> {
     if (this.isElectron) return window.ideBackend!.disconnectSerial();
     console.log('[MockPlatformIO] Disconnected serial');
+  }
+
+  async writeSerial(data: string): Promise<boolean> {
+    if (this.isElectron && window.ideBackend?.writeSerial) {
+      return window.ideBackend.writeSerial(data);
+    }
+    console.log('[MockPlatformIO] TX:', data);
+    return false;
+  }
+
+  onSerialData(callback: (data: string) => void): () => void {
+    if (this.isElectron && window.ideBackend?.onSerialData) {
+      return window.ideBackend.onSerialData(callback);
+    }
+    return () => {};
+  }
+
+  onSerialStatus(callback: (status: any) => void): () => void {
+    if (this.isElectron && window.ideBackend?.onSerialStatus) {
+      return window.ideBackend.onSerialStatus(callback);
+    }
+    return () => {};
+  }
+
+  onSerialError(callback: (err: string) => void): () => void {
+    if (this.isElectron && window.ideBackend?.onSerialError) {
+      return window.ideBackend.onSerialError(callback);
+    }
+    return () => {};
   }
 
   async installLibrary(library: string): Promise<void> {

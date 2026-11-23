@@ -400,6 +400,28 @@ function initTerminalService(ipcMain, getMainWindow, getWorkspacePath) {
     }
     return { success: true, sessions: list };
   });
+
+  ipcMain.handle('terminal:capabilities', async () => {
+    return {
+      success: true,
+      ptyAvailable: Boolean(pty),
+      platform: process.platform,
+      shellTypes: isWindowsShellAvailable()
+    };
+  });
+}
+
+function isWindowsShellAvailable() {
+  if (process.platform !== 'win32') {
+    return { powershell: true, cmd: true, bash: true };
+  }
+  return {
+    powershell: fs.existsSync('C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe') ||
+      fs.existsSync('C:\\Windows\\System32\\PowerShell\\7\\pwsh.exe'),
+    cmd: fs.existsSync('C:\\Windows\\System32\\cmd.exe'),
+    bash: fs.existsSync('C:\\Program Files\\Git\\bin\\bash.exe') ||
+      fs.existsSync('C:\\Program Files\\Git\\usr\\bin\\bash.exe')
+  };
 }
 
 function cleanUpTerminals() {
