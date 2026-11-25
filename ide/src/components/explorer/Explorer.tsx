@@ -1,9 +1,12 @@
 import React, { useEffect } from 'react';
+import { ChevronDown, Ellipsis, FolderPlus, RefreshCw, ChevronsDownUp } from 'lucide-react';
 import { ExplorerToolbar } from './ExplorerToolbar';
 import { FileTreeItem } from './FileTreeItem';
 import { FileTreeItemData } from '../../types/editor';
 import { useProjectStore } from '../../stores/projectStore';
 import { notificationService } from '../../services/notificationService';
+import { useEditorStore } from '../../stores/editorStore';
+import { FileLanguageIcon } from './FileLanguageIcon';
 
 const FALLBACK_FILE_TREE: FileTreeItemData[] = [
   {
@@ -58,6 +61,7 @@ const FALLBACK_FILE_TREE: FileTreeItemData[] = [
 
 export const Explorer: React.FC = () => {
   const { fileTree, loadFileTree, projectPath, projectName } = useProjectStore();
+  const { openFiles } = useEditorStore();
 
   useEffect(() => {
     loadFileTree();
@@ -78,25 +82,105 @@ export const Explorer: React.FC = () => {
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
       <div
         style={{
-          padding: '6px 12px',
+          height: '35px',
+          padding: '0 10px',
           fontSize: '11px',
-          fontWeight: 600,
-          color: 'var(--text-secondary)',
-          borderBottom: '1px solid var(--border-secondary)',
+          color: 'var(--text-primary)',
           display: 'flex',
           justifyContent: 'space-between',
           alignItems: 'center',
-          backgroundColor: 'rgba(255, 255, 255, 0.02)',
+          flexShrink: 0,
         }}
       >
-        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-          PROJECT: <strong style={{ color: 'var(--text-primary)' }}>{projectName}</strong>
-        </span>
+        <span style={{ fontWeight: 600, letterSpacing: '0.3px' }}>EXPLORER</span>
+        <Ellipsis size={15} color="var(--text-muted)" />
       </div>
-      <ExplorerToolbar onCollapseAll={handleCollapseAll} onRefresh={handleRefresh} />
-      <div style={{ flex: 1, overflowY: 'auto', padding: '4px 0' }}>
-        {treeData.map((item) => (
-          <FileTreeItem key={item.path} item={item} />
+      {openFiles.length > 0 && (
+        <div style={{ borderTop: '1px solid var(--border-secondary)' }}>
+          <div
+            style={{
+              height: '22px',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '3px',
+              padding: '0 6px',
+              fontSize: '11px',
+              fontWeight: 700,
+              color: 'var(--text-primary)',
+            }}
+          >
+            <ChevronDown size={13} />
+            <span>OPEN EDITORS</span>
+          </div>
+          {openFiles.map((file) => (
+            <div
+              key={file.path}
+              style={{
+                height: '22px',
+                display: 'flex',
+                alignItems: 'center',
+                padding: '0 20px',
+                fontSize: '13px',
+                color: 'var(--text-primary)',
+                overflow: 'hidden',
+                whiteSpace: 'nowrap',
+                textOverflow: 'ellipsis',
+              }}
+            >
+              <FileLanguageIcon fileName={file.name} />
+              <span style={{ marginLeft: '6px', overflow: 'hidden', textOverflow: 'ellipsis' }}>{file.name}</span>
+            </div>
+          ))}
+        </div>
+      )}
+      <div style={{ borderTop: '1px solid var(--border-secondary)' }}>
+        <div
+          style={{
+            height: '22px',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            padding: '0 6px',
+            fontSize: '11px',
+            fontWeight: 700,
+            color: 'var(--text-primary)',
+          }}
+        >
+          <span style={{ display: 'flex', alignItems: 'center', gap: '3px' }}>
+            <ChevronDown size={13} />
+            {projectName.toUpperCase()}
+          </span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '1px' }}>
+            <RefreshCw size={12} onClick={handleRefresh} style={{ cursor: 'pointer' }} />
+            <FolderPlus size={12} style={{ cursor: 'pointer' }} />
+            <ChevronsDownUp size={12} onClick={handleCollapseAll} style={{ cursor: 'pointer' }} />
+          </div>
+        </div>
+        <div style={{ overflowY: 'auto', flex: 1, padding: '2px 0' }}>
+          {treeData.map((item) => (
+            <FileTreeItem key={item.path} item={item} />
+          ))}
+        </div>
+      </div>
+      <div style={{ marginTop: 'auto', borderTop: '1px solid var(--border-secondary)' }}>
+        {['OUTLINE', 'TIMELINE'].map((section) => (
+          <div
+            key={section}
+            style={{
+              height: '22px',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '3px',
+              padding: '0 6px',
+              borderBottom: '1px solid var(--border-secondary)',
+              fontSize: '11px',
+              fontWeight: 700,
+              color: 'var(--text-primary)',
+            }}
+          >
+            <ChevronDown size={13} />
+            {section}
+          </div>
         ))}
       </div>
     </div>

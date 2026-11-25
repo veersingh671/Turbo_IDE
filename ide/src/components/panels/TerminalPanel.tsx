@@ -77,12 +77,37 @@ export const TerminalPanel: React.FC = () => {
       const term = new Terminal({
         cursorBlink: true,
         cursorStyle: 'bar',
-        fontFamily: "'JetBrains Mono', 'Cascadia Code', 'Fira Code', 'Consolas', monospace",
+        fontFamily: "Consolas, 'Courier New', monospace",
         fontSize: 13,
         lineHeight: 1.35,
         allowTransparency: true,
         scrollback: 10000,
-        theme: isDark
+        theme: theme === 'darcula'
+          ? {
+              background: '#242424',
+              foreground: '#CCCCCC',
+              cursor: '#BBBBBB',
+              cursorAccent: '#242424',
+              selectionBackground: '#204182CC',
+              selectionForeground: '#FFFFFF',
+              black: '#1E1E1E',
+              red: '#BC3F3C',
+              green: '#6A8759',
+              yellow: '#CC8242',
+              blue: '#7A9EC2',
+              magenta: '#9E7BB0',
+              cyan: '#59A5B3',
+              white: '#CCCCCC',
+              brightBlack: '#707070',
+              brightRed: '#E06C75',
+              brightGreen: '#A5C261',
+              brightYellow: '#FFC66D',
+              brightBlue: '#7A9EC2',
+              brightMagenta: '#BFA4D4',
+              brightCyan: '#60C4D8',
+              brightWhite: '#FFFFFF',
+            }
+          : isDark
           ? {
               background: '#141414',
               foreground: '#E0E0E0',
@@ -621,7 +646,7 @@ export const TerminalPanel: React.FC = () => {
           alignItems: 'center',
           gap: '6px',
           padding: '3px 8px',
-          backgroundColor: 'rgba(25, 25, 25, 0.95)',
+          backgroundColor: 'var(--bg-panel)',
           borderBottom: '1px solid var(--border-secondary)',
           fontSize: '11px',
           overflowX: 'auto',

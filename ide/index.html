@@ -3,16 +3,23 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Aether Studio - Next-Gen Embedded IDE</title>
-    <!-- Inter & JetBrains Mono Fonts -->
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap"
-      rel="stylesheet"
-    />
+    <title>CircuitForge - Embedded Development Workspace</title>
+    <link rel="icon" type="image/svg+xml" href="/circuitforge.svg" />
   </head>
-  <body data-theme="dark">
+  <body data-theme="darcula">
+    <script>
+      try {
+        const themeVersion = localStorage.getItem('ide-theme-version');
+        let theme = localStorage.getItem('ide-theme') || 'dark';
+        if (themeVersion !== '4') {
+          theme = 'dark';
+          localStorage.setItem('ide-theme', 'dark');
+          localStorage.setItem('ide-theme-version', '4');
+        }
+        document.body.setAttribute('data-theme', theme);
+        document.documentElement.setAttribute('data-theme', theme);
+      } catch {}
+    </script>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

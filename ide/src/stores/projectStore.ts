@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { BoardConfig, BuildProgress, LibraryItem } from '../types/project';
 import { FileTreeItemData } from '../types/editor';
+import { useDeviceStore } from './deviceStore';
 
 interface ProjectStore {
   projectName: string;
@@ -34,7 +35,7 @@ const DEFAULT_BOARD_CONFIG: BoardConfig = {
   environment: 'esp32dev',
   uploadProtocol: 'esptool',
   uploadSpeed: 921600,
-  port: 'COM5',
+  port: '',
 };
 
 const DEFAULT_LIBRARIES: LibraryItem[] = [
@@ -110,7 +111,16 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
   },
 
   setBoardConfig: (config) =>
-    set((state) => ({ boardConfig: { ...state.boardConfig, ...config } })),
+    set((state) => {
+      const nextConfig = { ...state.boardConfig, ...config };
+      const ide = (window as any).ideBackend;
+      if (ide?.setBoardConfig && config.environment) {
+        void ide.setBoardConfig(nextConfig).catch?.((error: unknown) => {
+          console.warn('Failed to update PlatformIO board configuration:', error);
+        });
+      }
+      return { boardConfig: nextConfig };
+    }),
 
   loadFileTree: async () => {
     const ide = (window as any).ideBackend;
@@ -236,6 +246,7 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
 
   startUpload: async () => {
     const { boardConfig, startBuild } = get();
+    const uploadPort = useDeviceStore.getState().connection.port || boardConfig.port;
     await startBuild();
     if (get().buildProgress.status !== 'success') return;
 
@@ -243,7 +254,7 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
       buildProgress: {
         ...state.buildProgress,
         status: 'uploading',
-        stage: `Flashing firmware to ${boardConfig.port}...`,
+        stage: `Flashing firmware${uploadPort ? ` to ${uploadPort}` : ''}...`,
         percentage: 50,
       },
     }));
@@ -260,7 +271,7 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
       });
 
       try {
-        const res = await ide.uploadFirmware(boardConfig.environment, boardConfig.port);
+        const res = await ide.uploadFirmware(boardConfig.environment, uploadPort || undefined);
         if (res && res.success) {
           set((state) => ({
             buildProgress: {

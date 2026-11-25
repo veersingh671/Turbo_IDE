@@ -17,7 +17,6 @@ import {
   Radio,
   Activity,
   Terminal,
-  Blocks,
 } from 'lucide-react';
 import { DropdownMenu, MenuItemConfig } from '../menus/DropdownMenu';
 import { useAppStore } from '../../stores/appStore';
@@ -26,6 +25,7 @@ import { useEditorStore } from '../../stores/editorStore';
 import { usePanelStore } from '../../stores/panelStore';
 import { useSettingsStore } from '../../stores/settingsStore';
 import { useGitStore } from '../../stores/gitStore';
+import { useDeviceStore } from '../../stores/deviceStore';
 import { notificationService } from '../../services/notificationService';
 
 export const TitleBar: React.FC = () => {
@@ -69,6 +69,7 @@ export const TitleBar: React.FC = () => {
   const isBuilding = buildProgress.status === 'building';
   const isUploading = buildProgress.status === 'uploading';
   const { remoteUrl, branch, push, pull, fetch, commit } = useGitStore();
+  const resetBoard = useDeviceStore((state) => state.resetBoard);
   const { setActiveTab } = usePanelStore();
   const { theme, setTheme } = useSettingsStore();
 
@@ -323,6 +324,17 @@ export const TitleBar: React.FC = () => {
         await startUpload();
       },
     },
+    {
+      label: 'Reset Target Board',
+      action: async () => {
+        const result = await resetBoard();
+        if (result.success) {
+          notificationService.success(`Reset signal sent to ${boardConfig.port}`);
+        } else {
+          notificationService.error(result.error || 'Unable to reset the target board');
+        }
+      },
+    },
   ];
 
   const terminalMenuItems: MenuItemConfig[] = [
@@ -440,13 +452,13 @@ export const TitleBar: React.FC = () => {
     { isSeparator: true },
     {
       label: 'Toggle Theme',
-      action: () => setTheme(theme === 'dark' ? 'light' : 'dark'),
+      action: () => setTheme(theme === 'dark' ? 'darcula' : theme === 'darcula' ? 'light' : 'dark'),
     },
   ];
 
   const helpMenuItems: MenuItemConfig[] = [
-    { label: 'Aether Studio Architecture', action: () => setAboutModalOpen(true) },
-    { label: 'About Aether Studio', action: () => setAboutModalOpen(true) },
+    { label: 'CircuitForge Architecture', action: () => setAboutModalOpen(true) },
+    { label: 'About CircuitForge', action: () => setAboutModalOpen(true) },
   ];
 
   return (
@@ -465,23 +477,17 @@ export const TitleBar: React.FC = () => {
     >
       {/* Left: Branding & Main Menus */}
       <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-        <div
-          title="Aether Studio"
+        <img
+          src="/circuitforge.svg"
+          alt="CircuitForge"
+          title="CircuitForge"
           style={{
-            width: '24px',
-            height: '24px',
-            borderRadius: '5px',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
+            width: '22px',
+            height: '22px',
             marginRight: '2px',
-            backgroundColor: 'transparent',
-            color: 'var(--text-secondary)',
-            border: '1px solid transparent',
+            borderRadius: '5px',
           }}
-        >
-          <Blocks size={16} strokeWidth={1.7} />
-        </div>
+        />
 
         <nav style={{ display: 'flex', alignItems: 'center', gap: '2px' }}>
           <DropdownMenu label="File" items={fileMenuItems} />
@@ -539,7 +545,7 @@ export const TitleBar: React.FC = () => {
               display: 'flex',
               alignItems: 'center',
               gap: '4px',
-              backgroundColor: isBuilding ? 'var(--accent-primary)' : '#00979C',
+              backgroundColor: theme === 'darcula' ? 'var(--accent-primary)' : (isBuilding ? 'var(--accent-primary)' : '#00979C'),
               color: '#ffffff',
               padding: '3px 9px',
               borderRadius: '13px',
@@ -551,10 +557,10 @@ export const TitleBar: React.FC = () => {
               transition: 'all 150ms ease',
             }}
             onMouseEnter={(e) => {
-              if (!isBuilding) e.currentTarget.style.backgroundColor = '#00B4B9';
+              if (!isBuilding) e.currentTarget.style.backgroundColor = 'var(--accent-hover)';
             }}
             onMouseLeave={(e) => {
-              if (!isBuilding) e.currentTarget.style.backgroundColor = '#00979C';
+              if (!isBuilding) e.currentTarget.style.backgroundColor = 'var(--accent-primary)';
             }}
           >
             {isBuilding ? (
@@ -578,7 +584,7 @@ export const TitleBar: React.FC = () => {
               display: 'flex',
               alignItems: 'center',
               gap: '4px',
-              backgroundColor: isUploading ? 'var(--accent-primary)' : '#00979C',
+              backgroundColor: theme === 'darcula' ? 'var(--accent-primary)' : (isUploading ? 'var(--accent-primary)' : '#00979C'),
               color: '#ffffff',
               padding: '3px 9px',
               borderRadius: '13px',
@@ -590,10 +596,10 @@ export const TitleBar: React.FC = () => {
               transition: 'all 150ms ease',
             }}
             onMouseEnter={(e) => {
-              if (!isUploading) e.currentTarget.style.backgroundColor = '#00B4B9';
+              if (!isUploading) e.currentTarget.style.backgroundColor = 'var(--accent-hover)';
             }}
             onMouseLeave={(e) => {
-              if (!isUploading) e.currentTarget.style.backgroundColor = '#00979C';
+              if (!isUploading) e.currentTarget.style.backgroundColor = 'var(--accent-primary)';
             }}
           >
             {isUploading ? (

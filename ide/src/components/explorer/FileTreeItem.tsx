@@ -4,15 +4,10 @@ import {
   ChevronDown,
   Folder,
   FolderOpen,
-  FileCode,
-  FileText,
-  FileJson,
-  FileSpreadsheet,
-  Settings,
-  File,
 } from 'lucide-react';
 import { FileTreeItemData } from '../../types/editor';
 import { useEditorStore } from '../../stores/editorStore';
+import { FileLanguageIcon } from './FileLanguageIcon';
 
 interface FileTreeItemProps {
   item: FileTreeItemData;
@@ -24,31 +19,6 @@ export const FileTreeItem: React.FC<FileTreeItemProps> = ({ item, depth = 0 }) =
   const { activeFilePath, openFileFromDisk } = useEditorStore();
 
   const isSelected = activeFilePath === item.path;
-
-  const getFileIcon = (fileName: string) => {
-    const ext = fileName.split('.').pop()?.toLowerCase();
-    switch (ext) {
-      case 'cpp':
-      case 'c':
-        return <FileCode size={14} color="#569CD6" />;
-      case 'h':
-      case 'hpp':
-        return <FileCode size={14} color="#DCDCAA" />;
-      case 'ino':
-        return <FileCode size={14} color="#00979D" />;
-      case 'json':
-        return <FileJson size={14} color="#CE9178" />;
-      case 'ini':
-        return <Settings size={14} color="#CCA700" />;
-      case 'md':
-      case 'txt':
-        return <FileText size={14} color="#9D9D9D" />;
-      case 'csv':
-        return <FileSpreadsheet size={14} color="#4CAF50" />;
-      default:
-        return <File size={14} color="var(--text-secondary)" />;
-    }
-  };
 
   const handleClick = () => {
     if (item.isDirectory) {
@@ -66,7 +36,7 @@ export const FileTreeItem: React.FC<FileTreeItemProps> = ({ item, depth = 0 }) =
           display: 'flex',
           alignItems: 'center',
           gap: '6px',
-          padding: '3px 8px',
+          padding: '2px 8px',
           paddingLeft: `${depth * 14 + 8}px`,
           fontSize: '13px',
           cursor: 'pointer',
@@ -88,7 +58,7 @@ export const FileTreeItem: React.FC<FileTreeItemProps> = ({ item, depth = 0 }) =
           </>
         ) : (
           <span style={{ marginLeft: '14px', display: 'flex', alignItems: 'center' }}>
-            {getFileIcon(item.name)}
+            <FileLanguageIcon fileName={item.name} />
           </span>
         )}
         <span style={{ whiteSpace: 'nowrap', textOverflow: 'ellipsis', overflow: 'hidden' }}>

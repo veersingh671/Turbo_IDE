@@ -216,6 +216,82 @@ class LibraryService {
    */
   static getLibraries(projectDir) {
     const list = this.CATALOG.map((lib) => ({ ...lib, versions: [...lib.versions] }));
+    for (const lib of list) {
+      lib.installSources = lib.installSource ? [lib.installSource] : [];
+    }
+    const homeDir = process.env.USERPROFILE || require('os').homedir();
+    const arduinoLibraryRoots = [
+      path.join(homeDir, 'OneDrive', 'Documents', 'Arduino', 'libraries'),
+      path.join(homeDir, 'Documents', 'Arduino', 'libraries'),
+      path.join(homeDir, 'AppData', 'Local', 'Arduino15', 'libraries'),
+      path.join(homeDir, 'AppData', 'Local', 'Arduino15', 'packages'),
+    ];
+    const arduinoLibraries = [];
+
+    const scanArduinoLibraryRoot = (root, sourceName) => {
+      if (!fs.existsSync(root)) return;
+      const stack = [root];
+      while (stack.length > 0) {
+        const current = stack.pop();
+        let entries = [];
+        try {
+          entries = fs.readdirSync(current, { withFileTypes: true });
+        } catch {
+          continue;
+        }
+        for (const entry of entries) {
+          if (!entry.isDirectory()) continue;
+          const folderPath = path.join(current, entry.name);
+          const propsFile = path.join(folderPath, 'library.properties');
+          if (fs.existsSync(propsFile)) {
+            try {
+              const props = fs.readFileSync(propsFile, 'utf8');
+              const getProp = (key) => props.match(new RegExp(`^${key}=(.*)$`, 'm'))?.[1]?.trim();
+              const name = getProp('name') || entry.name;
+              const version = getProp('version') || '1.0.0';
+              const author = getProp('author') || getProp('maintainer') || 'Arduino';
+              const desc = getProp('sentence') || getProp('paragraph') || `Installed through the Arduino IDE (${sourceName}).`;
+              arduinoLibraries.push({
+                id: 'arduino_' + name.toLowerCase().replace(/[^a-z0-9_]/g, '_'),
+                packageSpec: entry.name,
+                name,
+                author,
+                description: desc,
+                version,
+                versions: [version],
+                isInstalled: true,
+                installedVersion: version,
+                installSource: 'arduino',
+                installedPath: folderPath,
+              });
+            } catch {}
+          } else {
+            stack.push(folderPath);
+          }
+        }
+      }
+    };
+
+    arduinoLibraryRoots.forEach((root, index) => {
+      scanArduinoLibraryRoot(root, index < 2 ? 'Documents/Arduino/libraries' : 'Arduino15');
+    });
+
+    for (const local of arduinoLibraries) {
+      const existing = list.find((l) =>
+        l.name.toLowerCase() === local.name.toLowerCase() ||
+        l.packageSpec?.toLowerCase() === local.packageSpec.toLowerCase()
+      );
+      if (existing) {
+        existing.isInstalled = true;
+        existing.installedVersion = local.version;
+        existing.installSource = 'arduino';
+        existing.installSources = [...new Set([...(existing.installSources || []), 'arduino'])];
+        existing.installedPath = local.installedPath;
+        if (!existing.versions.includes(local.version)) existing.versions.unshift(local.version);
+      } else {
+        list.push(local);
+      }
+    }
 
     if (!projectDir || !fs.existsSync(projectDir)) {
       return list;
@@ -317,6 +393,8 @@ class LibraryService {
         ) {
           lib.isInstalled = true;
           lib.installedVersion = ver || lib.version;
+          lib.installSource = 'platformio';
+          lib.installSources = [...new Set([...(lib.installSources || []), 'platformio'])];
           if (ver && !lib.versions.includes(ver)) {
             lib.versions.unshift(ver);
           }
@@ -332,6 +410,7 @@ class LibraryService {
         existing.isInstalled = true;
         existing.installedVersion = local.version;
         existing.installSource = 'local_zip';
+        existing.installSources = [...new Set([...(existing.installSources || []), 'local_zip'])];
       } else {
         list.push(local);
       }

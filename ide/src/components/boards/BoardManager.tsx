@@ -8,13 +8,21 @@ import { notificationService } from '../../services/notificationService';
 export const BoardManager: React.FC = () => {
   const { boardConfig, setBoardConfig, convertInoSketch, restoreOriginalFirmware, projectName } = useProjectStore();
   const { openFileFromDisk } = useEditorStore();
-  const { availablePorts } = useDeviceStore();
+  const { availablePorts, connection, setPort } = useDeviceStore();
+  const selectedPort = availablePorts.some((port) => port.port === connection.port)
+    ? connection.port
+    : availablePorts.some((port) => port.port === boardConfig.port)
+      ? boardConfig.port
+      : '';
 
   const boards = [
     { name: 'ESP32 Dev Module', platform: 'Espressif 32', framework: 'Arduino', env: 'esp32dev' },
     { name: 'ESP32-S3 DevKitC-1', platform: 'Espressif 32', framework: 'Arduino', env: 'esp32-s3-devkitc-1' },
     { name: 'Arduino Uno (ATmega328P)', platform: 'Atmel AVR', framework: 'Arduino', env: 'uno' },
     { name: 'Arduino Nano (ATmega328P)', platform: 'Atmel AVR', framework: 'Arduino', env: 'nanoatmega328' },
+    { name: 'Arduino Mega 2560', platform: 'Atmel AVR', framework: 'Arduino', env: 'megaatmega2560' },
+    { name: 'NodeMCU-32S', platform: 'Espressif 32', framework: 'Arduino', env: 'nodemcu32s' },
+    { name: 'ESP32-C3 DevKitM-1', platform: 'Espressif 32', framework: 'Arduino', env: 'esp32c3' },
     { name: 'Raspberry Pi Pico (RP2040)', platform: 'Raspberry Pi RP2040', framework: 'Arduino', env: 'pico' },
     { name: 'Arduino Nano RP2040 Connect', platform: 'Raspberry Pi RP2040', framework: 'Arduino', env: 'nanorp2040connect' },
     { name: 'STM32 BluePill (F103C8)', platform: 'ST STM32', framework: 'Arduino', env: 'bluepill_f103c8' },
@@ -172,10 +180,16 @@ export const BoardManager: React.FC = () => {
             Port
           </label>
           <select
-            value={boardConfig.port}
-            onChange={(e) => setBoardConfig({ port: e.target.value })}
+            value={selectedPort}
+            onChange={(e) => {
+              setPort(e.target.value);
+              setBoardConfig({ port: e.target.value });
+            }}
             style={{ width: '100%' }}
           >
+            <option value="" disabled>
+              {availablePorts.length > 0 ? 'Select a detected serial port' : 'No serial ports detected'}
+            </option>
             {availablePorts.map((p) => (
               <option key={p.port} value={p.port}>
                 {p.port} - {p.description || p.manufacturer || 'Serial Device'}

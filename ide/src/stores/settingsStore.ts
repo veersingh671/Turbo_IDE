@@ -22,7 +22,11 @@ interface SettingsStore {
 }
 
 export const useSettingsStore = create<SettingsStore>((set) => ({
-  theme: (localStorage.getItem('ide-theme') as ThemeMode) || 'dark',
+  theme: (
+    localStorage.getItem('ide-theme-version') === '4'
+      ? ((localStorage.getItem('ide-theme') || 'dark') as ThemeMode)
+      : 'dark'
+  ),
   uiFontSize: 13,
   editorFontSize: 14,
   editorLineHeight: 22,
@@ -36,7 +40,9 @@ export const useSettingsStore = create<SettingsStore>((set) => ({
 
   setTheme: (theme) => {
     localStorage.setItem('ide-theme', theme);
+    localStorage.setItem('ide-theme-version', '4');
     document.body.setAttribute('data-theme', theme);
+    document.documentElement.setAttribute('data-theme', theme);
     set({ theme });
   },
 

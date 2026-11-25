@@ -37,7 +37,7 @@ export const StatusBar: React.FC = () => {
     padding: '0 8px',
     height: '100%',
     cursor: 'pointer',
-    color: '#ffffff',
+    color: 'var(--text-primary)',
     fontSize: '11px',
     userSelect: 'none',
     transition: 'background-color 150ms ease',
@@ -47,7 +47,7 @@ export const StatusBar: React.FC = () => {
     <div
       style={{
         height: 'var(--statusbar-height)',
-        backgroundColor: '#007ACC',
+        backgroundColor: 'var(--accent-active)',
         color: '#ffffff',
         display: 'flex',
         alignItems: 'center',
@@ -141,7 +141,7 @@ export const StatusBar: React.FC = () => {
         >
           <Radio size={12} />
           <span>
-            {connection.port} ({connection.baudRate} bps)
+            {connection.port ? `${connection.port} (${connection.baudRate} bps)` : 'No port selected'}
           </span>
         </div>
       </div>

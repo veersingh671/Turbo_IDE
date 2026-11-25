@@ -9,4 +9,9 @@ __pycache__/
 # Node / Electron dependencies and build output
 node_modules/
 dist/
+release/
+ide/build/*.png
+ide/build/*.jpg
+ide/build/*.jpeg
+ide/build/*.bmp
 *.log

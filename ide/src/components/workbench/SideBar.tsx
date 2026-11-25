@@ -8,6 +8,7 @@ import { BoardManager } from '../boards/BoardManager';
 import { LibraryManager } from '../libraries/LibraryManager';
 import { ExtensionManager } from '../extensions/ExtensionManager';
 import { DeviceView } from '../boards/DeviceView';
+import { AccountsView } from '../accounts/AccountsView';
 
 export const SideBar: React.FC = () => {
   const { activeView, sidebarVisible } = useAppStore();
@@ -33,6 +34,8 @@ export const SideBar: React.FC = () => {
       case 'devices':
       case 'debug':
         return <DeviceView />;
+      case 'accounts':
+        return <AccountsView />;
       default:
         return <Explorer />;
     }

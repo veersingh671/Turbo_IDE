@@ -4,10 +4,13 @@ import { platformioService } from '../services/platformioService';
 
 interface DeviceStore {
   availablePorts: SerialPortInfo[];
+  isConnecting: boolean;
   connection: SerialConnectionState;
-  scanPorts: () => Promise<void>;
-  connect: (port: string, baud: number) => Promise<void>;
+  scanPorts: () => Promise<SerialPortInfo[]>;
+  connect: (port: string, baud: number) => Promise<{ success: boolean; error?: string }>;
   disconnect: () => Promise<void>;
+  markDisconnected: () => void;
+  resetBoard: () => Promise<{ success: boolean; error?: string }>;
   setBaudRate: (baud: number) => void;
   setPort: (port: string) => void;
   setLineEnding: (ending: LineEnding) => void;
@@ -15,15 +18,12 @@ interface DeviceStore {
   toggleTimestamps: () => void;
 }
 
-const DEFAULT_PORTS: SerialPortInfo[] = [
-  { port: 'COM3', manufacturer: 'wch.cn', description: 'USB-SERIAL CH340 (COM3)' },
-];
-
 export const useDeviceStore = create<DeviceStore>((set, get) => ({
-  availablePorts: DEFAULT_PORTS,
+  availablePorts: [],
+  isConnecting: false,
   connection: {
     isConnected: false,
-    port: 'COM3',
+    port: '',
     baudRate: 115200,
     lineEnding: 'both',
     autoScroll: true,
@@ -35,34 +35,52 @@ export const useDeviceStore = create<DeviceStore>((set, get) => ({
   scanPorts: async () => {
     try {
       const ports = await platformioService.listSerialPorts();
-      if (Array.isArray(ports) && ports.length > 0) {
-        set((state) => {
-          const portNames = ports.map((p) => p.port);
-          const currentValid = portNames.includes(state.connection.port);
-          // Prefer active/selected port if valid, else prefer USB/CH340 (e.g. COM3) or non-Bluetooth
-          const preferred = ports.find(
-            (p) => p.port === 'COM3' || (p.description && !p.description.toLowerCase().includes('bluetooth'))
-          );
-          const nextPort = currentValid ? state.connection.port : (preferred?.port || ports[0].port);
-          return {
-            availablePorts: ports,
-            connection: { ...state.connection, port: nextPort },
-          };
-        });
-      }
+      const availablePorts = Array.isArray(ports) ? ports : [];
+      set((state) => {
+        const currentValid = availablePorts.some((p) => p.port === state.connection.port);
+        const preferred = availablePorts.find(
+          (p) => p.description && !p.description.toLowerCase().includes('bluetooth')
+        );
+        const nextPort = state.connection.isConnected
+          ? state.connection.port
+          : currentValid
+            ? state.connection.port
+            : preferred?.port || availablePorts[0]?.port || '';
+        return {
+          availablePorts,
+          connection: { ...state.connection, port: nextPort },
+        };
+      });
+      return availablePorts;
     } catch (e) {
       console.warn('Failed to scan ports:', e);
+      set((state) => ({
+        availablePorts: [],
+        connection: state.connection.isConnected ? state.connection : { ...state.connection, port: '' },
+      }));
+      return [];
     }
   },
 
   connect: async (port, baud) => {
+    if (!port) return { success: false, error: 'Select a serial port first' };
+    set({ isConnecting: true });
     try {
-      await platformioService.connectSerial(port, baud);
+      const result = await platformioService.connectSerial(port, baud);
+      if (!result?.success) {
+        set((state) => ({ connection: { ...state.connection, isConnected: false } }));
+        return { success: false, error: result?.error || `Could not connect to ${port}` };
+      }
       set((state) => ({
         connection: { ...state.connection, isConnected: true, port, baudRate: baud },
       }));
+      return { success: true };
     } catch (e) {
       console.error('Failed to connect serial port:', e);
+      set((state) => ({ connection: { ...state.connection, isConnected: false } }));
+      return { success: false, error: e instanceof Error ? e.message : String(e) };
+    } finally {
+      set({ isConnecting: false });
     }
   },
 
@@ -75,6 +93,20 @@ export const useDeviceStore = create<DeviceStore>((set, get) => ({
       set((state) => ({
         connection: { ...state.connection, isConnected: false },
       }));
+    }
+  },
+
+  markDisconnected: () =>
+    set((state) => ({
+      connection: { ...state.connection, isConnected: false },
+    })),
+
+  resetBoard: async () => {
+    const port = get().connection.port;
+    try {
+      return await platformioService.resetBoard(port);
+    } catch (e: any) {
+      return { success: false, error: e.message || String(e) };
     }
   },
 

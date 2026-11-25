@@ -138,6 +138,31 @@ class SerialService {
     return { disconnected: true };
   }
 
+  resetBoard(port) {
+    const targetPort = port || this.activePort;
+    if (!targetPort) {
+      return { success: false, error: 'No serial port selected' };
+    }
+
+    const code = [
+      'import serial,time',
+      `s=serial.Serial(${JSON.stringify(targetPort)},115200)`,
+      's.setDTR(False); s.setRTS(True); time.sleep(0.12)',
+      's.setRTS(False); s.setDTR(False); time.sleep(0.12)',
+      's.close()',
+    ].join('; ');
+
+    try {
+      execSync(`"${this.pythonExe}" -c "${code}"`, {
+        windowsHide: true,
+        timeout: 4000,
+      });
+      return { success: true, port: targetPort };
+    } catch (error) {
+      return { success: false, error: error.message };
+    }
+  }
+
   isActive() {
     return this.activeProc !== null;
   }

@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const http = require('http');
@@ -14,6 +14,46 @@ const execAsync = util.promisify(exec);
 
 let mainWindow = null;
 let currentWorkspacePath = path.resolve(__dirname, '..', '..');
+
+function resolvePlatformIOExecutable() {
+  const userProfile = process.env.USERPROFILE || process.env.HOME || '';
+  const candidates = [
+    path.join(userProfile, '.platformio', 'penv', 'Scripts', 'pio.exe'),
+    path.join(userProfile, '.platformio', 'penv', 'bin', 'pio'),
+  ];
+  for (const candidate of candidates) {
+    if (candidate && fs.existsSync(candidate)) return candidate;
+  }
+  return process.platform === 'win32' ? 'pio.exe' : 'pio';
+}
+
+function sendBuildLog(message) {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send('project:build-log', message);
+  }
+}
+
+function runPlatformIO(args, { onComplete } = {}) {
+  const pioExe = resolvePlatformIOExecutable();
+  return new Promise((resolve, reject) => {
+    const proc = spawn(pioExe, args, {
+      cwd: currentWorkspacePath,
+      windowsHide: true,
+    });
+
+    proc.stdout.on('data', (data) => sendBuildLog(data.toString()));
+    proc.stderr.on('data', (data) => sendBuildLog(data.toString()));
+    proc.on('error', reject);
+    proc.on('close', (code) => {
+      if (code !== 0) {
+        reject(new Error(`PlatformIO exited with code ${code}`));
+        return;
+      }
+      if (onComplete) onComplete();
+      resolve({ success: true });
+    });
+  });
+}
 
 const gotSingleInstanceLock = app.requestSingleInstanceLock();
 
@@ -66,6 +106,7 @@ function createWindow() {
     height: 800,
     minWidth: 1000,
     minHeight: 650,
+    icon: path.join(__dirname, '../public/circuitforge.svg'),
     backgroundColor: '#1E1E1E',
     autoHideMenuBar: true,
     show: false, // Show once ready-to-show to prevent white flash
@@ -357,8 +398,85 @@ ipcMain.handle('project:setPath', async (event, dirPath) => {
   return { success: false, error: 'Path does not exist' };
 });
 
+ipcMain.handle('project:setBoard', async (event, boardConfig) => {
+  try {
+    if (!boardConfig?.environment) {
+      return { success: false, error: 'A target environment is required' };
+    }
+
+    const profile = InoConverter.BOARD_PROFILES[boardConfig.environment];
+    if (!profile) {
+      return { success: false, error: `Unknown board environment: ${boardConfig.environment}` };
+    }
+
+    const iniPath = path.join(currentWorkspacePath, 'platformio.ini');
+    if (!fs.existsSync(iniPath)) {
+      return { success: false, error: 'No platformio.ini found in the active project' };
+    }
+
+    let ini = fs.readFileSync(iniPath, 'utf8');
+    if (/^\[platformio\]/m.test(ini)) {
+      ini = ini.replace(
+        /^default_envs\s*=.*$/m,
+        `default_envs = ${profile.board}`
+      );
+    }
+
+    const envHeader = `[env:${profile.board}]`;
+    if (ini.includes(envHeader)) {
+      ini = ini.replace(
+        new RegExp(`(\\[env:${profile.board.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\\\$&')}\\][\\s\\S]*?(?=\\n\\[|$))`),
+        [
+          envHeader,
+          `platform = ${profile.platform}`,
+          `board = ${profile.board}`,
+          `framework = ${profile.framework}`,
+          `upload_speed = ${profile.uploadSpeed}`,
+          `monitor_speed = ${profile.monitorSpeed}`,
+          'build_flags =',
+          '    -std=gnu++17',
+          '    -Iinclude',
+          '    -Isrc',
+        ].join('\n')
+      );
+    } else {
+      ini = ini.trimEnd() + '\n\n' + [
+        envHeader,
+        `platform = ${profile.platform}`,
+        `board = ${profile.board}`,
+        `framework = ${profile.framework}`,
+        `upload_speed = ${profile.uploadSpeed}`,
+        `monitor_speed = ${profile.monitorSpeed}`,
+        'build_flags =',
+        '    -std=gnu++17',
+        '    -Iinclude',
+        '    -Isrc',
+      ].join('\n') + '\n';
+    }
+
+    fs.writeFileSync(iniPath, ini, 'utf8');
+    sendBuildLog(`[CircuitForge] Configured PlatformIO environment: ${profile.board}`);
+    return { success: true, environment: profile.board, platform: profile.platform };
+  } catch (err) {
+    return { success: false, error: err.message };
+  }
+});
+
 ipcMain.handle('project:build', async (event, env) => {
   try {
+    const selectedEnv = env || 'esp32dev';
+    if (selectedEnv !== 'esp32dev') {
+      sendBuildLog(`[CircuitForge] Using PlatformIO compatibility engine for environment: ${selectedEnv}`);
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('project:build-progress', { pct: 10, stage: 'Resolving toolchain...' });
+      }
+      await runPlatformIO(['run', '-e', selectedEnv]);
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('project:build-progress', { pct: 100, stage: 'Build Succeeded' });
+      }
+      return { success: true, env: selectedEnv };
+    }
+
     const engine = new TurboEngine(currentWorkspacePath);
     const result = await engine.build({
       onLog: (msg) => {
@@ -383,14 +501,31 @@ ipcMain.handle('project:build', async (event, env) => {
 
 ipcMain.handle('project:upload', async (event, { env, port }) => {
   try {
-    const uploadPort = port || 'COM3';
+    const uploadPort = port || '';
     // Temporarily disconnect serial monitor if active on this port to prevent COM access lock
-    const wasConnected = SerialService.isActive() && SerialService.getActivePort() === uploadPort;
+    const wasConnected = Boolean(uploadPort) && SerialService.isActive() && SerialService.getActivePort() === uploadPort;
     if (wasConnected) {
       SerialService.disconnect();
       if (mainWindow && !mainWindow.isDestroyed()) {
         mainWindow.webContents.send('serial:status', { disconnected: true, port: uploadPort });
       }
+    }
+
+    const selectedEnv = env || 'esp32dev';
+    if (selectedEnv !== 'esp32dev') {
+      sendBuildLog(`[CircuitForge] Uploading ${selectedEnv} with PlatformIO...`);
+      const args = ['run', '-e', selectedEnv, '-t', 'upload'];
+      if (uploadPort) args.push('--upload-port', uploadPort);
+      await runPlatformIO(args);
+      sendBuildLog('[CircuitForge] Upload completed successfully.');
+      return { success: true, env: selectedEnv, port: uploadPort };
+    }
+
+    if (!uploadPort) {
+      sendBuildLog('[CircuitForge] No upload port selected; asking PlatformIO to auto-detect the target.');
+      await runPlatformIO(['run', '-e', selectedEnv, '-t', 'upload']);
+      sendBuildLog('[CircuitForge] Upload completed successfully.');
+      return { success: true, env: selectedEnv };
     }
 
     const engine = new TurboEngine(currentWorkspacePath);
@@ -413,6 +548,18 @@ ipcMain.handle('project:upload', async (event, { env, port }) => {
 
 ipcMain.handle('project:clean', async () => {
   try {
+    const iniPath = path.join(currentWorkspacePath, 'platformio.ini');
+    if (fs.existsSync(iniPath)) {
+      const ini = fs.readFileSync(iniPath, 'utf8');
+      const envMatch = ini.match(/\[env:([^\]]+)\]/);
+      const env = envMatch ? envMatch[1].trim() : null;
+      if (env && env !== 'esp32dev') {
+        sendBuildLog(`[CircuitForge] Cleaning PlatformIO environment: ${env}`);
+        await runPlatformIO(['run', '-e', env, '-t', 'clean']);
+        return { success: true, env };
+      }
+    }
+
     const engine = new TurboEngine(currentWorkspacePath);
     return await engine.clean();
   } catch (err) {
@@ -474,8 +621,12 @@ ipcMain.handle('serial:list', async () => {
 
 ipcMain.handle('serial:connect', async (event, { port, baudRate }) => {
   try {
+    if (!port) {
+      return { success: false, error: 'Select a detected serial port before connecting' };
+    }
+
     const result = SerialService.connect({
-      port: port || 'COM3',
+      port,
       baudRate: baudRate || 115200,
       onData: (chunk) => {
         if (mainWindow && !mainWindow.isDestroyed()) {
@@ -494,7 +645,7 @@ ipcMain.handle('serial:connect', async (event, { port, baudRate }) => {
       },
     });
     if (mainWindow && !mainWindow.isDestroyed()) {
-      mainWindow.webContents.send('serial:status', { connected: true, port, baudRate });
+      mainWindow.webContents.send('serial:status', { connected: true, port, baudRate: baudRate || 115200 });
     }
     return { success: true, ...result };
   } catch (err) {
@@ -513,6 +664,10 @@ ipcMain.handle('serial:disconnect', async () => {
 ipcMain.handle('serial:write', async (event, data) => {
   const ok = SerialService.write(data);
   return { success: ok };
+});
+
+ipcMain.handle('serial:reset', async (event, port) => {
+  return SerialService.resetBoard(port);
 });
 
 ipcMain.handle('library:list', async () => {
@@ -611,6 +766,154 @@ async function runGit(cmd, targetCwd = currentWorkspacePath) {
     };
   }
 }
+
+
+  function findGhExecutable() {
+    const candidates = [
+      'C:\\Program Files\\GitHub CLI\\gh.exe',
+      path.join(process.env.LOCALAPPDATA || '', 'GitHubCLI', 'bin', 'gh.exe'),
+    ];
+    for (const candidate of candidates) {
+      if (candidate && fs.existsSync(candidate)) return candidate;
+    }
+    return 'gh';
+  }
+
+  async function runGh(args) {
+    const gh = findGhExecutable();
+    try {
+      const { stdout, stderr } = await execAsync(`"${gh}" ${args}`, {
+        cwd: currentWorkspacePath,
+        windowsHide: true,
+        maxBuffer: 10 * 1024 * 1024,
+        env: buildEnvironmentForGithub(),
+      });
+      return { success: true, stdout: stdout ? stdout.trim() : '', stderr: stderr ? stderr.trim() : '' };
+    } catch (err) {
+      return {
+        success: false,
+        error: err.message,
+        stdout: err.stdout ? err.stdout.trim() : '',
+        stderr: err.stderr ? err.stderr.trim() : '',
+      };
+    }
+  }
+
+  function buildEnvironmentForGithub() {
+    const ghDir = 'C:\\Program Files\\GitHub CLI';
+    const mergedPath = process.env.PATH ? `${ghDir};${process.env.PATH}` : ghDir;
+    return { ...process.env, PATH: mergedPath, Path: mergedPath, GH_PAGER: 'cat' };
+  }
+
+  ipcMain.handle('github:status', async () => {
+    const auth = await runGh('auth status');
+    if (!auth.success) {
+      return { success: true, connected: false, account: null };
+    }
+
+    const profile = await runGh('api user');
+    if (!profile.success || !profile.stdout) {
+      return { success: true, connected: true, account: { login: 'GitHub Account' } };
+    }
+
+    try {
+      const user = JSON.parse(profile.stdout);
+      return {
+        success: true,
+        connected: true,
+        account: {
+          login: user.login,
+          name: user.name || user.login,
+          avatarUrl: user.avatar_url,
+          htmlUrl: user.html_url,
+          publicRepos: user.public_repos,
+          followers: user.followers,
+        },
+      };
+    } catch {
+      return { success: true, connected: true, account: { login: 'GitHub Account' } };
+    }
+  });
+
+  ipcMain.handle('github:login', async () => {
+    const gh = findGhExecutable();
+    return await new Promise((resolve) => {
+      const child = spawn(gh, ['auth', 'login', '--hostname', 'github.com', '--git-protocol', 'https', '--web'], {
+        cwd: currentWorkspacePath,
+        shell: false,
+        windowsHide: false,
+        env: buildEnvironmentForGithub(),
+      });
+
+      let output = '';
+      const handleLoginOutput = (data) => {
+        const text = data.toString()
+          .replace(/\x1B\[[0-?]*[ -/]*[@-~]/g, '')
+          .replace(/\r/g, '');
+        output += text;
+
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.webContents.send('github:login-progress', text);
+        }
+
+        const deviceUrlMatch = text.match(/https:\/\/github\.com\/login\/device\b[^\s]*/i);
+        if (deviceUrlMatch) {
+          shell.openExternal(deviceUrlMatch[0]).catch(() => {});
+        }
+      };
+
+      child.stdout?.on('data', handleLoginOutput);
+      child.stderr?.on('data', handleLoginOutput);
+      child.on('close', async (code) => {
+        if (code === 0) {
+          resolve({ success: true, output });
+        } else {
+          resolve({ success: false, error: output || `GitHub login exited with code ${code}` });
+        }
+      });
+      child.on('error', (err) => resolve({ success: false, error: err.message }));
+    });
+  });
+
+  ipcMain.handle('github:logout', async () => {
+    return await runGh('auth logout --hostname github.com');
+  });
+
+  ipcMain.handle('github:syncSettings', async (event, settings) => {
+    const account = await runGh('api user');
+    if (!account.success) {
+      return { success: false, error: 'Sign in to GitHub before syncing settings' };
+    }
+
+    const gistName = 'circuitforge-settings.json';
+    const listGists = await runGh('gist list --limit 100');
+    if (!listGists.success) {
+      return { success: false, error: listGists.error || 'Could not access GitHub Gists' };
+    }
+
+    const existingLine = listGists.stdout
+      .split('\n')
+      .find((line) => line.toLowerCase().includes(gistName));
+    const existingId = existingLine ? existingLine.split(/\s+/)[0] : null;
+    const tempFile = path.join(app.getPath('temp'), gistName);
+    fs.writeFileSync(tempFile, JSON.stringify(settings, null, 2), 'utf8');
+
+    if (existingId) {
+      const update = await runGh(`gist edit ${existingId} --filename "${gistName}" "${tempFile}"`);
+      fs.rmSync(tempFile, { force: true });
+      return update.success
+        ? { success: true, gistId: existingId }
+        : { success: false, error: update.stderr || update.error || 'Could not update settings gist' };
+    }
+
+    const create = await runGh(`gist create "${tempFile}" --public=false --desc "CircuitForge synced settings"`);
+    fs.rmSync(tempFile, { force: true });
+    if (!create.success) {
+      return { success: false, error: create.stderr || create.error || 'Could not create settings gist' };
+    }
+    const gistIdMatch = (create.stdout || '').match(/gist.github.com\/([a-zA-Z0-9]+)/);
+    return { success: true, gistId: gistIdMatch ? gistIdMatch[1] : null };
+  });
 
 // 1. Git Status Summary
 ipcMain.handle('git:status', async () => {

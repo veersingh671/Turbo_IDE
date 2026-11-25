@@ -1,5 +1,7 @@
 :root,
 [data-theme="dark"] {
+  color-scheme: dark;
+
   /* Main backgrounds */
   --bg-main: #1F1F1F;
   --bg-sidebar: #181818;
@@ -9,24 +11,24 @@
   --bg-editor-tab: #181818;
   --bg-editor-active: #1F1F1F;
   --bg-hover: #2A2D2E;
-  --bg-selected: #37373D;
+  --bg-selected: #264F78;
   --bg-input: #313131;
 
   /* Borders */
-  --border-primary: #2B2B2B;
-  --border-secondary: #252525;
+  --border-primary: #3C3C3C;
+  --border-secondary: #2B2B2B;
   --border-focus: #0078D4;
 
   /* Typography */
   --text-primary: #E6EDF3;
-  --text-secondary: #A9B1BD;
-  --text-muted: #7D8590;
-  --text-disabled: #5D6673;
+  --text-secondary: #A0A0A0;
+  --text-muted: #858585;
+  --text-disabled: #5D5D5D;
 
   /* Accent */
   --accent-primary: #0078D4;
   --accent-hover: #1A86D9;
-  --accent-active: #0067B8;
+  --accent-active: #007ACC;
 
   /* Semantic colors */
   --success: #4CAF50;

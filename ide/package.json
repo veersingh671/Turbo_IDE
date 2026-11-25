@@ -1,16 +1,23 @@
 {
-  "name": "aether-studio-ide",
+  "name": "circuitforge",
   "private": true,
-  "version": "2.4.0",
+  "version": "1.0.0",
+  "description": "CircuitForge - Universal Embedded Development Workspace",
+  "author": "CircuitForge",
   "type": "module",
   "main": "electron/main.cjs",
   "scripts": {
     "dev": "vite",
     "dev:electron": "set NODE_ENV=development && electron electron/main.cjs",
+    "prototype": "node scripts/launch-prototype.cjs",
     "build": "tsc && vite build",
     "preview": "vite preview",
     "electron": "electron electron/main.cjs",
-    "start": "electron electron/main.cjs"
+    "start": "electron electron/main.cjs",
+    "postinstall": "electron-builder install-app-deps",
+    "package": "npm run build && electron-builder --win",
+    "package:portable": "npm run build && electron-builder --win portable",
+    "package:installer": "npm run build && electron-builder --win nsis"
   },
   "dependencies": {
     "@monaco-editor/react": "^4.6.0",
@@ -22,6 +29,7 @@
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "react-resizable-panels": "^2.1.6",
+    "simple-icons": "^16.38.1",
     "uplot": "^1.6.31",
     "zustand": "^5.0.1"
   },
@@ -32,7 +40,46 @@
     "@types/react-dom": "^18.3.1",
     "@vitejs/plugin-react": "^4.3.3",
     "electron": "^33.2.0",
+    "electron-builder": "^26.18.0",
     "typescript": "^5.6.3",
     "vite": "^5.4.11"
+  },
+  "build": {
+    "appId": "com.circuitforge.ide",
+    "productName": "CircuitForge",
+    "copyright": "Copyright (c) CircuitForge",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**/*",
+      "electron/**/*",
+      "public/**/*",
+      "package.json"
+    ],
+    "asar": true,
+    "npmRebuild": false,
+    "asarUnpack": [
+      "electron/serialWorker.py"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "perMachine": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "CircuitForge"
+    }
   }
 }

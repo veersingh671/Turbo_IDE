@@ -18,22 +18,49 @@ export interface IDEBackendTerminal {
   onExit(id: string, callback: (code: number) => void): () => void;
 }
 
+export interface SerialOperationResult {
+  success: boolean;
+  error?: string;
+  port?: string;
+  baudRate?: number;
+}
+
 export interface IDEBackend {
   openProject(): Promise<void>;
   buildProject(environment?: string): Promise<void>;
   uploadFirmware(environment?: string, port?: string): Promise<void>;
   cleanProject(): Promise<void>;
   listSerialPorts(): Promise<SerialPortInfo[]>;
-  connectSerial(port: string, baudRate: number): Promise<any>;
-  disconnectSerial(): Promise<any>;
-  writeSerial?(data: string): Promise<boolean>;
+  connectSerial(port: string, baudRate: number): Promise<SerialOperationResult>;
+  disconnectSerial(): Promise<SerialOperationResult>;
+  resetBoard?(port?: string): Promise<{ success: boolean; port?: string; error?: string }>;
+  writeSerial?(data: string): Promise<boolean | SerialOperationResult>;
   onSerialData?(callback: (data: string) => void): () => void;
   onSerialStatus?(callback: (status: any) => void): () => void;
   onSerialError?(callback: (err: string) => void): () => void;
   installLibrary(library: string): Promise<void>;
   setProjectPath?(path: string): Promise<{ success: boolean; path?: string }>;
+  setBoardConfig?(config: Record<string, unknown>): Promise<{ success: boolean; environment?: string; error?: string }>;
   getCurrentProjectPath?(): Promise<string>;
   onCliOpenTarget?(callback: (target: { path: string; isDirectory: boolean }) => void): () => void;
+  github?: {
+    status(): Promise<{
+      success: boolean;
+      connected: boolean;
+      account: null | {
+        login: string;
+        name?: string;
+        avatarUrl?: string;
+        htmlUrl?: string;
+        publicRepos?: number;
+        followers?: number;
+      };
+    }>;
+    login(): Promise<{ success: boolean; output?: string; error?: string }>;
+    logout(): Promise<{ success: boolean; output?: string; error?: string }>;
+    syncSettings(settings: Record<string, unknown>): Promise<{ success: boolean; gistId?: string; error?: string }>;
+    onLoginProgress?(callback: (text: string) => void): () => void;
+  };
   git?: IDEBackendGit;
   terminal?: IDEBackendTerminal;
   fs?: {
@@ -81,19 +108,29 @@ class PlatformIOService implements IDEBackend {
     ];
   }
 
-  async connectSerial(port: string, baudRate: number): Promise<any> {
+  async connectSerial(port: string, baudRate: number): Promise<SerialOperationResult> {
     if (this.isElectron) return window.ideBackend!.connectSerial(port, baudRate);
     console.log(`[MockPlatformIO] Connected to ${port} @ ${baudRate}`);
+    return { success: true, port, baudRate };
   }
 
-  async disconnectSerial(): Promise<any> {
+  async disconnectSerial(): Promise<SerialOperationResult> {
     if (this.isElectron) return window.ideBackend!.disconnectSerial();
     console.log('[MockPlatformIO] Disconnected serial');
+    return { success: true };
+  }
+
+  async resetBoard(port?: string): Promise<{ success: boolean; port?: string; error?: string }> {
+    if (this.isElectron && window.ideBackend?.resetBoard) {
+      return window.ideBackend.resetBoard(port);
+    }
+    return { success: true, port };
   }
 
   async writeSerial(data: string): Promise<boolean> {
     if (this.isElectron && window.ideBackend?.writeSerial) {
-      return window.ideBackend.writeSerial(data);
+      const result = await window.ideBackend.writeSerial(data);
+      return typeof result === 'boolean' ? result : result.success;
     }
     console.log('[MockPlatformIO] TX:', data);
     return false;

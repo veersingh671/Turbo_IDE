@@ -18,7 +18,7 @@ export const LibraryManager: React.FC = () => {
   } = useProjectStore();
 
   const [searchQuery, setSearchQuery] = useState('');
-  const [filter, setFilter] = useState<'all' | 'installed' | 'zip'>('all');
+  const [filter, setFilter] = useState<'all' | 'installed' | 'zip' | 'arduino'>('all');
   const [installingId, setInstallingId] = useState<string | null>(null);
   const [showGithubInput, setShowGithubInput] = useState(false);
   const [githubUrl, setGithubUrl] = useState('');
@@ -41,6 +41,9 @@ export const LibraryManager: React.FC = () => {
     }
     if (filter === 'zip') {
       return matchesQuery && lib.installSource === 'local_zip';
+    }
+    if (filter === 'arduino') {
+      return matchesQuery && lib.installSource === 'arduino';
     }
     return matchesQuery;
   });
@@ -291,6 +294,21 @@ export const LibraryManager: React.FC = () => {
         >
           ZIP ({libraries.filter((l) => l.installSource === 'local_zip').length})
         </button>
+        <button
+          onClick={() => setFilter('arduino')}
+          style={{
+            flex: 1,
+            padding: '4px 6px',
+            fontSize: '11px',
+            borderRadius: '3px',
+            backgroundColor: filter === 'arduino' ? 'var(--accent-primary)' : 'var(--bg-hover)',
+            color: filter === 'arduino' ? '#fff' : 'var(--text-secondary)',
+            border: 'none',
+            cursor: 'pointer',
+          }}
+        >
+          Arduino ({libraries.filter((l) => l.installSource === 'arduino').length})
+        </button>
       </div>
 
       {/* Library Cards List */}
@@ -329,34 +347,6 @@ export const LibraryManager: React.FC = () => {
                     <span style={{ fontWeight: 600, fontSize: '12px', color: 'var(--text-primary)' }}>
                       {lib.name}
                     </span>
-                    {isBuiltin && (
-                      <span
-                        style={{
-                          fontSize: '9px',
-                          padding: '1px 5px',
-                          borderRadius: '3px',
-                          backgroundColor: 'rgba(33, 150, 243, 0.15)',
-                          color: '#2196F3',
-                          border: '1px solid rgba(33, 150, 243, 0.3)',
-                        }}
-                      >
-                        Core Built-in
-                      </span>
-                    )}
-                    {isLocalZip && (
-                      <span
-                        style={{
-                          fontSize: '9px',
-                          padding: '1px 5px',
-                          borderRadius: '3px',
-                          backgroundColor: 'rgba(255, 152, 0, 0.15)',
-                          color: '#FF9800',
-                          border: '1px solid rgba(255, 152, 0, 0.3)',
-                        }}
-                      >
-                        ZIP Library
-                      </span>
-                    )}
                   </div>
 
                   {isInstalled && isVersionMatch && (

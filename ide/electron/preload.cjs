@@ -6,6 +6,7 @@ contextBridge.exposeInMainWorld('ideBackend', {
   createProject: (params) => ipcRenderer.invoke('project:create', params),
   getCurrentProjectPath: () => ipcRenderer.invoke('project:getCurrentPath'),
   setProjectPath: (path) => ipcRenderer.invoke('project:setPath', path),
+  setBoardConfig: (config) => ipcRenderer.invoke('project:setBoard', config),
   onCliOpenTarget: (callback) => {
     const listener = (event, target) => callback(target);
     ipcRenderer.on('cli:open-target', listener);
@@ -42,6 +43,7 @@ contextBridge.exposeInMainWorld('ideBackend', {
   connectSerial: (port, baudRate) => ipcRenderer.invoke('serial:connect', { port, baudRate }),
   disconnectSerial: () => ipcRenderer.invoke('serial:disconnect'),
   writeSerial: (data) => ipcRenderer.invoke('serial:write', data),
+  resetBoard: (port) => ipcRenderer.invoke('serial:reset', port),
   onSerialData: (callback) => {
     const listener = (event, data) => callback(data);
     ipcRenderer.on('serial:data', listener);
@@ -68,6 +70,18 @@ contextBridge.exposeInMainWorld('ideBackend', {
   windowMinimize: () => ipcRenderer.send('window:minimize'),
   windowMaximize: () => ipcRenderer.send('window:maximize'),
   windowClose: () => ipcRenderer.send('window:close'),
+
+  github: {
+    status: () => ipcRenderer.invoke('github:status'),
+    login: () => ipcRenderer.invoke('github:login'),
+    logout: () => ipcRenderer.invoke('github:logout'),
+    syncSettings: (settings) => ipcRenderer.invoke('github:syncSettings', settings),
+    onLoginProgress: (callback) => {
+      const listener = (event, text) => callback(text);
+      ipcRenderer.on('github:login-progress', listener);
+      return () => ipcRenderer.removeListener('github:login-progress', listener);
+    },
+  },
 
   // Git & GitHub Automation Backend
   git: {

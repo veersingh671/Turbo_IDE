@@ -56,10 +56,10 @@ export const AboutDialog: React.FC = () => {
         </div>
 
         <h3 style={{ fontSize: '18px', fontWeight: 600, color: 'var(--text-primary)' }}>
-          Aether Studio
+          CircuitForge
         </h3>
         <p style={{ fontSize: '12px', color: 'var(--text-secondary)', lineHeight: '1.4' }}>
-          Next-Generation Embedded Systems Development Environment powered by the AetherFlow Reactive Workflow and AetherForge High-Performance Multi-Core Compiler Engine.
+          Universal embedded systems development workspace for boards, firmware, tools, debugging, and hardware analysis.
         </p>
 
         <div
@@ -77,9 +77,8 @@ export const AboutDialog: React.FC = () => {
             gap: '4px',
           }}
         >
-          <div>Version: 2.4.0-enterprise</div>
-          <div>Workflow Engine: AetherFlow Real-Time Architecture</div>
-          <div>Compiler & Toolchain: AetherForge Multi-Core Turbo Compiler</div>
+          <div>Version: 1.0.0</div>
+          <div>Build Engine: PlatformIO with incremental Turbo/Ninja engine</div>
           <div>Frontend: React 18 + TypeScript + Monaco Editor (Real-Time HMR)</div>
           <div>Desktop Runtime: Electron 33 + Hardware IPC Bridge</div>
           <div>AI Agents & CLI: Claude Code, GitHub Copilot, Antigravity Integrated</div>

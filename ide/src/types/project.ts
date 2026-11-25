@@ -32,5 +32,7 @@ export interface LibraryItem {
   packageSpec?: string;
   versions?: string[];
   selectedVersion?: string;
-  installSource?: 'platformio' | 'local_zip' | 'builtin';
+  installSource?: 'platformio' | 'local_zip' | 'arduino' | 'builtin';
+  installSources?: Array<'platformio' | 'local_zip' | 'arduino' | 'builtin'>;
+  installedPath?: string;
 }

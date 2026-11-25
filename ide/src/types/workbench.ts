@@ -8,6 +8,7 @@ export type ActivityView =
   | 'extensions'
   | 'debug'
   | 'devices'
+  | 'accounts'
   | 'settings';
 
 export type BottomPanelTab =
@@ -19,7 +20,7 @@ export type BottomPanelTab =
   | 'build'
   | 'debug';
 
-export type ThemeMode = 'dark' | 'light';
+export type ThemeMode = 'dark' | 'light' | 'darcula';
 
 export interface CommandItem {
   id: string;

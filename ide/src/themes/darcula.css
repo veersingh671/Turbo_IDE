@@ -1,0 +1,39 @@
+[data-theme="darcula"] {
+  color-scheme: dark;
+  --bg-main: #242424;
+  --bg-sidebar: #242424;
+  --bg-activity: #2B2B2B;
+  --bg-panel: #242424;
+  --bg-titlebar: #313131;
+  --bg-editor-tab: #2B2B2B;
+  --bg-editor-active: #242424;
+  --bg-hover: #303030;
+  --bg-selected: #37373D;
+  --bg-input: #313335;
+
+  --border-primary: #3C3F41;
+  --border-secondary: #323232;
+  --border-focus: #0C7D9D;
+
+  --text-primary: #CCCCCC;
+  --text-secondary: #B9B9B9;
+  --text-muted: #808080;
+  --text-disabled: #606060;
+
+  --accent-primary: #0C7D9D;
+  --accent-hover: #1590B1;
+  --accent-active: #08718E;
+
+  --success: #6A8759;
+  --warning: #CC8242;
+  --error: #BC3F3C;
+  --info: #7A9EC2;
+
+  --syntax-keyword: #CC8242;
+  --syntax-function: #FFC66D;
+  --syntax-string: #6A8759;
+  --syntax-comment: #707070;
+  --syntax-variable: #9E7BB0;
+  --syntax-number: #7A9EC2;
+  --syntax-type: #7A9EC2;
+}

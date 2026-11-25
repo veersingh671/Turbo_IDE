@@ -42,6 +42,42 @@ class InoConverter {
       monitorSpeed: 9600,
       keywords: ['nano', 'atmega328']
     },
+    megaatmega2560: {
+      name: 'Arduino Mega 2560',
+      platform: 'atmelavr',
+      board: 'megaatmega2560',
+      framework: 'arduino',
+      uploadSpeed: 115200,
+      monitorSpeed: 9600,
+      keywords: ['mega', 'atmega2560', 'arduino mega']
+    },
+    nodemcu32s: {
+      name: 'NodeMCU-32S',
+      platform: 'espressif32',
+      board: 'nodemcu-32s',
+      framework: 'arduino',
+      uploadSpeed: 921600,
+      monitorSpeed: 115200,
+      keywords: ['nodemcu', '32s', 'esp32']
+    },
+    esp32c3: {
+      name: 'ESP32-C3 DevKitM-1',
+      platform: 'espressif32',
+      board: 'esp32-c3-devkitm-1',
+      framework: 'arduino',
+      uploadSpeed: 460800,
+      monitorSpeed: 115200,
+      keywords: ['esp32-c3', 'c3', 'risc-v']
+    },
+    nanorp2040connect: {
+      name: 'Arduino Nano RP2040 Connect',
+      platform: 'raspberrypi',
+      board: 'nanorp2040connect',
+      framework: 'arduino',
+      uploadSpeed: 115200,
+      monitorSpeed: 115200,
+      keywords: ['nano rp2040', 'rp2040 connect', 'raspberry pi pico']
+    },
     bluepill_f103c8: {
       name: 'STM32 BluePill (F103C8)',
       platform: 'ststm32',

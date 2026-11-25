@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useAppStore } from '../../stores/appStore';
 import { useSettingsStore } from '../../stores/settingsStore';
-import { Settings, X, Palette, Code, Radio } from 'lucide-react';
+import { Settings, X, Palette, Code, Radio, Github, Cloud } from 'lucide-react';
 import { Button } from '../common/Button';
 
 export const SettingsModal: React.FC = () => {
@@ -153,8 +153,9 @@ export const SettingsModal: React.FC = () => {
                     Color Theme
                   </label>
                   <select value={theme} onChange={(e) => setTheme(e.target.value as any)} style={{ width: '220px' }}>
-                    <option value="dark">Dark Modern (Default)</option>
+                    <option value="dark">Dark Modern (VS Code-inspired)</option>
                     <option value="light">Light Modern</option>
+                    <option value="darcula">Darcula</option>
                   </select>
                 </div>
 
@@ -162,7 +163,13 @@ export const SettingsModal: React.FC = () => {
                   <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '6px' }}>
                     Interface Font
                   </label>
-                  <input type="text" readOnly value="Inter (CSS Variable)" style={{ width: '220px', opacity: 0.8 }} />
+                  <input type="text" readOnly value="Segoe UI" style={{ width: '220px', opacity: 0.8 }} />
+                </div>
+                <div>
+                  <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '6px' }}>
+                    Code Font
+                  </label>
+                  <input type="text" readOnly value="Consolas, Courier New" style={{ width: '220px', opacity: 0.8 }} />
                 </div>
               </div>
             )}

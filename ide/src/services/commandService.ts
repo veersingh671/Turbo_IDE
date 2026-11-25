@@ -139,9 +139,9 @@ export const getCommandRegistry = (): CommandItem[] => {
       title: 'Toggle Color Theme (Dark/Light)',
       category: 'Preferences',
       action: () => {
-        const nextTheme = settings.theme === 'dark' ? 'light' : 'dark';
+        const nextTheme = settings.theme === 'dark' ? 'darcula' : settings.theme === 'darcula' ? 'light' : 'dark';
         settings.setTheme(nextTheme);
-        notificationService.info(`Switched to ${nextTheme === 'dark' ? 'Dark Modern' : 'Light Modern'} theme`);
+        notificationService.info(`Switched to ${nextTheme === 'darcula' ? 'Darcula' : nextTheme === 'dark' ? 'Dark Modern' : 'Light Modern'} theme`);
       },
     },
     {

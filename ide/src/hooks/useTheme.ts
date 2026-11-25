@@ -7,10 +7,11 @@ export const useTheme = () => {
 
   useEffect(() => {
     document.body.setAttribute('data-theme', theme);
+    document.documentElement.setAttribute('data-theme', theme);
   }, [theme]);
 
   const toggleTheme = () => {
-    setTheme(theme === 'dark' ? 'light' : 'dark');
+    setTheme(theme === 'dark' ? 'darcula' : theme === 'darcula' ? 'light' : 'dark');
   };
 
   return { theme, setTheme, toggleTheme, isDark: theme === 'dark' };
