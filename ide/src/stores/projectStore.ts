@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { BoardConfig, BuildProgress, LibraryItem } from '../types/project';
 import { FileTreeItemData } from '../types/editor';
 import { useDeviceStore } from './deviceStore';
+import { explainBuildFailure } from '../utils/buildFailureExplainer';
 
 interface ProjectStore {
   projectName: string;
@@ -17,10 +18,27 @@ interface ProjectStore {
   cleanBuild: () => Promise<void>;
   openProjectFolder: () => Promise<any>;
   createNewProject: (params: { name: string; board: string; framework: string; template?: string; location?: string }) => Promise<any>;
-  convertInoSketch: (options?: { inoPath?: string; asNewProject?: boolean; targetEnv?: string; destinationDir?: string } | string) => Promise<any>;
+  convertInoSketch: (options?: {
+    inoPath?: string;
+    asNewProject?: boolean;
+    targetEnv?: string;
+    destinationDir?: string;
+    projectName?: string;
+    selectedLibraries?: any[];
+    autoAddLibraries?: boolean;
+    autoCopyArduinoLibs?: boolean;
+    importAccompanyingFiles?: boolean;
+    isolateSketch?: boolean;
+  } | string) => Promise<any>;
+  analyzeInoSketch: (inoPath?: string) => Promise<any>;
   restoreOriginalFirmware: () => Promise<any>;
   loadFileTree: () => Promise<void>;
   loadLibraries: () => Promise<void>;
+  getLibraryExamples: (library: Pick<LibraryItem, 'id' | 'name' | 'packageSpec'>) => Promise<{
+    success: boolean;
+    examples?: Array<{ name: string; path: string }>;
+    error?: string;
+  }>;
   setLibraryVersion: (id: string, version: string) => void;
   installLibrary: (id: string, version?: string) => Promise<any>;
   uninstallLibrary: (id: string) => Promise<any>;
@@ -182,7 +200,17 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
     });
 
     const ide = (window as any).ideBackend;
-    if (!ide || !ide.buildProject) return;
+    if (!ide || !ide.buildProject) {
+      set((state) => ({
+        buildProgress: {
+          ...state.buildProgress,
+          status: 'failed',
+          stage: 'Build backend unavailable',
+          failureExplanation: explainBuildFailure([], 'The IDE build backend is not available.'),
+        },
+      }));
+      return;
+    }
 
     const unsubLog = ide.onBuildLog?.((log: string) => {
       set((state) => ({
@@ -212,6 +240,7 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
             status: 'success',
             stage: 'Build Succeeded',
             percentage: 100,
+            failureExplanation: undefined,
             totalTimeSeconds: res.totalTimeSeconds || 0.44,
             ramUsageBytes: res.ramUsageBytes || 22728,
             ramMaxBytes: res.ramMaxBytes || 327680,
@@ -226,6 +255,10 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
             status: 'failed',
             stage: 'Build Failed',
             logs: [...state.buildProgress.logs, res?.error || 'Build failed'],
+            failureExplanation: explainBuildFailure(
+              state.buildProgress.logs,
+              res?.error || 'Build failed'
+            ),
           },
         }));
       }
@@ -236,6 +269,10 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
           status: 'failed',
           stage: 'Build Error',
           logs: [...state.buildProgress.logs, e.message || String(e)],
+          failureExplanation: explainBuildFailure(
+            state.buildProgress.logs,
+            e.message || String(e)
+          ),
         },
       }));
     } finally {
@@ -317,25 +354,61 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
         stage: 'Cleaned build cache',
         percentage: 0,
         totalTimeSeconds: 0,
+        failureExplanation: undefined,
         logs: ['[TurboEngine] Cleaned build cache.'],
       },
     }));
   },
 
-  convertInoSketch: async (options?: { inoPath?: string; asNewProject?: boolean; targetEnv?: string; destinationDir?: string } | string) => {
+  analyzeInoSketch: async (inoPath?: string) => {
+    const ide = (window as any).ideBackend;
+    if (ide && ide.analyzeIno) {
+      return ide.analyzeIno(inoPath ? { inoPath } : {});
+    }
+    return { success: false, error: 'Backend not available' };
+  },
+
+  convertInoSketch: async (options?: {
+    inoPath?: string;
+    asNewProject?: boolean;
+    targetEnv?: string;
+    destinationDir?: string;
+    projectName?: string;
+    selectedLibraries?: any[];
+    autoAddLibraries?: boolean;
+    autoCopyArduinoLibs?: boolean;
+    importAccompanyingFiles?: boolean;
+    isolateSketch?: boolean;
+  } | string) => {
     const ide = (window as any).ideBackend;
     if (ide && ide.convertIno) {
       let params: any = {};
       if (typeof options === 'string') {
-        params = { inoPath: options, asNewProject: true, targetEnv: get().boardConfig.environment };
+        params = {
+          inoPath: options,
+          asNewProject: false,
+          targetEnv: get().boardConfig.environment,
+          autoAddLibraries: true,
+          autoCopyArduinoLibs: true,
+          importAccompanyingFiles: true,
+        };
       } else if (options && typeof options === 'object') {
         params = {
-          asNewProject: options.asNewProject !== false,
+          asNewProject: options.asNewProject || false,
           targetEnv: options.targetEnv || get().boardConfig.environment,
+          autoAddLibraries: true,
+          autoCopyArduinoLibs: true,
+          importAccompanyingFiles: true,
           ...options,
         };
       } else {
-        params = { asNewProject: true, targetEnv: get().boardConfig.environment };
+        params = {
+          asNewProject: false,
+          targetEnv: get().boardConfig.environment,
+          autoAddLibraries: true,
+          autoCopyArduinoLibs: true,
+          importAccompanyingFiles: true,
+        };
       }
 
       const res = await ide.convertIno(params);
@@ -343,8 +416,24 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
         if (res.isNewProject && res.projectDir) {
           get().setProjectPath(res.projectDir, res.projectName);
         } else {
-          get().loadFileTree();
+          await get().loadFileTree();
         }
+
+        // Auto-refresh library manager
+        await get().loadLibraries();
+
+        // Update active board if detected
+        if (res.boardProfile?.board) {
+          get().setBoardConfig({
+            environment: res.boardProfile.board,
+            board: res.boardProfile.board,
+            platform: res.boardProfile.platform,
+            framework: res.boardProfile.framework,
+            uploadSpeed: res.boardProfile.uploadSpeed || 921600,
+          });
+        }
+
+        const addedLibsCount = (res.librariesAddedToIni?.length || 0) + (res.librariesCopiedToLib?.length || 0);
 
         set((state) => ({
           buildProgress: {
@@ -353,6 +442,7 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
               ...state.buildProgress.logs,
               `[InoConverter] Successfully converted ${res.originalIno} to ${res.createdMainCpp}`,
               `[InoConverter] Target: ${res.boardProfile?.name || 'ESP32'} (${res.prototypesExtracted} prototypes generated)`,
+              addedLibsCount > 0 ? `[InoConverter] Added ${addedLibsCount} libraries to current project` : '',
               res.isNewProject ? `[InoConverter] New Standalone Project created at: ${res.projectDir}` : '',
             ].filter(Boolean),
           },
@@ -395,6 +485,14 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
         console.error('Failed to load libraries:', err);
       }
     }
+  },
+
+  getLibraryExamples: async (library) => {
+    const ide = (window as any).ideBackend;
+    if (ide?.library?.examples) {
+      return ide.library.examples(library);
+    }
+    return { success: false, error: 'Backend not available' };
   },
 
   setLibraryVersion: (id: string, selectedVersion: string) => {

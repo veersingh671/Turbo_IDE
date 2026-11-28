@@ -79,7 +79,7 @@ export const Explorer: React.FC = () => {
   };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
+    <div className="explorer-view" style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
       <div
         style={{
           height: '35px',

@@ -13,11 +13,19 @@ export interface BuildProgress {
   stage: string;
   percentage: number;
   totalTimeSeconds: number;
+  failureExplanation?: BuildFailureExplanation;
   ramUsageBytes?: number;
   ramMaxBytes?: number;
   flashUsageBytes?: number;
   flashMaxBytes?: number;
   logs: string[];
+}
+
+export interface BuildFailureExplanation {
+  title: string;
+  reason: string;
+  nextStep: string;
+  detail?: string;
 }
 
 export interface LibraryItem {

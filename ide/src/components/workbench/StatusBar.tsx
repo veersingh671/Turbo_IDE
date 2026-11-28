@@ -45,6 +45,7 @@ export const StatusBar: React.FC = () => {
 
   return (
     <div
+      className="statusbar-shell"
       style={{
         height: 'var(--statusbar-height)',
         backgroundColor: 'var(--accent-active)',

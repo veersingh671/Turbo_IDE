@@ -1,0 +1,84 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const test = require('node:test');
+const InoConverter = require('./inoConverter.cjs');
+
+const createTempDir = () => fs.mkdtempSync(path.join(os.tmpdir(), 'ino-converter-test-'));
+
+test('merges missing dependencies into the active environment without losing settings', (t) => {
+  const projectDir = createTempDir();
+  t.after(() => fs.rmSync(projectDir, { recursive: true, force: true }));
+  const iniPath = path.join(projectDir, 'platformio.ini');
+  const existingIni = [
+    '[platformio]',
+    'default_envs = esp32dev',
+    '',
+    '[env:esp32dev]',
+    'platform = espressif32',
+    'board = esp32dev',
+    'build_flags = -DKEEP_ME',
+    'lib_deps =',
+    '    owner/existing @ ^1.0',
+    '',
+  ].join('\n');
+  fs.writeFileSync(iniPath, existingIni);
+
+  const result = InoConverter.updatePlatformioIniWithDependencies(
+    iniPath,
+    ['owner/existing @ ^1.0', 'owner/new-library @ ^2.0'],
+    InoConverter.BOARD_PROFILES.esp32dev
+  );
+  const updatedIni = fs.readFileSync(iniPath, 'utf8');
+
+  assert.deepEqual(result.added, ['owner/new-library @ ^2.0']);
+  assert.match(updatedIni, /build_flags = -DKEEP_ME/);
+  assert.match(updatedIni, /owner\/existing @ \^1\.0/);
+  assert.match(updatedIni, /owner\/new-library @ \^2\.0/);
+  assert.equal((updatedIni.match(/owner\/existing @ \^1\.0/g) || []).length, 1);
+});
+
+test('copies a selected Arduino library into the active project', (t) => {
+  const root = createTempDir();
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const sketchDir = path.join(root, 'Sketch');
+  const projectDir = path.join(root, 'Project');
+  const libraryDir = path.join(root, 'ArduinoLibraries', 'LocalSensor');
+  fs.mkdirSync(sketchDir, { recursive: true });
+  fs.mkdirSync(projectDir, { recursive: true });
+  fs.mkdirSync(path.join(libraryDir, 'src'), { recursive: true });
+  fs.writeFileSync(path.join(sketchDir, 'Sketch.ino'), 'void setup() {}\nvoid loop() {}\n');
+  fs.writeFileSync(path.join(libraryDir, 'src', 'LocalSensor.h'), '#pragma once\n');
+
+  const result = InoConverter.convert({
+    inoPath: path.join(sketchDir, 'Sketch.ino'),
+    projectDir,
+    asNewProject: false,
+    targetEnv: 'esp32dev',
+    selectedLibraries: [{ libName: 'LocalSensor', localPath: libraryDir }],
+    isolateSketch: false,
+  });
+
+  assert.deepEqual(result.librariesCopiedToLib, ['LocalSensor']);
+  assert.equal(
+    fs.existsSync(path.join(projectDir, 'lib', 'LocalSensor', 'src', 'LocalSensor.h')),
+    true
+  );
+});
+
+test('creates a buildable PlatformIO configuration for sketches without dependencies', (t) => {
+  const projectDir = createTempDir();
+  t.after(() => fs.rmSync(projectDir, { recursive: true, force: true }));
+  const iniPath = path.join(projectDir, 'platformio.ini');
+
+  const result = InoConverter.updatePlatformioIniWithDependencies(
+    iniPath,
+    [],
+    InoConverter.BOARD_PROFILES.esp32dev
+  );
+
+  assert.equal(result.updated, true);
+  assert.equal(result.added.length, 0);
+  assert.match(fs.readFileSync(iniPath, 'utf8'), /\[env:esp32dev\]/);
+});

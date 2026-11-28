@@ -2,14 +2,18 @@ import React from 'react';
 import { EditorTabs } from '../editor/EditorTabs';
 import { CodeEditor } from '../editor/CodeEditor';
 import { useEditorStore } from '../../stores/editorStore';
-import { ChevronRight, FileCode2 } from 'lucide-react';
+import { useAppStore } from '../../stores/appStore';
+import { ChevronRight, FileCode2, Sparkles, Cpu } from 'lucide-react';
 
 export const EditorArea: React.FC = () => {
   const { activeFilePath } = useEditorStore();
+  const { setInoConverterModalOpen } = useAppStore();
   const parts = activeFilePath ? activeFilePath.replace(/\\/g, '/').split('/').filter(Boolean) : [];
+  const isIno = activeFilePath ? /\.ino$/i.test(activeFilePath) : false;
 
   return (
     <div
+      className="editor-surface"
       style={{
         display: 'flex',
         flexDirection: 'column',
@@ -20,6 +24,50 @@ export const EditorArea: React.FC = () => {
       }}
     >
       <EditorTabs />
+
+      {isIno && (
+        <div
+          style={{
+            backgroundColor: 'rgba(0, 191, 165, 0.12)',
+            borderBottom: '1px solid rgba(0, 191, 165, 0.25)',
+            padding: '6px 14px',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            fontSize: '12px',
+            color: 'var(--text-primary)',
+            flexShrink: 0,
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <Sparkles size={14} color="#00bfa5" />
+            <span>
+              <strong>Arduino Sketch (.ino) detected:</strong> Convert to auto-resolve libraries, generate C++ headers, and compile.
+            </span>
+          </div>
+          <button
+            onClick={() => setInoConverterModalOpen(true, activeFilePath || undefined)}
+            style={{
+              backgroundColor: '#00bfa5',
+              color: '#fff',
+              border: 'none',
+              borderRadius: '4px',
+              padding: '4px 12px',
+              fontSize: '11px',
+              fontWeight: 600,
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '6px',
+              boxShadow: '0 2px 6px rgba(0, 191, 165, 0.3)',
+            }}
+          >
+            <Cpu size={13} />
+            Convert Sketch & Add Libraries
+          </button>
+        </div>
+      )}
+
       {activeFilePath && (
         <div
           style={{

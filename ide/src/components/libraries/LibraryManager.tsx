@@ -1,12 +1,20 @@
 import React, { useState, useEffect } from 'react';
-import { Search, Library, Check, Download, Trash2, FileArchive, RefreshCw, ArrowUpDown, Github, Loader2 } from 'lucide-react';
+import { Search, Library, Check, Download, Trash2, FileArchive, RefreshCw, ArrowUpDown, Github, Loader2, BookOpen } from 'lucide-react';
 import { useProjectStore } from '../../stores/projectStore';
+import { useEditorStore } from '../../stores/editorStore';
+import { LibraryItem } from '../../types/project';
 import { Button } from '../common/Button';
 import { notificationService } from '../../services/notificationService';
+
+interface LibraryExample {
+  name: string;
+  path: string;
+}
 
 export const LibraryManager: React.FC = () => {
   const {
     libraries,
+    getLibraryExamples,
     installLibrary,
     uninstallLibrary,
     loadLibraries,
@@ -16,6 +24,7 @@ export const LibraryManager: React.FC = () => {
     projectPath,
     projectName,
   } = useProjectStore();
+  const { openFileFromDisk } = useEditorStore();
 
   const [searchQuery, setSearchQuery] = useState('');
   const [filter, setFilter] = useState<'all' | 'installed' | 'zip' | 'arduino'>('all');
@@ -23,6 +32,9 @@ export const LibraryManager: React.FC = () => {
   const [showGithubInput, setShowGithubInput] = useState(false);
   const [githubUrl, setGithubUrl] = useState('');
   const [isCloningGit, setIsCloningGit] = useState(false);
+  const [expandedExamplesId, setExpandedExamplesId] = useState<string | null>(null);
+  const [examplesByLibrary, setExamplesByLibrary] = useState<Record<string, LibraryExample[]>>({});
+  const [loadingExamplesId, setLoadingExamplesId] = useState<string | null>(null);
 
   useEffect(() => {
     loadLibraries();
@@ -110,6 +122,36 @@ export const LibraryManager: React.FC = () => {
     } catch (err: any) {
       notificationService.error(err.message);
     }
+  };
+
+  const handleShowExamples = async (lib: LibraryItem) => {
+    if (expandedExamplesId === lib.id) {
+      setExpandedExamplesId(null);
+      return;
+    }
+
+    setExpandedExamplesId(lib.id);
+    setLoadingExamplesId(lib.id);
+    try {
+      const res = await getLibraryExamples({
+        id: lib.id,
+        name: lib.name,
+        packageSpec: lib.packageSpec,
+      });
+      if (res.success) {
+        setExamplesByLibrary((current) => ({ ...current, [lib.id]: res.examples || [] }));
+      } else {
+        notificationService.error(res.error || `Unable to load examples for ${lib.name}`);
+      }
+    } catch (err: any) {
+      notificationService.error(err.message || `Unable to load examples for ${lib.name}`);
+    } finally {
+      setLoadingExamplesId(null);
+    }
+  };
+
+  const handleOpenExample = async (example: LibraryExample) => {
+    await openFileFromDisk(example.path);
   };
 
   return (
@@ -451,6 +493,58 @@ export const LibraryManager: React.FC = () => {
                     )}
                   </div>
                 </div>
+
+                {isInstalled && (
+                  <div style={{ borderTop: '1px solid var(--border-secondary)', paddingTop: '6px' }}>
+                    <button
+                      onClick={() => handleShowExamples(lib)}
+                      disabled={loadingExamplesId === lib.id}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '5px',
+                        padding: '3px 0',
+                        border: 'none',
+                        background: 'none',
+                        color: 'var(--accent-primary)',
+                        fontSize: '11px',
+                        cursor: loadingExamplesId === lib.id ? 'wait' : 'pointer',
+                      }}
+                    >
+                      {loadingExamplesId === lib.id ? <Loader2 size={12} className="animate-spin" /> : <BookOpen size={12} />}
+                      {loadingExamplesId === lib.id ? 'Loading examples...' : expandedExamplesId === lib.id ? 'Hide examples' : 'Examples'}
+                    </button>
+                    {expandedExamplesId === lib.id && (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '3px', padding: '4px 0 0 17px' }}>
+                        {(examplesByLibrary[lib.id] || []).length === 0 && loadingExamplesId !== lib.id ? (
+                          <span style={{ fontSize: '10px', color: 'var(--text-muted)' }}>
+                            No bundled Arduino examples found.
+                          </span>
+                        ) : (
+                          (examplesByLibrary[lib.id] || []).map((example) => (
+                            <button
+                              key={example.path}
+                              onClick={() => void handleOpenExample(example)}
+                              title={`Open ${example.path}`}
+                              style={{
+                                padding: '3px 5px',
+                                border: '1px solid var(--border-secondary)',
+                                borderRadius: '3px',
+                                background: 'var(--bg-hover)',
+                                color: 'var(--text-secondary)',
+                                fontSize: '10px',
+                                textAlign: 'left',
+                                cursor: 'pointer',
+                              }}
+                            >
+                              {example.name}
+                            </button>
+                          ))
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
             );
           })

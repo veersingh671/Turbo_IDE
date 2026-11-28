@@ -11,6 +11,8 @@ interface AppStore {
   gitModalMode: 'clone' | 'connect';
   aboutModalOpen: boolean;
   settingsModalOpen: boolean;
+  inoConverterModalOpen: boolean;
+  inoConverterInitialPath?: string;
   setActiveView: (view: ActivityView) => void;
   toggleSidebar: () => void;
   setSidebarVisible: (visible: boolean) => void;
@@ -21,6 +23,7 @@ interface AppStore {
   setGitModalOpen: (open: boolean, mode?: 'clone' | 'connect') => void;
   setAboutModalOpen: (open: boolean) => void;
   setSettingsModalOpen: (open: boolean) => void;
+  setInoConverterModalOpen: (open: boolean, initialPath?: string) => void;
 }
 
 export const useAppStore = create<AppStore>((set) => ({
@@ -33,6 +36,8 @@ export const useAppStore = create<AppStore>((set) => ({
   gitModalMode: 'clone',
   aboutModalOpen: false,
   settingsModalOpen: false,
+  inoConverterModalOpen: false,
+  inoConverterInitialPath: undefined,
 
   setActiveView: (view) =>
     set((state) => {
@@ -52,4 +57,6 @@ export const useAppStore = create<AppStore>((set) => ({
   setGitModalOpen: (open, mode = 'clone') => set({ gitModalOpen: open, gitModalMode: mode }),
   setAboutModalOpen: (open) => set({ aboutModalOpen: open }),
   setSettingsModalOpen: (open) => set({ settingsModalOpen: open }),
+  setInoConverterModalOpen: (open, initialPath) =>
+    set({ inoConverterModalOpen: open, inoConverterInitialPath: initialPath }),
 }));

@@ -17,6 +17,14 @@ export const getCommandRegistry = (): CommandItem[] => {
 
   return [
     {
+      id: 'project.convert_ino',
+      title: 'Convert Arduino .ino Sketch into Project & Setup Libraries',
+      category: 'Arduino',
+      action: () => {
+        app.setInoConverterModalOpen(true);
+      },
+    },
+    {
       id: 'build.project',
       title: 'Build Project (AetherForge Compiler)',
       category: 'Build',

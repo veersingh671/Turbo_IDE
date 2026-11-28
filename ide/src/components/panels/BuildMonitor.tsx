@@ -102,6 +102,36 @@ export const BuildMonitor: React.FC = () => {
         </div>
       </div>
 
+      {buildProgress.failureExplanation && (
+        <div
+          role="alert"
+          style={{
+            display: 'flex',
+            alignItems: 'flex-start',
+            gap: '8px',
+            padding: '9px 10px',
+            border: '1px solid rgba(244, 67, 54, 0.35)',
+            borderRadius: 'var(--radius-small)',
+            backgroundColor: 'rgba(244, 67, 54, 0.08)',
+            color: 'var(--text-primary)',
+          }}
+        >
+          <AlertCircle size={15} color="var(--error)" style={{ flexShrink: 0, marginTop: '1px' }} />
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '3px', fontSize: '11px' }}>
+            <strong>{buildProgress.failureExplanation.title}</strong>
+            <span>{buildProgress.failureExplanation.reason}</span>
+            {buildProgress.failureExplanation.detail && (
+              <span style={{ color: 'var(--text-muted)' }}>
+                Location: {buildProgress.failureExplanation.detail}
+              </span>
+            )}
+            <span style={{ color: 'var(--text-secondary)' }}>
+              Suggested fix: {buildProgress.failureExplanation.nextStep}
+            </span>
+          </div>
+        </div>
+      )}
+
       {/* Hardware Memory Gauges (RAM & Flash) */}
       <div style={{ display: 'flex', gap: '16px', padding: '6px 0' }}>
         {/* RAM usage */}

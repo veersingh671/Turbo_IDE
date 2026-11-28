@@ -429,6 +429,119 @@ class LibraryService {
     }
   }
 
+  static getExamples(projectDir, { libId, packageSpec, name }) {
+    if (!projectDir || !fs.existsSync(projectDir)) {
+      throw new Error('No active project workspace directory found.');
+    }
+
+    const normalize = (value) => String(value || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    const aliases = new Set([
+      normalize(name),
+      normalize(packageSpec?.split('/').pop()),
+      normalize(libId?.replace(/^(local|arduino)_/, '')),
+    ].filter(Boolean));
+    const libraryDirs = new Set();
+    const addDirectLibraries = (root) => {
+      if (!fs.existsSync(root)) return;
+      for (const entry of fs.readdirSync(root, { withFileTypes: true })) {
+        if (entry.isDirectory()) libraryDirs.add(path.join(root, entry.name));
+      }
+    };
+
+    addDirectLibraries(path.join(projectDir, 'lib'));
+    const pioLibDeps = path.join(projectDir, '.pio', 'libdeps');
+    if (fs.existsSync(pioLibDeps)) {
+      for (const env of fs.readdirSync(pioLibDeps, { withFileTypes: true })) {
+        if (env.isDirectory()) addDirectLibraries(path.join(pioLibDeps, env.name));
+      }
+    }
+
+    const homeDir = process.env.USERPROFILE || require('os').homedir();
+    const arduinoLibraryRoots = [
+      path.join(homeDir, 'OneDrive', 'Documents', 'Arduino', 'libraries'),
+      path.join(homeDir, 'Documents', 'Arduino', 'libraries'),
+      path.join(homeDir, 'AppData', 'Local', 'Arduino15', 'libraries'),
+    ];
+    arduinoLibraryRoots.forEach(addDirectLibraries);
+
+    const packageRoot = path.join(homeDir, 'AppData', 'Local', 'Arduino15', 'packages');
+    const scanPackageLibraries = (dir, depth = 0) => {
+      if (depth > 8 || !fs.existsSync(dir)) return;
+      let entries;
+      try {
+        entries = fs.readdirSync(dir, { withFileTypes: true });
+      } catch {
+        return;
+      }
+      for (const entry of entries) {
+        if (!entry.isDirectory()) continue;
+        const child = path.join(dir, entry.name);
+        const propsPath = path.join(child, 'library.properties');
+        if (fs.existsSync(propsPath) || aliases.has(normalize(entry.name))) libraryDirs.add(child);
+        else scanPackageLibraries(child, depth + 1);
+      }
+    };
+    scanPackageLibraries(packageRoot);
+
+    const matches = [];
+    for (const libraryDir of libraryDirs) {
+      const aliasesForDir = [normalize(path.basename(libraryDir))];
+      const propsPath = path.join(libraryDir, 'library.properties');
+      if (fs.existsSync(propsPath)) {
+        try {
+          const props = fs.readFileSync(propsPath, 'utf8');
+          const libraryName = props.match(/^name=(.*)$/m)?.[1]?.trim();
+          if (libraryName) aliasesForDir.push(normalize(libraryName));
+        } catch {}
+      }
+      if (aliasesForDir.some((alias) => aliases.has(alias))) matches.push(libraryDir);
+    }
+
+    const exampleDirs = new Set();
+    const findExampleDirs = (dir, depth = 0) => {
+      if (depth > 6) return;
+      let entries;
+      try {
+        entries = fs.readdirSync(dir, { withFileTypes: true });
+      } catch {
+        return;
+      }
+      for (const entry of entries) {
+        if (!entry.isDirectory()) continue;
+        const child = path.join(dir, entry.name);
+        if (entry.name.toLowerCase() === 'examples') exampleDirs.add(child);
+        else findExampleDirs(child, depth + 1);
+      }
+    };
+    matches.forEach((libraryDir) => findExampleDirs(libraryDir));
+
+    const examples = [];
+    for (const examplesDir of exampleDirs) {
+      const visit = (dir) => {
+        let entries;
+        try {
+          entries = fs.readdirSync(dir, { withFileTypes: true });
+        } catch {
+          return;
+        }
+        for (const entry of entries) {
+          const filePath = path.join(dir, entry.name);
+          if (entry.isDirectory()) {
+            visit(filePath);
+          } else if (entry.isFile() && /\.ino$/i.test(entry.name)) {
+            examples.push({
+              name: path.relative(examplesDir, filePath).replace(/\\/g, '/'),
+              path: filePath,
+            });
+          }
+        }
+      };
+      visit(examplesDir);
+    }
+
+    return examples.sort((a, b) => a.name.localeCompare(b.name));
+  }
+
   /**
    * Installs, upgrades, or downgrades a library in platformio.ini
    */

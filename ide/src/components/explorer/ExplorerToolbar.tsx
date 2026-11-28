@@ -1,5 +1,5 @@
 import React from 'react';
-import { FilePlus, RefreshCw, ChevronsDownUp, Github } from 'lucide-react';
+import { FilePlus, RefreshCw, ChevronsDownUp, Github, Cpu } from 'lucide-react';
 import { IconButton } from '../common/IconButton';
 import { notificationService } from '../../services/notificationService';
 import { useAppStore } from '../../stores/appStore';
@@ -12,7 +12,7 @@ interface ExplorerToolbarProps {
 }
 
 export const ExplorerToolbar: React.FC<ExplorerToolbarProps> = ({ onCollapseAll, onRefresh }) => {
-  const { setGitModalOpen } = useAppStore();
+  const { setGitModalOpen, setInoConverterModalOpen } = useAppStore();
   const { projectName } = useProjectStore();
   const { createNewFileTab } = useEditorStore();
 
@@ -36,6 +36,12 @@ export const ExplorerToolbar: React.FC<ExplorerToolbarProps> = ({ onCollapseAll,
     >
       <span className="text-sidebar-heading">FILES: {projectName}</span>
       <div style={{ display: 'flex', alignItems: 'center', gap: '2px' }}>
+        <IconButton
+          size="sm"
+          title="Import & Convert Arduino .ino Sketch..."
+          icon={<Cpu size={14} color="#00bfa5" />}
+          onClick={() => setInoConverterModalOpen(true)}
+        />
         <IconButton
           size="sm"
           title="Connect or Clone GitHub Repository"

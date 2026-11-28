@@ -56,6 +56,7 @@ export const BottomPanel: React.FC = () => {
 
   return (
     <div
+      className="bottom-panel-surface"
       style={{
         display: 'flex',
         flexDirection: 'column',

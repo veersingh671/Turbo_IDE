@@ -567,7 +567,59 @@ ipcMain.handle('project:clean', async () => {
   }
 });
 
-ipcMain.handle('project:convertIno', async (event, { inoPath, targetEnv, asNewProject = true, destinationDir } = {}) => {
+ipcMain.handle('project:openSketchDialog', async () => {
+  try {
+    const result = await dialog.showOpenDialog(mainWindow, {
+      properties: ['openFile'],
+      title: 'Select Arduino .ino Sketch',
+      filters: [{ name: 'Arduino Sketch (*.ino)', extensions: ['ino'] }],
+    });
+    if (result.canceled || result.filePaths.length === 0) {
+      return { canceled: true };
+    }
+    return { success: true, filePath: result.filePaths[0] };
+  } catch (err) {
+    return { success: false, error: err.message };
+  }
+});
+
+ipcMain.handle('project:analyzeIno', async (event, { inoPath } = {}) => {
+  try {
+    let targetIno = inoPath;
+    if (!targetIno) {
+      const result = await dialog.showOpenDialog(mainWindow, {
+        properties: ['openFile'],
+        title: 'Select Arduino .ino Sketch to Analyze',
+        filters: [{ name: 'Arduino Sketch (*.ino)', extensions: ['ino'] }],
+      });
+      if (result.canceled || result.filePaths.length === 0) {
+        return { canceled: true };
+      }
+      targetIno = result.filePaths[0];
+    }
+
+    const analysis = InoConverter.analyzeSketch(targetIno, currentWorkspacePath);
+    return {
+      success: true,
+      ...analysis,
+    };
+  } catch (err) {
+    return { success: false, error: err.message };
+  }
+});
+
+ipcMain.handle('project:convertIno', async (event, {
+  inoPath,
+  targetEnv,
+  asNewProject = false,
+  destinationDir,
+  projectName,
+  selectedLibraries,
+  autoAddLibraries = true,
+  autoCopyArduinoLibs = true,
+  importAccompanyingFiles = true,
+  isolateSketch = false,
+} = {}) => {
   try {
     let targetIno = inoPath;
     if (!targetIno) {
@@ -589,11 +641,27 @@ ipcMain.handle('project:convertIno', async (event, { inoPath, targetEnv, asNewPr
       overwrite: false,
       asNewProject,
       destinationDir: destinationDir || null,
-      isolateSketch: !asNewProject,
+      projectName: projectName || null,
+      selectedLibraries: selectedLibraries || null,
+      autoAddLibraries,
+      autoCopyArduinoLibs,
+      importAccompanyingFiles,
+      isolateSketch: !asNewProject && isolateSketch,
     });
 
     if (asNewProject && conversionResult.projectDir) {
       currentWorkspacePath = conversionResult.projectDir;
+    }
+
+    // Emit logs so beginner sees what was accomplished
+    if (mainWindow && mainWindow.webContents) {
+      mainWindow.webContents.send('project:build-log', `[InoConverter] Sketch transpiled: ${conversionResult.originalIno}`);
+      if (conversionResult.librariesAddedToIni && conversionResult.librariesAddedToIni.length > 0) {
+        mainWindow.webContents.send('project:build-log', `[InoConverter] Added ${conversionResult.librariesAddedToIni.length} libraries to platformio.ini: ${conversionResult.librariesAddedToIni.join(', ')}`);
+      }
+      if (conversionResult.librariesCopiedToLib && conversionResult.librariesCopiedToLib.length > 0) {
+        mainWindow.webContents.send('project:build-log', `[InoConverter] Copied ${conversionResult.librariesCopiedToLib.length} local Arduino libraries to lib/: ${conversionResult.librariesCopiedToLib.join(', ')}`);
+      }
     }
 
     return {
@@ -676,6 +744,15 @@ ipcMain.handle('library:list', async () => {
     return { success: true, libraries: list };
   } catch (err) {
     return { success: false, error: err.message, libraries: [] };
+  }
+});
+
+ipcMain.handle('library:examples', async (event, library) => {
+  try {
+    const examples = LibraryService.getExamples(currentWorkspacePath, library || {});
+    return { success: true, examples };
+  } catch (err) {
+    return { success: false, error: err.message, examples: [] };
   }
 });
 

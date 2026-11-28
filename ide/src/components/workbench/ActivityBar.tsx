@@ -50,6 +50,7 @@ export const ActivityBar: React.FC = () => {
 
   return (
     <div
+      className="activity-bar"
       style={{
         width: 'var(--activity-width)',
         backgroundColor: 'var(--bg-activity)',

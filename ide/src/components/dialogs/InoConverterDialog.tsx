@@ -1,0 +1,833 @@
+import React, { useState, useEffect } from 'react';
+import {
+  Cpu,
+  FileCode,
+  FolderInput,
+  FolderPlus,
+  Library,
+  Check,
+  CheckCircle2,
+  AlertCircle,
+  Sparkles,
+  ArrowRight,
+  X,
+  RefreshCw,
+  FileText,
+  Layers,
+  HelpCircle,
+  Code2,
+} from 'lucide-react';
+import { useAppStore } from '../../stores/appStore';
+import { useProjectStore } from '../../stores/projectStore';
+import { useEditorStore } from '../../stores/editorStore';
+import { Button } from '../common/Button';
+import { notificationService } from '../../services/notificationService';
+
+export const InoConverterDialog: React.FC = () => {
+  const {
+    inoConverterModalOpen,
+    setInoConverterModalOpen,
+    inoConverterInitialPath,
+  } = useAppStore();
+  const {
+    convertInoSketch,
+    analyzeInoSketch,
+    boardConfig,
+    projectPath,
+    projectName: currentProjectName,
+  } = useProjectStore();
+  const { openFileFromDisk } = useEditorStore();
+
+  const [sketchPath, setSketchPath] = useState('');
+  const [analyzing, setAnalyzing] = useState(false);
+  const [converting, setConverting] = useState(false);
+  const [analysis, setAnalysis] = useState<any>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  // Conversion form options
+  const [targetEnv, setTargetEnv] = useState('esp32dev');
+  const [asNewProject, setAsNewProject] = useState(false);
+  const [projectName, setProjectName] = useState('');
+  const [autoAddLibraries, setAutoAddLibraries] = useState(true);
+  const [autoCopyArduinoLibs, setAutoCopyArduinoLibs] = useState(true);
+  const [importAccompanyingFiles, setImportAccompanyingFiles] = useState(true);
+  const [isolateSketch, setIsolateSketch] = useState(false);
+
+  // Selected libraries to install
+  const [selectedLibHeaders, setSelectedLibHeaders] = useState<Record<string, boolean>>({});
+
+  // Result state
+  const [result, setResult] = useState<any>(null);
+
+  useEffect(() => {
+    if (inoConverterModalOpen) {
+      setResult(null);
+      setError(null);
+      const initial = inoConverterInitialPath || '';
+      setSketchPath(initial);
+      if (initial) {
+        handleAnalyze(initial);
+      } else {
+        setAnalysis(null);
+      }
+    }
+  }, [inoConverterModalOpen, inoConverterInitialPath]);
+
+  const handleAnalyze = async (filePath: string) => {
+    if (!filePath || !filePath.trim()) return;
+    setAnalyzing(true);
+    setError(null);
+    try {
+      const res = await analyzeInoSketch(filePath.trim());
+      if (res && res.success) {
+        setAnalysis(res);
+        setTargetEnv(res.detectedBoard || boardConfig.environment || 'esp32dev');
+        setProjectName(`${res.sketchName}_Project`);
+
+        // Default all registry and arduino_local libraries to selected
+        const selection: Record<string, boolean> = {};
+        if (res.detectedLibraries) {
+          for (const lib of res.detectedLibraries) {
+            selection[lib.header] = lib.selected !== false;
+          }
+        }
+        setSelectedLibHeaders(selection);
+      } else {
+        setError(res?.error || 'Failed to analyze Arduino sketch');
+      }
+    } catch (err: any) {
+      setError(err.message || 'Error inspecting sketch');
+    } finally {
+      setAnalyzing(false);
+    }
+  };
+
+  const handleBrowseSketch = async () => {
+    const ide = (window as any).ideBackend;
+    if (ide && ide.openSketchDialog) {
+      const res = await ide.openSketchDialog();
+      if (res && res.success && res.filePath) {
+        setSketchPath(res.filePath);
+        handleAnalyze(res.filePath);
+      }
+    }
+  };
+
+  const toggleLibrarySelection = (header: string) => {
+    setSelectedLibHeaders((prev) => ({
+      ...prev,
+      [header]: !prev[header],
+    }));
+  };
+
+  const handleConvert = async () => {
+    if (!sketchPath) {
+      setError('Please select an Arduino .ino sketch first.');
+      return;
+    }
+
+    setConverting(true);
+    setError(null);
+
+    try {
+      // Collect selected libraries
+      const selectedLibs: any[] = [];
+      if (analysis && analysis.detectedLibraries) {
+        for (const lib of analysis.detectedLibraries) {
+          if (selectedLibHeaders[lib.header]) {
+            if (lib.category === 'registry' && lib.packageSpec) {
+              selectedLibs.push(lib.packageSpec);
+            } else if (lib.category === 'arduino_local') {
+              selectedLibs.push({
+                libName: lib.name,
+                localPath: lib.localPath,
+              });
+            }
+          }
+        }
+      }
+
+      const res = await convertInoSketch({
+        inoPath: sketchPath,
+        asNewProject,
+        targetEnv,
+        projectName: asNewProject ? projectName : undefined,
+        selectedLibraries: selectedLibs,
+        autoAddLibraries,
+        autoCopyArduinoLibs,
+        importAccompanyingFiles,
+        isolateSketch,
+      });
+
+      if (res && res.success) {
+        setResult(res);
+        const configuredLibraries = res.librariesAddedToIni?.length || 0;
+        const copiedLibraries = res.librariesCopiedToLib?.length || 0;
+        const libraryMessage = configuredLibraries + copiedLibraries > 0
+          ? `Set up ${configuredLibraries + copiedLibraries} libraries for this project.`
+          : 'No new libraries needed to be added.';
+        notificationService.success(
+          `Converted "${res.projectName}"! ${libraryMessage}`
+        );
+      } else {
+        setError(res?.error || 'Conversion failed');
+      }
+    } catch (err: any) {
+      setError(err.message || 'An error occurred during conversion');
+    } finally {
+      setConverting(false);
+    }
+  };
+
+  const handleFinishAndOpen = async () => {
+    setInoConverterModalOpen(false);
+    await openFileFromDisk('src/main.cpp');
+  };
+
+  if (!inoConverterModalOpen) return null;
+
+  return (
+    <div
+      style={{
+        position: 'fixed',
+        top: 0,
+        left: 0,
+        width: '100vw',
+        height: '100vh',
+        backgroundColor: 'rgba(0, 0, 0, 0.7)',
+        backdropFilter: 'blur(3px)',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        zIndex: 9999,
+      }}
+      onClick={() => setInoConverterModalOpen(false)}
+    >
+      <div
+        style={{
+          width: '680px',
+          maxHeight: '90vh',
+          backgroundColor: 'var(--bg-sidebar)',
+          border: '1px solid var(--border-primary)',
+          borderRadius: 'var(--radius-medium)',
+          boxShadow: '0 16px 40px rgba(0, 0, 0, 0.7)',
+          display: 'flex',
+          flexDirection: 'column',
+          overflow: 'hidden',
+        }}
+        onClick={(e) => e.stopPropagation()}
+        className="animate-fadeIn"
+      >
+        {/* Header */}
+        <div
+          style={{
+            padding: '16px 20px',
+            borderBottom: '1px solid var(--border-primary)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            backgroundColor: 'var(--bg-secondary)',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+            <div
+              style={{
+                width: '32px',
+                height: '32px',
+                borderRadius: '8px',
+                backgroundColor: 'rgba(0, 150, 136, 0.15)',
+                color: '#00bfa5',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <Cpu size={18} />
+            </div>
+            <div>
+              <div style={{ fontSize: '15px', fontWeight: 600, color: 'var(--text-primary)' }}>
+                Arduino Sketch (.ino) Converter & Library Setup
+              </div>
+              <div style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>
+                Effortlessly convert Arduino sketches into Turbo IDE projects with automatic library resolution
+              </div>
+            </div>
+          </div>
+          <button
+            onClick={() => setInoConverterModalOpen(false)}
+            style={{
+              background: 'transparent',
+              border: 'none',
+              color: 'var(--text-muted)',
+              cursor: 'pointer',
+              padding: '4px',
+            }}
+          >
+            <X size={18} />
+          </button>
+        </div>
+
+        {/* Content Body */}
+        <div
+          style={{
+            padding: '20px',
+            overflowY: 'auto',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '18px',
+            flex: 1,
+          }}
+        >
+          {/* Result view when conversion completes */}
+          {result ? (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', alignItems: 'center', padding: '10px 0' }}>
+              <div
+                style={{
+                  width: '56px',
+                  height: '56px',
+                  borderRadius: '50%',
+                  backgroundColor: 'rgba(76, 175, 80, 0.15)',
+                  color: '#4caf50',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <CheckCircle2 size={32} />
+              </div>
+
+              <div style={{ textAlign: 'center' }}>
+                <div style={{ fontSize: '18px', fontWeight: 600, color: 'var(--text-primary)' }}>
+                  Sketch Converted Successfully!
+                </div>
+                <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginTop: '4px' }}>
+                  {result.isNewProject
+                    ? `New standalone project created at: ${result.projectDir}`
+                    : `Active workspace updated with transpiled C++ and all dependencies`}
+                </div>
+              </div>
+
+              {/* Summary Stats Box */}
+              <div
+                style={{
+                  width: '100%',
+                  backgroundColor: 'var(--bg-main)',
+                  border: '1px solid var(--border-primary)',
+                  borderRadius: 'var(--radius-small)',
+                  padding: '14px',
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(2, 1fr)',
+                  gap: '12px',
+                  fontSize: '12px',
+                }}
+              >
+                <div>
+                  <span style={{ color: 'var(--text-secondary)' }}>Target Board:</span>
+                  <div style={{ fontWeight: 600, color: 'var(--text-primary)', marginTop: '2px' }}>
+                    {result.boardProfile?.name || 'ESP32'}
+                  </div>
+                </div>
+
+                <div>
+                  <span style={{ color: 'var(--text-secondary)' }}>Function Prototypes:</span>
+                  <div style={{ fontWeight: 600, color: 'var(--text-primary)', marginTop: '2px' }}>
+                    {result.prototypesExtracted} generated
+                  </div>
+                </div>
+
+                <div>
+                  <span style={{ color: 'var(--text-secondary)' }}>Libraries in platformio.ini:</span>
+                  <div style={{ fontWeight: 600, color: '#4caf50', marginTop: '2px' }}>
+                    {result.librariesAddedToIni?.length || 0} configured
+                  </div>
+                </div>
+
+                <div>
+                  <span style={{ color: 'var(--text-secondary)' }}>Local Libraries in lib/:</span>
+                  <div style={{ fontWeight: 600, color: '#2196f3', marginTop: '2px' }}>
+                    {result.librariesCopiedToLib?.length || 0} copied
+                  </div>
+                </div>
+
+                {result.accompanyingFilesImported?.length > 0 && (
+                  <div style={{ gridColumn: 'span 2' }}>
+                    <span style={{ color: 'var(--text-secondary)' }}>Imported Sketch Files:</span>
+                    <div style={{ fontWeight: 500, color: 'var(--text-primary)', marginTop: '2px' }}>
+                      {result.accompanyingFilesImported.map((f: any) => f.name).join(', ')}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <div style={{ display: 'flex', gap: '10px', width: '100%', marginTop: '10px' }}>
+                <Button variant="primary" style={{ flex: 1, padding: '10px' }} onClick={handleFinishAndOpen}>
+                  Open src/main.cpp in Editor
+                </Button>
+                <Button variant="secondary" style={{ padding: '10px 18px' }} onClick={() => setResult(null)}>
+                  Convert Another
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <>
+              {/* Step 1: Select Sketch */}
+              <div>
+                <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '6px' }}>
+                  Arduino Sketch File (.ino)
+                </label>
+                <div style={{ display: 'flex', gap: '8px' }}>
+                  <div
+                    style={{
+                      flex: 1,
+                      position: 'relative',
+                      display: 'flex',
+                      alignItems: 'center',
+                    }}
+                  >
+                    <input
+                      type="text"
+                      value={sketchPath}
+                      placeholder="Select .ino file or paste path..."
+                      onChange={(e) => setSketchPath(e.target.value)}
+                      onBlur={() => handleAnalyze(sketchPath)}
+                      style={{
+                        width: '100%',
+                        padding: '8px 12px',
+                        fontSize: '12px',
+                        backgroundColor: 'var(--bg-main)',
+                        border: '1px solid var(--border-primary)',
+                        borderRadius: 'var(--radius-small)',
+                        color: 'var(--text-primary)',
+                      }}
+                    />
+                  </div>
+                  <Button variant="secondary" onClick={handleBrowseSketch} style={{ fontSize: '12px', padding: '0 14px' }}>
+                    <FileCode size={14} style={{ marginRight: '6px' }} />
+                    Browse...
+                  </Button>
+                </div>
+              </div>
+
+              {/* Loading inspection spinner */}
+              {analyzing && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '10px', color: 'var(--text-secondary)', fontSize: '12px' }}>
+                  <RefreshCw size={14} className="animate-spin" />
+                  Analyzing sketch dependencies, board compatibility, and structure...
+                </div>
+              )}
+
+              {/* Error message */}
+              {error && (
+                <div
+                  style={{
+                    backgroundColor: 'rgba(244, 67, 54, 0.1)',
+                    border: '1px solid rgba(244, 67, 54, 0.3)',
+                    borderRadius: 'var(--radius-small)',
+                    padding: '10px 12px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '8px',
+                    color: '#f44336',
+                    fontSize: '12px',
+                  }}
+                >
+                  <AlertCircle size={16} />
+                  <span>{error}</span>
+                </div>
+              )}
+
+              {/* Analysis Results View */}
+              {analysis && (
+                <>
+                  {/* Multi-file Sketch Overview Card */}
+                  <div
+                    style={{
+                      backgroundColor: 'var(--bg-main)',
+                      border: '1px solid var(--border-primary)',
+                      borderRadius: 'var(--radius-small)',
+                      padding: '12px 14px',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '8px',
+                      fontSize: '12px',
+                    }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 600, color: 'var(--text-primary)' }}>
+                        <Layers size={15} color="var(--accent-primary)" />
+                        <span>Sketch: {analysis.sketchName}</span>
+                      </div>
+                      <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
+                        {analysis.lineCount} lines total
+                      </span>
+                    </div>
+
+                    {/* Sibling INOs and accompanying files */}
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginTop: '2px' }}>
+                      <span
+                        style={{
+                          backgroundColor: 'rgba(33, 150, 243, 0.1)',
+                          color: '#2196f3',
+                          padding: '2px 8px',
+                          borderRadius: '4px',
+                          fontSize: '11px',
+                        }}
+                      >
+                        Main: {analysis.sketchName}.ino
+                      </span>
+
+                      {analysis.siblingInos?.map((sib: any) => (
+                        <span
+                          key={sib.name}
+                          style={{
+                            backgroundColor: 'rgba(156, 39, 176, 0.1)',
+                            color: '#ab47bc',
+                            padding: '2px 8px',
+                            borderRadius: '4px',
+                            fontSize: '11px',
+                          }}
+                        >
+                          Tab: {sib.name}
+                        </span>
+                      ))}
+
+                      {analysis.accompanyingFiles?.map((acc: any) => (
+                        <span
+                          key={acc.name}
+                          style={{
+                            backgroundColor: 'rgba(76, 175, 80, 0.1)',
+                            color: '#4caf50',
+                            padding: '2px 8px',
+                            borderRadius: '4px',
+                            fontSize: '11px',
+                          }}
+                        >
+                          {acc.type === 'header' ? 'include/' : 'src/'}
+                          {acc.name}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Destination Mode Selector */}
+                  <div>
+                    <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '6px' }}>
+                      Destination Project Mode
+                    </label>
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+                      {/* Option 1: Current Project */}
+                      <div
+                        onClick={() => setAsNewProject(false)}
+                        style={{
+                          border: !asNewProject ? '2px solid var(--accent-primary)' : '1px solid var(--border-primary)',
+                          backgroundColor: !asNewProject ? 'rgba(33, 150, 243, 0.08)' : 'var(--bg-main)',
+                          borderRadius: 'var(--radius-small)',
+                          padding: '10px 12px',
+                          cursor: 'pointer',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: '4px',
+                        }}
+                      >
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontWeight: 600, fontSize: '12px', color: 'var(--text-primary)' }}>
+                          <FolderInput size={15} color={!asNewProject ? 'var(--accent-primary)' : 'var(--text-muted)'} />
+                          <span>Convert into Current Project</span>
+                        </div>
+                        <div style={{ fontSize: '11px', color: 'var(--text-muted)', lineHeight: '1.4' }}>
+                          Transpiles into active workspace ({currentProjectName || 'Current'}) and auto-adds all libraries into current project.
+                        </div>
+                      </div>
+
+                      {/* Option 2: New Project */}
+                      <div
+                        onClick={() => setAsNewProject(true)}
+                        style={{
+                          border: asNewProject ? '2px solid var(--accent-primary)' : '1px solid var(--border-primary)',
+                          backgroundColor: asNewProject ? 'rgba(33, 150, 243, 0.08)' : 'var(--bg-main)',
+                          borderRadius: 'var(--radius-small)',
+                          padding: '10px 12px',
+                          cursor: 'pointer',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: '4px',
+                        }}
+                      >
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontWeight: 600, fontSize: '12px', color: 'var(--text-primary)' }}>
+                          <FolderPlus size={15} color={asNewProject ? 'var(--accent-primary)' : 'var(--text-muted)'} />
+                          <span>Create New Standalone Project</span>
+                        </div>
+                        <div style={{ fontSize: '11px', color: 'var(--text-muted)', lineHeight: '1.4' }}>
+                          Creates a brand new, isolated project folder with dedicated platformio.ini and lib/ folders.
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Target Board Selector */}
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+                    <div>
+                      <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '4px' }}>
+                        Target Microcontroller Board
+                      </label>
+                      <select
+                        value={targetEnv}
+                        onChange={(e) => setTargetEnv(e.target.value)}
+                        style={{
+                          width: '100%',
+                          padding: '8px',
+                          backgroundColor: 'var(--bg-main)',
+                          border: '1px solid var(--border-primary)',
+                          borderRadius: 'var(--radius-small)',
+                          color: 'var(--text-primary)',
+                          fontSize: '12px',
+                        }}
+                      >
+                        {analysis.boardProfiles &&
+                          Object.entries(analysis.boardProfiles).map(([key, prof]: any) => (
+                            <option key={key} value={key}>
+                              {prof.name} {key === analysis.detectedBoard ? '★ (Auto-detected)' : ''}
+                            </option>
+                          ))}
+                      </select>
+                    </div>
+
+                    {asNewProject && (
+                      <div>
+                        <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '4px' }}>
+                          New Project Name
+                        </label>
+                        <input
+                          type="text"
+                          value={projectName}
+                          onChange={(e) => setProjectName(e.target.value)}
+                          style={{
+                            width: '100%',
+                            padding: '8px 12px',
+                            backgroundColor: 'var(--bg-main)',
+                            border: '1px solid var(--border-primary)',
+                            borderRadius: 'var(--radius-small)',
+                            color: 'var(--text-primary)',
+                            fontSize: '12px',
+                          }}
+                        />
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Detected Libraries Section (Beginner Friendly) */}
+                  <div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', fontWeight: 600, color: 'var(--text-secondary)' }}>
+                        <Library size={15} color="#00bfa5" />
+                        <span>Detected Libraries & Dependencies</span>
+                        <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
+                          ({analysis.detectedLibraries?.length || 0} found)
+                        </span>
+                      </div>
+                      <span style={{ fontSize: '11px', color: '#00bfa5', fontWeight: 500 }}>
+                        Auto-Setup Enabled
+                      </span>
+                    </div>
+
+                    <div
+                      style={{
+                        backgroundColor: 'var(--bg-main)',
+                        border: '1px solid var(--border-primary)',
+                        borderRadius: 'var(--radius-small)',
+                        maxHeight: '160px',
+                        overflowY: 'auto',
+                        display: 'flex',
+                        flexDirection: 'column',
+                      }}
+                    >
+                      {analysis.detectedLibraries?.length === 0 ? (
+                        <div style={{ padding: '14px', textAlign: 'center', color: 'var(--text-muted)', fontSize: '12px' }}>
+                          No external libraries required. Standalone sketch ready!
+                        </div>
+                      ) : (
+                        analysis.detectedLibraries.map((lib: any) => {
+                          const isInstallable = lib.category === 'registry' || lib.category === 'arduino_local';
+                          const isChecked = selectedLibHeaders[lib.header] !== false;
+
+                          let badgeColor = '#888';
+                          let badgeBg = 'rgba(128, 128, 128, 0.1)';
+                          if (lib.category === 'registry') {
+                            badgeColor = '#00bfa5';
+                            badgeBg = 'rgba(0, 191, 165, 0.12)';
+                          } else if (lib.category === 'arduino_local') {
+                            badgeColor = '#2196f3';
+                            badgeBg = 'rgba(33, 150, 243, 0.12)';
+                          } else if (lib.category === 'builtin') {
+                            badgeColor = '#4caf50';
+                            badgeBg = 'rgba(76, 175, 80, 0.12)';
+                          } else if (lib.category === 'local_header') {
+                            badgeColor = '#ab47bc';
+                            badgeBg = 'rgba(171, 71, 188, 0.12)';
+                          }
+
+                          return (
+                            <div
+                              key={lib.header}
+                              style={{
+                                padding: '8px 12px',
+                                borderBottom: '1px solid var(--border-secondary)',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'space-between',
+                                fontSize: '12px',
+                                backgroundColor: isInstallable && isChecked ? 'rgba(0, 191, 165, 0.03)' : 'transparent',
+                              }}
+                            >
+                              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                                {isInstallable ? (
+                                  <input
+                                    type="checkbox"
+                                    checked={isChecked}
+                                    onChange={() => toggleLibrarySelection(lib.header)}
+                                    style={{ cursor: 'pointer' }}
+                                  />
+                                ) : (
+                                  <Check size={14} color="#4caf50" />
+                                )}
+                                <div>
+                                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                    <span style={{ fontWeight: 600, color: 'var(--text-primary)' }}>
+                                      {lib.name}
+                                    </span>
+                                    <code style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
+                                      &lt;{lib.header}&gt;
+                                    </code>
+                                  </div>
+                                  <div style={{ fontSize: '10px', color: 'var(--text-muted)' }}>
+                                    {lib.description}
+                                  </div>
+                                </div>
+                              </div>
+
+                              <span
+                                style={{
+                                  fontSize: '10px',
+                                  padding: '2px 8px',
+                                  borderRadius: '10px',
+                                  backgroundColor: badgeBg,
+                                  color: badgeColor,
+                                  fontWeight: 500,
+                                  whiteSpace: 'nowrap',
+                                }}
+                              >
+                                {lib.categoryLabel || lib.category}
+                              </span>
+                            </div>
+                          );
+                        })
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Automated Options Checklist */}
+                  <div
+                    style={{
+                      display: 'grid',
+                      gridTemplateColumns: 'repeat(2, 1fr)',
+                      gap: '8px',
+                      fontSize: '11px',
+                      color: 'var(--text-secondary)',
+                    }}
+                  >
+                    <label style={{ display: 'flex', alignItems: 'center', gap: '6px', cursor: 'pointer' }}>
+                      <input
+                        type="checkbox"
+                        checked={autoAddLibraries}
+                        onChange={(e) => setAutoAddLibraries(e.target.checked)}
+                      />
+                      <span>Auto-add packages to platformio.ini</span>
+                    </label>
+
+                    <label style={{ display: 'flex', alignItems: 'center', gap: '6px', cursor: 'pointer' }}>
+                      <input
+                        type="checkbox"
+                        checked={autoCopyArduinoLibs}
+                        onChange={(e) => setAutoCopyArduinoLibs(e.target.checked)}
+                      />
+                      <span>Auto-copy Arduino libraries to lib/</span>
+                    </label>
+
+                    <label style={{ display: 'flex', alignItems: 'center', gap: '6px', cursor: 'pointer' }}>
+                      <input
+                        type="checkbox"
+                        checked={importAccompanyingFiles}
+                        onChange={(e) => setImportAccompanyingFiles(e.target.checked)}
+                      />
+                      <span>Import .h headers and .cpp files</span>
+                    </label>
+
+                    {!asNewProject && (
+                      <label style={{ display: 'flex', alignItems: 'center', gap: '6px', cursor: 'pointer' }}>
+                        <input
+                          type="checkbox"
+                          checked={isolateSketch}
+                          onChange={(e) => setIsolateSketch(e.target.checked)}
+                        />
+                        <span>Backup current firmware before converting</span>
+                      </label>
+                    )}
+                  </div>
+                </>
+              )}
+            </>
+          )}
+        </div>
+
+        {/* Footer Actions */}
+        {!result && (
+          <div
+            style={{
+              padding: '14px 20px',
+              borderTop: '1px solid var(--border-primary)',
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              backgroundColor: 'var(--bg-secondary)',
+            }}
+          >
+            <div style={{ fontSize: '11px', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: '4px' }}>
+              <Sparkles size={13} color="#00bfa5" />
+              <span>Beginner friendly: Automatically generates forward prototypes and resolves libraries</span>
+            </div>
+
+            <div style={{ display: 'flex', gap: '10px' }}>
+              <Button variant="secondary" onClick={() => setInoConverterModalOpen(false)}>
+                Cancel
+              </Button>
+              <Button
+                variant="primary"
+                disabled={!sketchPath || converting || analyzing}
+                onClick={handleConvert}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  backgroundColor: '#00bfa5',
+                  borderColor: '#00bfa5',
+                  color: '#fff',
+                }}
+              >
+                {converting ? (
+                  <>
+                    <RefreshCw size={14} className="animate-spin" />
+                    Converting & Configuring...
+                  </>
+                ) : (
+                  <>
+                    <Sparkles size={14} />
+                    Convert & Add Libraries
+                  </>
+                )}
+              </Button>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};

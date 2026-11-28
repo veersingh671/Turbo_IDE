@@ -22,6 +22,13 @@ contextBridge.exposeInMainWorld('ideBackend', {
     }
     return ipcRenderer.invoke('project:convertIno', params || {});
   },
+  analyzeIno: (params) => {
+    if (typeof params === 'string') {
+      return ipcRenderer.invoke('project:analyzeIno', { inoPath: params });
+    }
+    return ipcRenderer.invoke('project:analyzeIno', params || {});
+  },
+  openSketchDialog: () => ipcRenderer.invoke('project:openSketchDialog'),
   restoreFirmware: () => ipcRenderer.invoke('project:restoreFirmware'),
   fs: {
     readTree: (customPath) => ipcRenderer.invoke('fs:readTree', customPath),
@@ -61,6 +68,7 @@ contextBridge.exposeInMainWorld('ideBackend', {
   },
   library: {
     list: () => ipcRenderer.invoke('library:list'),
+    examples: (params) => ipcRenderer.invoke('library:examples', params),
     install: (params) => ipcRenderer.invoke('library:install', params),
     uninstall: (params) => ipcRenderer.invoke('library:uninstall', params),
     installZip: (params) => ipcRenderer.invoke('library:installZip', params),

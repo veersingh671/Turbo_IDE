@@ -43,6 +43,7 @@ export const SideBar: React.FC = () => {
 
   return (
     <div
+      className="sidebar-surface"
       style={{
         width: '100%',
         height: '100%',

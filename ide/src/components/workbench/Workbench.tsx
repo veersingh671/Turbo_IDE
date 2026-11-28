@@ -13,12 +13,14 @@ import { NewProjectDialog } from '../dialogs/NewProjectDialog';
 import { AboutDialog } from '../dialogs/AboutDialog';
 import { SettingsModal } from '../dialogs/SettingsModal';
 import { GitHubConnectDialog } from '../dialogs/GitHubConnectDialog';
+import { InoConverterDialog } from '../dialogs/InoConverterDialog';
 
 export const Workbench: React.FC = () => {
   const { sidebarVisible, bottomPanelVisible } = useAppStore();
 
   return (
     <div
+      className="workbench-shell"
       style={{
         display: 'flex',
         flexDirection: 'column',
@@ -32,7 +34,7 @@ export const Workbench: React.FC = () => {
       <TitleBar />
 
       {/* 2. Main Workbench Area */}
-      <div style={{ display: 'flex', flex: 1, minHeight: 0, position: 'relative' }}>
+      <div className="workbench-main" style={{ display: 'flex', flex: 1, minHeight: 0, position: 'relative' }}>
         {/* Activity Bar (fixed 48px) */}
         <ActivityBar />
 
@@ -93,6 +95,7 @@ export const Workbench: React.FC = () => {
       <AboutDialog />
       <SettingsModal />
       <GitHubConnectDialog />
+      <InoConverterDialog />
     </div>
   );
 };

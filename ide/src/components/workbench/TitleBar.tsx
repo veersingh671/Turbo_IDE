@@ -42,6 +42,7 @@ export const TitleBar: React.FC = () => {
     setGitModalOpen,
     setActiveView,
     setSidebarVisible,
+    setInoConverterModalOpen,
   } = useAppStore();
 
   const {
@@ -124,18 +125,8 @@ export const TitleBar: React.FC = () => {
     },
     { isSeparator: true },
     {
-      label: 'Convert Arduino .ino into New Project...',
-      action: async () => {
-        const res = await convertInoSketch({ asNewProject: true });
-        if (res && res.success) {
-          notificationService.success(
-            `Created standalone project "${res.projectName}" for ${res.boardProfile?.name || 'ESP32'}!`
-          );
-          await openFileFromDisk('src/main.cpp');
-        } else if (res && !res.canceled) {
-          notificationService.error(res.error || 'Conversion failed');
-        }
-      },
+      label: 'Import & Convert Arduino Sketch (.ino)...',
+      action: () => setInoConverterModalOpen(true),
     },
     {
       label: 'Convert Arduino .ino into Current Workspace',
@@ -144,6 +135,20 @@ export const TitleBar: React.FC = () => {
         if (res && res.success) {
           notificationService.success(
             `Transpiled sketch into current workspace! ${res.prototypesExtracted} prototypes generated.`
+          );
+          await openFileFromDisk('src/main.cpp');
+        } else if (res && !res.canceled) {
+          notificationService.error(res.error || 'Conversion failed');
+        }
+      },
+    },
+    {
+      label: 'Convert Arduino .ino into New Project...',
+      action: async () => {
+        const res = await convertInoSketch({ asNewProject: true });
+        if (res && res.success) {
+          notificationService.success(
+            `Created standalone project "${res.projectName}" for ${res.boardProfile?.name || 'ESP32'}!`
           );
           await openFileFromDisk('src/main.cpp');
         } else if (res && !res.canceled) {
@@ -300,14 +305,7 @@ export const TitleBar: React.FC = () => {
     },
     {
       label: 'Convert Arduino .ino Sketch...',
-      action: async () => {
-        const res = await convertInoSketch();
-        if (res && res.success) {
-          notificationService.success(`Converted ${res.boardProfile.name} sketch! Generated ${res.prototypesExtracted} prototypes.`);
-        } else if (res && !res.canceled) {
-          notificationService.error(res.error || 'Conversion failed');
-        }
-      },
+      action: () => setInoConverterModalOpen(true),
     },
     {
       label: 'Clean Build Cache',
@@ -463,6 +461,7 @@ export const TitleBar: React.FC = () => {
 
   return (
     <div
+      className="titlebar-shell"
       style={{
         height: 'var(--titlebar-height)',
         backgroundColor: 'var(--bg-titlebar)',
@@ -476,7 +475,7 @@ export const TitleBar: React.FC = () => {
       }}
     >
       {/* Left: Branding & Main Menus */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+      <div className="titlebar-brand" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
         <img
           src="/circuitforge.svg"
           alt="CircuitForge"
@@ -504,6 +503,7 @@ export const TitleBar: React.FC = () => {
 
       {/* Center: Project name & Command Center */}
       <div
+        className="command-center"
         onClick={() => setCommandPaletteOpen(true)}
         style={{
           display: 'flex',
