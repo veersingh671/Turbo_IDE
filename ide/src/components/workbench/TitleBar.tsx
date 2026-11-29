@@ -177,6 +177,10 @@ export const TitleBar: React.FC = () => {
     { isSeparator: true },
     { label: 'Toggle Primary Side Bar', shortcut: 'Ctrl+B', action: toggleSidebar },
     { label: 'Toggle Bottom Panel', shortcut: 'Ctrl+`', action: toggleBottomPanel },
+    { label: 'Maximize / Restore Window', shortcut: 'Ctrl+Shift+M', action: () => (window as any).ideBackend?.windowMaximize?.() },
+    { label: 'Increase Font Size', shortcut: 'Ctrl++', action: () => window.dispatchEvent(new KeyboardEvent('keydown', { key: '+', ctrlKey: true })) },
+    { label: 'Decrease Font Size', shortcut: 'Ctrl+-', action: () => window.dispatchEvent(new KeyboardEvent('keydown', { key: '-', ctrlKey: true })) },
+    { label: 'Reset Font Size', shortcut: 'Ctrl+0', action: () => window.dispatchEvent(new KeyboardEvent('keydown', { key: '0', ctrlKey: true })) },
     { isSeparator: true },
     { label: 'Serial Monitor', action: () => { setActiveTab('serial'); if (!bottomPanelVisible) toggleBottomPanel(); } },
     { label: 'Serial Plotter', action: () => { setActiveTab('plotter'); if (!bottomPanelVisible) toggleBottomPanel(); } },
@@ -361,28 +365,28 @@ export const TitleBar: React.FC = () => {
     <div
       className="titlebar-shell"
       style={{
-        height: 'var(--titlebar-height)',
+        height: 'var(--titlebar-height, 44px)',
         backgroundColor: 'var(--bg-titlebar)',
         borderBottom: '1px solid var(--border-primary)',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'space-between',
-        padding: '0 8px',
-        fontSize: '12px',
+        padding: '0 12px',
+        fontSize: '13px',
         userSelect: 'none',
       }}
     >
       {/* Left: Branding & Main Menus */}
-      <div className="titlebar-brand" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+      <div className="titlebar-brand" style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
         <img
           src="/circuitforge.svg"
           alt="CircuitForge"
           title="CircuitForge"
           style={{
-            width: '22px',
-            height: '22px',
-            marginRight: '2px',
-            borderRadius: '5px',
+            width: '24px',
+            height: '24px',
+            marginRight: '3px',
+            borderRadius: '6px',
           }}
         />
 
@@ -409,27 +413,29 @@ export const TitleBar: React.FC = () => {
           gap: '8px',
           backgroundColor: 'var(--bg-main)',
           border: '1px solid var(--border-secondary)',
-          borderRadius: '6px',
-          padding: '4px 12px',
-          width: '360px',
+          borderRadius: '7px',
+          padding: '5px 14px',
+          minWidth: '320px',
+          maxWidth: '440px',
+          height: '30px',
           cursor: 'pointer',
           color: 'var(--text-secondary)',
-          fontSize: '12px',
+          fontSize: '12.5px',
           justifyContent: 'center',
-          transition: 'border-color 150ms ease',
+          transition: 'all 150ms ease',
         }}
         onMouseEnter={(e) => (e.currentTarget.style.borderColor = 'var(--accent-primary)')}
         onMouseLeave={(e) => (e.currentTarget.style.borderColor = 'var(--border-secondary)')}
       >
-        <Search size={14} color="var(--text-muted)" />
-        <span style={{ color: 'var(--text-primary)', fontWeight: 500 }}>{projectName}</span>
-        <span style={{ color: 'var(--text-muted)', fontSize: '11px' }}>({boardConfig.environment})</span>
+        <Search size={15} color="var(--text-muted)" />
+        <span style={{ color: 'var(--text-primary)', fontWeight: 600 }}>{projectName}</span>
+        <span style={{ color: 'var(--text-muted)', fontSize: '11.5px' }}>({boardConfig.environment})</span>
       </div>
 
       {/* Right: Arduino IDE Quick Action Buttons & Window Controls */}
-      <div className="titlebar-actions" style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+      <div className="titlebar-actions" style={{ display: 'flex', alignItems: 'center', gap: '7px' }}>
         {/* Arduino IDE Quick-Action Buttons */}
-        <div className="build-actions" style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
+        <div className="build-actions" style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
           {/* 1. Arduino IDE Verify (Compile) Button */}
           <button
             onClick={() => {
@@ -442,13 +448,14 @@ export const TitleBar: React.FC = () => {
             style={{
               display: 'flex',
               alignItems: 'center',
-              gap: '4px',
+              gap: '6px',
               backgroundColor: theme === 'darcula' ? 'var(--accent-primary)' : (isBuilding ? 'var(--accent-primary)' : '#00979C'),
               color: '#ffffff',
-              padding: '3px 9px',
-              borderRadius: '13px',
+              padding: '4px 12px',
+              height: '28px',
+              borderRadius: '14px',
               border: 'none',
-              fontSize: '11px',
+              fontSize: '12px',
               fontWeight: 700,
               cursor: isBuilding ? 'default' : 'pointer',
               boxShadow: '0 2px 6px rgba(0, 151, 156, 0.4)',
@@ -462,9 +469,9 @@ export const TitleBar: React.FC = () => {
             }}
           >
             {isBuilding ? (
-              <Loader2 size={13} className="animate-spin" />
+              <Loader2 size={14} className="animate-spin" />
             ) : (
-              <Check size={14} strokeWidth={3} />
+              <Check size={15} strokeWidth={3} />
             )}
             <span>{isBuilding ? 'Compiling...' : 'Verify'}</span>
           </button>
@@ -481,13 +488,14 @@ export const TitleBar: React.FC = () => {
             style={{
               display: 'flex',
               alignItems: 'center',
-              gap: '4px',
+              gap: '6px',
               backgroundColor: theme === 'darcula' ? 'var(--accent-primary)' : (isUploading ? 'var(--accent-primary)' : '#00979C'),
               color: '#ffffff',
-              padding: '3px 9px',
-              borderRadius: '13px',
+              padding: '4px 12px',
+              height: '28px',
+              borderRadius: '14px',
               border: 'none',
-              fontSize: '11px',
+              fontSize: '12px',
               fontWeight: 700,
               cursor: isUploading ? 'default' : 'pointer',
               boxShadow: '0 2px 6px rgba(0, 151, 156, 0.4)',
@@ -501,9 +509,9 @@ export const TitleBar: React.FC = () => {
             }}
           >
             {isUploading ? (
-              <Loader2 size={13} className="animate-spin" />
+              <Loader2 size={14} className="animate-spin" />
             ) : (
-              <ArrowRight size={14} strokeWidth={3} />
+              <ArrowRight size={15} strokeWidth={3} />
             )}
             <span>{isUploading ? 'Uploading...' : 'Upload'}</span>
           </button>
@@ -520,12 +528,13 @@ export const TitleBar: React.FC = () => {
           style={{
             display: 'flex',
             alignItems: 'center',
-            gap: '5px',
+            gap: '6px',
             backgroundColor: 'var(--bg-main)',
             border: '1px solid var(--border-secondary)',
-            borderRadius: '12px',
-            padding: '2px 8px',
-            fontSize: '11px',
+            borderRadius: '14px',
+            padding: '3px 10px',
+            height: '28px',
+            fontSize: '12px',
             color: 'var(--text-primary)',
             cursor: 'pointer',
             fontWeight: 500,
@@ -533,9 +542,9 @@ export const TitleBar: React.FC = () => {
           onMouseEnter={(e) => (e.currentTarget.style.borderColor = '#00979C')}
           onMouseLeave={(e) => (e.currentTarget.style.borderColor = 'var(--border-secondary)')}
         >
-          <div style={{ width: '6px', height: '6px', borderRadius: '50%', backgroundColor: '#00979C' }} />
+          <div style={{ width: '7px', height: '7px', borderRadius: '50%', backgroundColor: '#00979C' }} />
           <span>{boardConfig.board.split(' ')[0]}</span>
-          <span style={{ color: 'var(--text-muted)', fontSize: '10px' }}>({boardConfig.port})</span>
+          <span style={{ color: 'var(--text-muted)', fontSize: '11px' }}>({boardConfig.port})</span>
         </div>
 
         {/* Serial Monitor & Plotter Quick Access */}
@@ -548,17 +557,19 @@ export const TitleBar: React.FC = () => {
           style={{
             display: 'flex',
             alignItems: 'center',
-            gap: '3px',
+            gap: '5px',
             backgroundColor: 'var(--bg-hover)',
             color: 'var(--text-primary)',
-            padding: '3px 6px',
+            padding: '3px 8px',
+            height: '28px',
             borderRadius: 'var(--radius-small)',
             border: '1px solid var(--border-primary)',
-            fontSize: '10px',
+            fontSize: '11.5px',
+            fontWeight: 500,
             cursor: 'pointer',
           }}
         >
-          <Terminal size={12} color="#4EC9B0" />
+          <Terminal size={14} color="#4EC9B0" />
           <span>Terminal</span>
         </button>
 
@@ -571,17 +582,19 @@ export const TitleBar: React.FC = () => {
           style={{
             display: 'flex',
             alignItems: 'center',
-            gap: '3px',
+            gap: '5px',
             backgroundColor: 'var(--bg-hover)',
             color: 'var(--text-primary)',
-            padding: '3px 6px',
+            padding: '3px 8px',
+            height: '28px',
             borderRadius: 'var(--radius-small)',
             border: '1px solid var(--border-primary)',
-            fontSize: '10px',
+            fontSize: '11.5px',
+            fontWeight: 500,
             cursor: 'pointer',
           }}
         >
-          <Terminal size={12} color="#569CD6" />
+          <Terminal size={14} color="#569CD6" />
           <span>Monitor</span>
         </button>
 
@@ -594,71 +607,83 @@ export const TitleBar: React.FC = () => {
           style={{
             display: 'flex',
             alignItems: 'center',
-            gap: '3px',
+            gap: '5px',
             backgroundColor: 'var(--bg-hover)',
             color: 'var(--text-primary)',
-            padding: '3px 6px',
+            padding: '3px 8px',
+            height: '28px',
             borderRadius: 'var(--radius-small)',
             border: '1px solid var(--border-primary)',
-            fontSize: '10px',
+            fontSize: '11.5px',
+            fontWeight: 500,
             cursor: 'pointer',
           }}
         >
-          <Activity size={12} color="#34D399" />
+          <Activity size={14} color="#34D399" />
           <span>Plotter</span>
         </button>
 
-        <div className="titlebar-divider" style={{ width: '1px', height: '18px', backgroundColor: 'var(--border-primary)', margin: '0 4px' }} />
+        <div className="titlebar-divider" style={{ width: '1px', height: '20px', backgroundColor: 'var(--border-primary)', margin: '0 3px' }} />
 
         {/* Panel Layout Controls */}
         <button
           onClick={toggleSidebar}
           title="Toggle Primary Sidebar (Ctrl+B)"
           style={{
-            padding: '4px',
-            borderRadius: '3px',
+            padding: '5px',
+            height: '28px',
+            width: '28px',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            borderRadius: '4px',
             color: sidebarVisible ? 'var(--accent-primary)' : 'var(--text-secondary)',
           }}
         >
-          <SidebarIcon size={15} />
+          <SidebarIcon size={16} />
         </button>
 
         <button
           onClick={toggleBottomPanel}
           title="Toggle Bottom Panel (Ctrl+`)"
           style={{
-            padding: '4px',
-            borderRadius: '3px',
+            padding: '5px',
+            height: '28px',
+            width: '28px',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            borderRadius: '4px',
             color: bottomPanelVisible ? 'var(--accent-primary)' : 'var(--text-secondary)',
           }}
         >
-          <PanelBottom size={15} />
+          <PanelBottom size={16} />
         </button>
 
-        <div className="titlebar-divider" style={{ width: '1px', height: '18px', backgroundColor: 'var(--border-primary)', margin: '0 4px' }} />
+        <div className="titlebar-divider" style={{ width: '1px', height: '20px', backgroundColor: 'var(--border-primary)', margin: '0 3px' }} />
 
         {/* Window controls */}
         <div style={{ display: 'flex', alignItems: 'center', gap: '2px' }}>
           <button
             onClick={() => (window as any).ideBackend?.windowMinimize?.()}
-            style={{ padding: '4px 6px', color: 'var(--text-secondary)' }}
+            style={{ padding: '6px 8px', height: '30px', width: '36px', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-secondary)', borderRadius: '4px' }}
             title="Minimize"
           >
-            <Minus size={13} />
+            <Minus size={14} />
           </button>
           <button
             onClick={() => (window as any).ideBackend?.windowMaximize?.()}
-            style={{ padding: '4px 6px', color: 'var(--text-secondary)' }}
+            style={{ padding: '6px 8px', height: '30px', width: '36px', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-secondary)', borderRadius: '4px' }}
             title="Maximize"
           >
-            <Square size={12} />
+            <Square size={13} />
           </button>
           <button
             onClick={() => (window as any).ideBackend?.windowClose?.()}
-            style={{ padding: '4px 6px', color: 'var(--text-secondary)' }}
+            style={{ padding: '6px 8px', height: '30px', width: '36px', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-secondary)', borderRadius: '4px' }}
             title="Close"
           >
-            <X size={14} />
+            <X size={15} />
           </button>
         </div>
       </div>

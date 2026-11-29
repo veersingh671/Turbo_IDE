@@ -32,9 +32,11 @@ export const Explorer: React.FC = () => {
       <div
         className="explorer-header"
         style={{
-          height: '35px',
-          padding: '0 10px',
-          fontSize: '11px',
+          height: '38px',
+          padding: '0 14px',
+          fontSize: '12px',
+          fontWeight: 700,
+          letterSpacing: '0.6px',
           color: 'var(--text-primary)',
           display: 'flex',
           justifyContent: 'space-between',
@@ -42,24 +44,24 @@ export const Explorer: React.FC = () => {
           flexShrink: 0,
         }}
       >
-        <span style={{ fontWeight: 600, letterSpacing: '0.3px' }}>EXPLORER</span>
-        <Ellipsis size={15} color="var(--text-muted)" />
+        <span>EXPLORER</span>
+        <Ellipsis size={16} color="var(--text-muted)" />
       </div>
       {openFiles.length > 0 && (
         <div className="explorer-section open-editors-section" style={{ borderTop: '1px solid var(--border-secondary)' }}>
           <div
             style={{
-              height: '22px',
+              height: '28px',
               display: 'flex',
               alignItems: 'center',
-              gap: '3px',
-              padding: '0 6px',
-              fontSize: '11px',
+              gap: '4px',
+              padding: '0 10px',
+              fontSize: '11.5px',
               fontWeight: 700,
-              color: 'var(--text-primary)',
+              color: 'var(--text-secondary)',
             }}
           >
-            <ChevronDown size={13} />
+            <ChevronDown size={14} />
             <span>OPEN EDITORS</span>
           </div>
           {openFiles.map((file) => (
@@ -68,19 +70,19 @@ export const Explorer: React.FC = () => {
               className={`open-editor-item ${file.path === activeFilePath ? 'is-active' : ''}`}
               onClick={() => setActiveFile(file.path)}
               style={{
-                height: '22px',
+                height: '26px',
                 display: 'flex',
                 alignItems: 'center',
-                padding: '0 20px',
-                fontSize: '13px',
+                padding: '0 18px',
+                fontSize: '13.5px',
                 color: 'var(--text-primary)',
                 overflow: 'hidden',
                 whiteSpace: 'nowrap',
                 textOverflow: 'ellipsis',
               }}
             >
-              <FileLanguageIcon fileName={file.name} />
-              <span style={{ marginLeft: '6px', overflow: 'hidden', textOverflow: 'ellipsis' }}>{file.name}</span>
+              <FileLanguageIcon fileName={file.name} size={15} />
+              <span style={{ marginLeft: '8px', overflow: 'hidden', textOverflow: 'ellipsis' }}>{file.name}</span>
             </div>
           ))}
         </div>
@@ -89,25 +91,31 @@ export const Explorer: React.FC = () => {
       <div className="explorer-section workspace-section" style={{ borderTop: '1px solid var(--border-secondary)' }}>
         <div
           style={{
-            height: '22px',
+            height: '28px',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
-            padding: '0 6px',
-            fontSize: '11px',
+            padding: '0 10px',
+            fontSize: '11.5px',
             fontWeight: 700,
-            color: 'var(--text-primary)',
+            color: 'var(--text-secondary)',
           }}
         >
-          <span style={{ display: 'flex', alignItems: 'center', gap: '3px' }}>
-            <ChevronDown size={13} />
-            <FolderOpen className="workspace-folder-icon" size={14} />
+          <span style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
+            <ChevronDown size={14} />
+            <FolderOpen className="workspace-folder-icon" size={15} />
             {projectName.toUpperCase()}
           </span>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '1px' }}>
-            <RefreshCw size={12} onClick={handleRefresh} style={{ cursor: 'pointer' }} />
-            <FolderPlus size={12} style={{ cursor: 'pointer' }} />
-            <ChevronsDownUp size={12} onClick={handleCollapseAll} style={{ cursor: 'pointer' }} />
+          <div style={{ display: 'flex', alignItems: 'center', gap: '3px' }}>
+            <button type="button" onClick={handleRefresh} style={{ display: 'inline-flex', padding: '2px', color: 'var(--text-secondary)' }} title="Refresh Explorer">
+              <RefreshCw size={13} />
+            </button>
+            <button type="button" style={{ display: 'inline-flex', padding: '2px', color: 'var(--text-secondary)' }} title="New Folder">
+              <FolderPlus size={14} />
+            </button>
+            <button type="button" onClick={handleCollapseAll} style={{ display: 'inline-flex', padding: '2px', color: 'var(--text-secondary)' }} title="Collapse Folders">
+              <ChevronsDownUp size={14} />
+            </button>
           </div>
         </div>
         <div className="explorer-tree" style={{ overflowY: 'auto', flex: 1, padding: '2px 0' }}>

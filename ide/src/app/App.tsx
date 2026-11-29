@@ -5,11 +5,18 @@ import { useTheme } from '../hooks/useTheme';
 import { useProjectStore } from '../stores/projectStore';
 import { useEditorStore } from '../stores/editorStore';
 import { useDeviceStore } from '../stores/deviceStore';
+import { StartupScreen } from '../components/startup/StartupScreen';
 
 export const App: React.FC = () => {
+  const [isStarting, setIsStarting] = React.useState(true);
   // Mount global keyboard shortcuts and theme sync
   useWorkbench();
   useTheme();
+
+  React.useEffect(() => {
+    const timer = window.setTimeout(() => setIsStarting(false), 1400);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   // Keep board discovery available across the workbench, not only after opening Serial Monitor.
   React.useEffect(() => {
@@ -46,5 +53,5 @@ export const App: React.FC = () => {
     return unsubscribe;
   }, []);
 
-  return <Workbench />;
+  return isStarting ? <StartupScreen /> : <Workbench />;
 };

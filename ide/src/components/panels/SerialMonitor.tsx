@@ -285,13 +285,13 @@ export const SerialMonitor: React.FC = () => {
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
           {/* Port Selector */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-            <span style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>Port:</span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+            <span style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>Port:</span>
             <select
               value={connection.port}
               onChange={(e) => handlePortChange(e.target.value)}
               disabled={connection.isConnected}
-              style={{ height: '24px', fontSize: '11px', padding: '0 4px', maxWidth: '170px' }}
+              style={{ height: '28px', fontSize: '12.5px', padding: '0 8px', maxWidth: '200px' }}
             >
               {!connection.port && <option value="">No serial ports detected</option>}
               {availablePorts.map((p) => (
@@ -303,20 +303,20 @@ export const SerialMonitor: React.FC = () => {
             <IconButton
               size="sm"
               title="Rescan Ports"
-              icon={<RefreshCw size={12} className={isScanning ? 'animate-spin' : ''} />}
+              icon={<RefreshCw size={13} className={isScanning ? 'animate-spin' : ''} />}
               onClick={handleManualScan}
               disabled={connection.isConnected || isScanning}
             />
           </div>
 
           {/* Baud Rate Selector */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-            <span style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>Baud:</span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+            <span style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>Baud:</span>
             <select
               value={connection.baudRate}
               onChange={(e) => setBaudRate(Number(e.target.value))}
               disabled={connection.isConnected}
-              style={{ height: '24px', fontSize: '11px', padding: '0 4px' }}
+              style={{ height: '28px', fontSize: '12.5px', padding: '0 8px' }}
             >
               {BAUD_RATES.map((b) => (
                 <option key={b} value={b}>
@@ -327,12 +327,12 @@ export const SerialMonitor: React.FC = () => {
           </div>
 
           {/* Line Ending Selector */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-            <span style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>Ending:</span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+            <span style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>Ending:</span>
             <select
               value={connection.lineEnding}
               onChange={(e) => setLineEnding(e.target.value as LineEnding)}
-              style={{ height: '24px', fontSize: '11px', padding: '0 4px' }}
+              style={{ height: '28px', fontSize: '12.5px', padding: '0 8px' }}
             >
               <option value="both">Both NL & CR</option>
               <option value="nl">Newline (NL)</option>

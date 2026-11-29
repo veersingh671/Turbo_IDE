@@ -34,18 +34,18 @@ export const ActivityBar: React.FC = () => {
   }, [refreshAccount]);
 
   const coreItems: ActivityItem[] = [
-    { id: 'explorer', label: 'Explorer (Ctrl+Shift+E)', icon: <Files size={20} /> },
-    { id: 'search', label: 'Search (Ctrl+Shift+F)', icon: <Search size={20} /> },
-    { id: 'git', label: 'Source Control (Ctrl+Shift+G)', icon: <GitBranch size={20} /> },
-    { id: 'debug', label: 'Run and Debug (Ctrl+Shift+D)', icon: <Bug size={20} /> },
-    { id: 'extensions', label: 'Extensions', icon: <Plug size={20} /> },
+    { id: 'explorer', label: 'Explorer (Ctrl+Shift+E)', icon: <Files size={21} /> },
+    { id: 'search', label: 'Search (Ctrl+Shift+F)', icon: <Search size={21} /> },
+    { id: 'git', label: 'Source Control (Ctrl+Shift+G)', icon: <GitBranch size={21} /> },
+    { id: 'debug', label: 'Run and Debug (Ctrl+Shift+D)', icon: <Bug size={21} /> },
+    { id: 'extensions', label: 'Extensions', icon: <Plug size={21} /> },
   ];
 
   const hardwareItems: ActivityItem[] = [
-    { id: 'rtos', label: 'FreeRTOS Dual-Core Studio', icon: <Cpu size={20} /> },
-    { id: 'boards', label: 'Board Manager', icon: <CircuitBoard size={20} /> },
-    { id: 'libraries', label: 'Library Manager', icon: <Library size={20} /> },
-    { id: 'devices', label: 'Serial & Peripheral Devices', icon: <RadioTower size={20} /> },
+    { id: 'rtos', label: 'FreeRTOS Dual-Core Studio', icon: <Cpu size={21} /> },
+    { id: 'boards', label: 'Board Manager', icon: <CircuitBoard size={21} /> },
+    { id: 'libraries', label: 'Library Manager', icon: <Library size={21} /> },
+    { id: 'devices', label: 'Serial & Peripheral Devices', icon: <RadioTower size={21} /> },
   ];
 
   return (
@@ -110,19 +110,20 @@ export const ActivityBar: React.FC = () => {
                 <div
                   style={{
                     position: 'absolute',
-                    top: '6px',
-                    right: '8px',
-                    minWidth: '15px',
-                    height: '15px',
-                    borderRadius: '8px',
+                    top: '5px',
+                    right: '6px',
+                    minWidth: '18px',
+                    height: '18px',
+                    borderRadius: '9px',
                     backgroundColor: 'var(--accent-primary)',
                     color: '#ffffff',
-                    fontSize: '9px',
+                    fontSize: '11px',
                     fontWeight: 700,
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
-                    padding: '0 3px',
+                    padding: '0 4px',
+                    boxShadow: '0 2px 4px rgba(0,0,0,0.3)',
                   }}
                 >
                   {gitBadgeCount > 99 ? '99+' : gitBadgeCount}

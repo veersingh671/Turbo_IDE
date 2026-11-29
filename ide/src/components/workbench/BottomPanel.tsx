@@ -73,10 +73,10 @@ export const BottomPanel: React.FC = () => {
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
-          height: '36px',
+          height: '38px',
           borderBottom: '1px solid var(--border-secondary)',
           backgroundColor: 'var(--bg-sidebar)',
-          padding: '0 8px',
+          padding: '0 12px',
           userSelect: 'none',
         }}
       >
@@ -91,9 +91,9 @@ export const BottomPanel: React.FC = () => {
                 style={{
                   position: 'relative',
                   height: '100%',
-                  padding: '0 10px',
-                  fontSize: '11px',
-                  fontWeight: isActive ? 600 : 500,
+                  padding: '0 14px',
+                  fontSize: '12px',
+                  fontWeight: isActive ? 700 : 500,
                   color: isActive ? 'var(--text-primary)' : 'var(--text-secondary)',
                   borderBottom: isActive ? '2px solid var(--accent-primary)' : '2px solid transparent',
                   cursor: 'pointer',
@@ -113,11 +113,11 @@ export const BottomPanel: React.FC = () => {
         </div>
 
         {/* Panel controls */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '2px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
           <IconButton
             size="sm"
             title="Close Panel (Ctrl+`)"
-            icon={<X size={14} />}
+            icon={<X size={15} />}
             onClick={toggleBottomPanel}
           />
         </div>

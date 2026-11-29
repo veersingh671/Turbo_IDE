@@ -33,12 +33,13 @@ export const StatusBar: React.FC = () => {
   const itemStyle: React.CSSProperties = {
     display: 'flex',
     alignItems: 'center',
-    gap: '5px',
-    padding: '0 8px',
+    gap: '6px',
+    padding: '0 10px',
     height: '100%',
     cursor: 'pointer',
-    color: 'var(--text-primary)',
-    fontSize: '11px',
+    color: '#ffffff',
+    fontSize: '12px',
+    fontWeight: 500,
     userSelect: 'none',
     transition: 'background-color 150ms ease',
   };
@@ -47,14 +48,14 @@ export const StatusBar: React.FC = () => {
     <div
       className="statusbar-shell"
       style={{
-        height: 'var(--statusbar-height)',
+        height: 'var(--statusbar-height, 26px)',
         backgroundColor: 'var(--accent-active)',
         color: '#ffffff',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'space-between',
-        padding: '0 4px',
-        fontSize: '11px',
+        padding: '0 6px',
+        fontSize: '12px',
         userSelect: 'none',
         flexShrink: 0,
         zIndex: 50,
@@ -73,10 +74,10 @@ export const StatusBar: React.FC = () => {
           onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = 'transparent')}
           title={`Git Branch: ${branch} (${ahead} ahead, ${behind} behind)`}
         >
-          <GitBranch size={13} />
+          <GitBranch size={14} />
           <span>{branch}</span>
           {(ahead > 0 || behind > 0) && (
-            <span style={{ fontSize: '10px', opacity: 0.9 }}>
+            <span style={{ fontSize: '11px', opacity: 0.95, fontWeight: 600 }}>
               {ahead > 0 ? `↑${ahead}` : ''}
               {behind > 0 ? `↓${behind}` : ''}
             </span>
@@ -94,12 +95,12 @@ export const StatusBar: React.FC = () => {
           onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = 'transparent')}
           title="Problems in workspace"
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '2px' }}>
-            <AlertCircle size={12} />
+          <div style={{ display: 'flex', alignItems: 'center', gap: '3px' }}>
+            <AlertCircle size={13} />
             <span>{errorCount}</span>
           </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '2px', marginLeft: '4px' }}>
-            <AlertTriangle size={12} />
+          <div style={{ display: 'flex', alignItems: 'center', gap: '3px', marginLeft: '6px' }}>
+            <AlertTriangle size={13} />
             <span>{warningCount}</span>
           </div>
         </div>
@@ -115,14 +116,14 @@ export const StatusBar: React.FC = () => {
           onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = 'transparent')}
           title="Select Board"
         >
-          <Cpu size={13} />
+          <Cpu size={14} />
           <span>{boardConfig.board}</span>
         </div>
 
         {/* Environment indicator */}
         <div
           style={itemStyle}
-          title="AetherForge Target Environment"
+          title="CircuitForge Target Environment"
           onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = 'var(--accent-hover)')}
           onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = 'transparent')}
         >
@@ -140,7 +141,7 @@ export const StatusBar: React.FC = () => {
           onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = 'transparent')}
           title="Target Serial Port and Baud Rate"
         >
-          <Radio size={12} />
+          <Radio size={13} />
           <span>
             {connection.port ? `${connection.port} (${connection.baudRate} bps)` : 'No port selected'}
           </span>
@@ -188,7 +189,7 @@ export const StatusBar: React.FC = () => {
           onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = 'var(--accent-hover)')}
           onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = 'transparent')}
         >
-          <FileCode size={12} />
+          <FileCode size={13} />
           <span>{language}</span>
         </div>
       </div>

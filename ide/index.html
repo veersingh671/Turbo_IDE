@@ -18,6 +18,15 @@
         }
         document.body.setAttribute('data-theme', theme);
         document.documentElement.setAttribute('data-theme', theme);
+
+        const zoomVersion = localStorage.getItem('ide-zoom-version');
+        let zoom = localStorage.getItem('ide-zoom-level') || '1';
+        if (zoomVersion !== '2') {
+          zoom = '1';
+          localStorage.setItem('ide-zoom-level', '1');
+          localStorage.setItem('ide-zoom-version', '2');
+        }
+        document.documentElement.style.zoom = zoom;
       } catch {}
     </script>
     <div id="root"></div>

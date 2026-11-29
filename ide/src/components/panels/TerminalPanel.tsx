@@ -77,9 +77,9 @@ export const TerminalPanel: React.FC = () => {
       const term = new Terminal({
         cursorBlink: true,
         cursorStyle: 'bar',
-        fontFamily: "Consolas, 'Courier New', monospace",
-        fontSize: 13,
-        lineHeight: 1.35,
+        fontFamily: "'Cascadia Code', 'Cascadia Mono', Consolas, 'Courier New', monospace",
+        fontSize: 14,
+        lineHeight: 1.4,
         allowTransparency: true,
         scrollback: 10000,
         theme: theme === 'darcula'
@@ -409,28 +409,28 @@ export const TerminalPanel: React.FC = () => {
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
-          padding: '3px 8px',
+          padding: '4px 10px',
           borderBottom: '1px solid var(--border-secondary)',
           backgroundColor: 'var(--bg-panel)',
           userSelect: 'none',
-          fontSize: '11px',
-          height: '32px',
+          fontSize: '12px',
+          height: '34px',
         }}
       >
         {/* Left: Terminal Shell Selector & Tab Bar */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', overflow: 'hidden' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '4px', color: 'var(--text-secondary)' }}>
-            <TerminalIcon size={13} color="var(--accent-primary)" />
-            <span style={{ fontWeight: 700, letterSpacing: '0.4px', textTransform: 'uppercase' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', overflow: 'hidden' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '5px', color: 'var(--text-secondary)' }}>
+            <TerminalIcon size={14} color="var(--accent-primary)" />
+            <span style={{ fontWeight: 700, letterSpacing: '0.5px', textTransform: 'uppercase' }}>
               TERMINAL
             </span>
             {ptyAvailable === true && (
-              <span title="Native ConPTY pseudo-terminal active" style={{ color: 'var(--success)', fontSize: '9px' }}>
+              <span title="Native ConPTY pseudo-terminal active" style={{ color: 'var(--success)', fontSize: '10px', fontWeight: 600 }}>
                 PTY
               </span>
             )}
             {ptyAvailable === false && (
-              <span title="Using native process fallback until node-pty is rebuilt" style={{ color: 'var(--warning)', fontSize: '9px' }}>
+              <span title="Using native process fallback until node-pty is rebuilt" style={{ color: 'var(--warning)', fontSize: '10px', fontWeight: 600 }}>
                 PIPE
               </span>
             )}

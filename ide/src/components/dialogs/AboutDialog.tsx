@@ -26,39 +26,39 @@ export const AboutDialog: React.FC = () => {
     >
       <div
         style={{
-          width: '420px',
+          width: '480px',
           backgroundColor: 'var(--bg-sidebar)',
           border: '1px solid var(--border-primary)',
           borderRadius: 'var(--radius-medium)',
-          boxShadow: '0 8px 32px rgba(0, 0, 0, 0.6)',
-          padding: '24px',
+          boxShadow: '0 12px 40px rgba(0, 0, 0, 0.6)',
+          padding: '28px',
           display: 'flex',
           flexDirection: 'column',
           alignItems: 'center',
           textAlign: 'center',
-          gap: '12px',
+          gap: '14px',
         }}
         onClick={(e) => e.stopPropagation()}
         className="animate-fadeIn"
       >
         <div
           style={{
-            width: '48px',
-            height: '48px',
-            borderRadius: '12px',
+            width: '54px',
+            height: '54px',
+            borderRadius: '14px',
             backgroundColor: 'rgba(0, 122, 204, 0.15)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
           }}
         >
-          <Cpu size={28} color="var(--accent-primary)" />
+          <Cpu size={32} color="var(--accent-primary)" />
         </div>
 
-        <h3 style={{ fontSize: '18px', fontWeight: 600, color: 'var(--text-primary)' }}>
+        <h3 style={{ fontSize: '20px', fontWeight: 700, color: 'var(--text-primary)' }}>
           CircuitForge
         </h3>
-        <p style={{ fontSize: '12px', color: 'var(--text-secondary)', lineHeight: '1.4' }}>
+        <p style={{ fontSize: '13.5px', color: 'var(--text-secondary)', lineHeight: '1.5' }}>
           Universal embedded systems development workspace for boards, firmware, tools, debugging, and hardware analysis.
         </p>
 
@@ -68,23 +68,24 @@ export const AboutDialog: React.FC = () => {
             backgroundColor: 'var(--bg-main)',
             border: '1px solid var(--border-secondary)',
             borderRadius: 'var(--radius-small)',
-            padding: '10px',
-            fontSize: '11px',
-            color: 'var(--text-muted)',
+            padding: '14px',
+            fontSize: '12.5px',
+            lineHeight: '1.5',
+            color: 'var(--text-secondary)',
             textAlign: 'left',
             display: 'flex',
             flexDirection: 'column',
-            gap: '4px',
+            gap: '6px',
           }}
         >
-          <div>Version: 1.0.0</div>
-          <div>Build Engine: PlatformIO with incremental Turbo/Ninja engine</div>
-          <div>Frontend: React 18 + TypeScript + Monaco Editor (Real-Time HMR)</div>
-          <div>Desktop Runtime: Electron 33 + Hardware IPC Bridge</div>
-          <div>AI Agents & CLI: Claude Code, GitHub Copilot, Antigravity Integrated</div>
+          <div><strong style={{ color: 'var(--text-primary)' }}>Version:</strong> 1.0.0</div>
+          <div><strong style={{ color: 'var(--text-primary)' }}>Build Engine:</strong> PlatformIO with incremental Turbo/Ninja engine</div>
+          <div><strong style={{ color: 'var(--text-primary)' }}>Frontend:</strong> React 18 + TypeScript + Monaco Editor (Real-Time HMR)</div>
+          <div><strong style={{ color: 'var(--text-primary)' }}>Desktop Runtime:</strong> Electron 33 + Hardware IPC Bridge</div>
+          <div><strong style={{ color: 'var(--text-primary)' }}>AI Agents &amp; CLI:</strong> Claude Code, GitHub Copilot, Antigravity Integrated</div>
         </div>
 
-        <Button variant="primary" style={{ width: '100%', marginTop: '8px' }} onClick={() => setAboutModalOpen(false)}>
+        <Button variant="primary" style={{ width: '100%', marginTop: '10px', height: '36px', fontSize: '13.5px' }} onClick={() => setAboutModalOpen(false)}>
           Close
         </Button>
       </div>

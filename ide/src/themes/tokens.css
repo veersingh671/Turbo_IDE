@@ -1,21 +1,36 @@
 :root {
-  /* Layout Dimensions */
-  --activity-width: 48px;
-  --sidebar-width: 250px;
-  --sidebar-min-width: 170px;
-  --sidebar-max-width: 450px;
+  /* Layout Dimensions - Modern, well-proportioned IDE metrics */
+  --activity-width: 52px;
+  --sidebar-width: 280px;
+  --sidebar-min-width: 200px;
+  --sidebar-max-width: 540px;
 
-  --titlebar-height: 40px;
-  --editor-tabs-height: 35px;
-  --statusbar-height: 22px;
+  --titlebar-height: 44px;
+  --editor-tabs-height: 38px;
+  --statusbar-height: 26px;
 
-  --panel-default-height: 220px;
-  --panel-min-height: 100px;
+  --panel-default-height: 260px;
+  --panel-min-height: 120px;
+
+  /* Typography Scale */
+  --ui-font-size: 14px;
+  --ui-font-size-xs: 11px;
+  --ui-font-size-sm: 12.5px;
+  --ui-font-size-base: 13.5px;
+  --ui-font-size-md: 14.5px;
+  --ui-font-size-lg: 16px;
+  --ui-font-size-xl: 19px;
+
+  /* Item and control heights */
+  --row-height-tree: 26px;
+  --row-height-list: 28px;
+  --input-height: 30px;
+  --button-height: 30px;
 
   /* Borders and corners */
   --border-width: 1px;
-  --radius-small: 5px;
-  --radius-medium: 9px;
+  --radius-small: 6px;
+  --radius-medium: 10px;
   --radius-large: 14px;
 
   /* Spacing */
@@ -28,7 +43,7 @@
 
   /* Font Families */
   --font-ui: 'Segoe UI', -apple-system, BlinkMacSystemFont, Arial, sans-serif;
-  --font-code: Consolas, 'Courier New', monospace;
+  --font-code: 'Cascadia Code', 'Cascadia Mono', Consolas, 'Courier New', monospace;
   --shadow-panel: 0 18px 50px rgba(0, 0, 0, 0.18);
   --accent-glow: rgba(0, 120, 212, 0.24);
 }

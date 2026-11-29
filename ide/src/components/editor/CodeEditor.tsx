@@ -6,6 +6,8 @@ import { Code2, FolderOpen, Rocket, TerminalSquare, Wrench } from 'lucide-react'
 import { useAppStore } from '../../stores/appStore';
 import { useProjectStore } from '../../stores/projectStore';
 
+const getMonacoTheme = (theme: string) => theme === 'light' || theme === 'solarized' ? 'light' : theme === 'darcula' ? 'darcula' : 'vs-dark';
+
 export const CodeEditor: React.FC = () => {
   const { openFiles, activeFilePath, updateFileContent, setCursorPosition } = useEditorStore();
   const { theme, editorFontSize, editorLineHeight, minimap, lineNumbers, wordWrap, tabSize } = useSettingsStore();
@@ -55,7 +57,7 @@ export const CodeEditor: React.FC = () => {
         'editorSuggestWidget.highlightForeground': '#CC8242',
       },
     });
-    monaco.editor.setTheme(theme === 'darcula' ? 'darcula' : theme === 'dark' ? 'vs-dark' : 'light');
+    monaco.editor.setTheme(getMonacoTheme(theme));
 
     // Listen to cursor position changes to update status bar
     editor.onDidChangeCursorPosition((e) => {
@@ -69,7 +71,7 @@ export const CodeEditor: React.FC = () => {
   useEffect(() => {
     if (!monacoRef.current) return;
     const monaco = monacoRef.current;
-    monaco.editor.setTheme(theme === 'darcula' ? 'darcula' : theme === 'dark' ? 'vs-dark' : 'light');
+    monaco.editor.setTheme(getMonacoTheme(theme));
   }, [theme]);
 
   if (!activeFile) {
@@ -84,14 +86,14 @@ export const CodeEditor: React.FC = () => {
           height: '100%',
           backgroundColor: 'var(--bg-main)',
           color: 'var(--text-muted)',
-          gap: '18px',
+          gap: '22px',
         }}
       >
         <div className="welcome-mark"
           style={{
-            width: '68px',
-            height: '68px',
-            borderRadius: '12px',
+            width: '78px',
+            height: '78px',
+            borderRadius: '16px',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
@@ -99,33 +101,33 @@ export const CodeEditor: React.FC = () => {
             border: '1px solid var(--border-primary)',
           }}
         >
-          <Code2 size={36} color="#569CD6" strokeWidth={1.5} />
+          <Code2 size={40} color="#569CD6" strokeWidth={1.6} />
         </div>
         <div className="welcome-copy" style={{ textAlign: 'center' }}>
-          <div style={{ fontSize: '22px', fontWeight: 700, color: 'var(--text-primary)', marginBottom: '6px' }}>Build something real.</div>
-          <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>Your embedded workspace is ready when you are.</div>
+          <div style={{ fontSize: '26px', fontWeight: 700, color: 'var(--text-primary)', marginBottom: '8px', letterSpacing: '-0.02em' }}>Build something real.</div>
+          <div style={{ fontSize: '14px', color: 'var(--text-secondary)' }}>Your embedded workspace is ready when you are.</div>
         </div>
-        <div className="welcome-actions" style={{ display: 'flex', gap: '8px' }}>
+        <div className="welcome-actions" style={{ display: 'flex', gap: '12px' }}>
           <button
             onClick={() => setNewProjectModalOpen(true)}
             className="welcome-primary-action"
-            style={{ padding: '8px 14px', borderRadius: '7px', background: 'var(--accent-primary)', color: '#fff', fontSize: '12px' }}
+            style={{ padding: '9px 18px', borderRadius: '8px', background: 'var(--accent-primary)', color: '#fff', fontSize: '13.5px', fontWeight: 600 }}
           >
-            <Rocket size={14} />
+            <Rocket size={16} />
             New Project
           </button>
           <button
             onClick={openProjectFolder}
             className="welcome-secondary-action"
-            style={{ padding: '8px 14px', borderRadius: '7px', background: 'var(--bg-hover)', color: 'var(--text-primary)', border: '1px solid var(--border-primary)', fontSize: '12px' }}
+            style={{ padding: '9px 18px', borderRadius: '8px', background: 'var(--bg-hover)', color: 'var(--text-primary)', border: '1px solid var(--border-primary)', fontSize: '13.5px', fontWeight: 600 }}
           >
-            <FolderOpen size={14} />
+            <FolderOpen size={16} />
             Open Folder
           </button>
         </div>
         <div className="welcome-shortcuts">
-          <span><Wrench size={13} /> Verify &amp; upload firmware</span>
-          <span><TerminalSquare size={13} /> Monitor serial output</span>
+          <span><Wrench size={14} /> Verify &amp; upload firmware</span>
+          <span><TerminalSquare size={14} /> Monitor serial output</span>
         </div>
       </div>
     );
@@ -137,7 +139,7 @@ export const CodeEditor: React.FC = () => {
         height="100%"
         language={activeFile.language || 'cpp'}
         value={activeFile.content}
-        theme={theme === 'darcula' ? 'darcula' : theme === 'dark' ? 'vs-dark' : 'light'}
+        theme={getMonacoTheme(theme)}
         onMount={handleEditorDidMount}
         onChange={(val) => {
           if (val !== undefined && activeFile) {

@@ -4,6 +4,7 @@ import { ThemeMode } from '../types/workbench';
 interface SettingsStore {
   theme: ThemeMode;
   uiFontSize: number;
+  uiZoomLevel: number;
   editorFontSize: number;
   editorLineHeight: number;
   minimap: boolean;
@@ -14,6 +15,9 @@ interface SettingsStore {
   formatOnSave: boolean;
   defaultBaudRate: number;
   setTheme: (theme: ThemeMode) => void;
+  setUiFontSize: (size: number) => void;
+  setUiZoom: (zoom: number) => void;
+  resetFontSizes: () => void;
   setEditorFontSize: (size: number) => void;
   setMinimap: (enabled: boolean) => void;
   setLineNumbers: (enabled: boolean) => void;
@@ -27,7 +31,12 @@ export const useSettingsStore = create<SettingsStore>((set) => ({
       ? ((localStorage.getItem('ide-theme') || 'dark') as ThemeMode)
       : 'dark'
   ),
-  uiFontSize: 13,
+  uiFontSize: localStorage.getItem('ide-ui-font-size-version') === '2'
+    ? Math.max(12, Math.min(22, Number(localStorage.getItem('ide-ui-font-size')) || 14))
+    : 14,
+  uiZoomLevel: localStorage.getItem('ide-zoom-version') === '2'
+    ? Number(localStorage.getItem('ide-zoom-level')) || 1
+    : 1,
   editorFontSize: 14,
   editorLineHeight: 22,
   minimap: true,
@@ -46,6 +55,31 @@ export const useSettingsStore = create<SettingsStore>((set) => ({
     set({ theme });
   },
 
+  setUiFontSize: (uiFontSize) => {
+    const clampedSize = Math.max(12, Math.min(22, uiFontSize));
+    localStorage.setItem('ide-ui-font-size', String(clampedSize));
+    localStorage.setItem('ide-ui-font-size-version', '2');
+    document.documentElement.style.setProperty('--ui-font-size', `${clampedSize}px`);
+    document.documentElement.style.setProperty('--ui-scale', String(clampedSize / 14));
+    set({ uiFontSize: clampedSize });
+  },
+  setUiZoom: (zoom) => {
+    const clamped = Math.max(0.7, Math.min(2.0, Math.round(zoom * 100) / 100));
+    localStorage.setItem('ide-zoom-level', String(clamped));
+    localStorage.setItem('ide-zoom-version', '2');
+    (document.documentElement.style as any).zoom = String(clamped);
+    set({ uiZoomLevel: clamped });
+  },
+  resetFontSizes: () => {
+    localStorage.removeItem('ide-ui-font-size');
+    localStorage.removeItem('ide-ui-font-size-version');
+    localStorage.setItem('ide-zoom-level', '1');
+    localStorage.setItem('ide-zoom-version', '2');
+    (document.documentElement.style as any).zoom = '1';
+    document.documentElement.style.setProperty('--ui-font-size', '14px');
+    document.documentElement.style.setProperty('--ui-scale', '1');
+    set({ uiFontSize: 14, editorFontSize: 14, uiZoomLevel: 1 });
+  },
   setEditorFontSize: (editorFontSize) => set({ editorFontSize }),
   setMinimap: (minimap) => set({ minimap }),
   setLineNumbers: (lineNumbers) => set({ lineNumbers }),

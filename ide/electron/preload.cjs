@@ -81,6 +81,8 @@ contextBridge.exposeInMainWorld('ideBackend', {
   installLibrary: (lib) => ipcRenderer.invoke('library:install', lib),
   windowMinimize: () => ipcRenderer.send('window:minimize'),
   windowMaximize: () => ipcRenderer.send('window:maximize'),
+  windowResize: (widthDelta, heightDelta) => ipcRenderer.send('window:resize', { widthDelta, heightDelta }),
+  windowResetSize: () => ipcRenderer.send('window:reset-size'),
   windowClose: () => ipcRenderer.send('window:close'),
 
   github: {

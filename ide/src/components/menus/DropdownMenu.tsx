@@ -36,12 +36,14 @@ export const DropdownMenu: React.FC<DropdownMenuProps> = ({ label, items }) => {
       <button
         onClick={() => setIsOpen(!isOpen)}
         style={{
-          padding: '2px 8px',
-          fontSize: '12px',
+          padding: '4px 10px',
+          fontSize: '13px',
           color: isOpen ? 'var(--text-primary)' : 'var(--text-secondary)',
           backgroundColor: isOpen ? 'var(--bg-hover)' : 'transparent',
           borderRadius: 'var(--radius-small)',
-          height: '24px',
+          height: '28px',
+          display: 'inline-flex',
+          alignItems: 'center',
           transition: 'all 120ms ease',
         }}
         onMouseEnter={(e) => {
@@ -58,15 +60,15 @@ export const DropdownMenu: React.FC<DropdownMenuProps> = ({ label, items }) => {
         <div
           style={{
             position: 'absolute',
-            top: '28px',
+            top: '32px',
             left: '0px',
-            minWidth: '200px',
+            minWidth: '220px',
             backgroundColor: 'var(--bg-sidebar)',
             border: '1px solid var(--border-primary)',
-            boxShadow: '0 4px 12px rgba(0, 0, 0, 0.4)',
+            boxShadow: '0 6px 20px rgba(0, 0, 0, 0.45)',
             borderRadius: 'var(--radius-small)',
             zIndex: 1000,
-            padding: '4px 0',
+            padding: '5px 0',
           }}
           className="animate-fadeIn"
         >
@@ -97,8 +99,8 @@ export const DropdownMenu: React.FC<DropdownMenuProps> = ({ label, items }) => {
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'space-between',
-                  padding: '5px 12px',
-                  fontSize: '12px',
+                  padding: '6px 14px',
+                  fontSize: '13px',
                   color: item.disabled ? 'var(--text-disabled)' : 'var(--text-primary)',
                   backgroundColor: 'transparent',
                   cursor: item.disabled ? 'not-allowed' : 'pointer',
@@ -113,7 +115,7 @@ export const DropdownMenu: React.FC<DropdownMenuProps> = ({ label, items }) => {
               >
                 <span>{item.label}</span>
                 {item.shortcut && (
-                  <span style={{ fontSize: '11px', color: 'var(--text-muted)', marginLeft: '16px' }}>
+                  <span style={{ fontSize: '11.5px', color: 'var(--text-muted)', marginLeft: '16px' }}>
                     {item.shortcut}
                   </span>
                 )}

@@ -3,12 +3,17 @@ import { useAppStore } from '../../stores/appStore';
 import { useSettingsStore } from '../../stores/settingsStore';
 import { Settings, X, Palette, Code, Radio, Github, Cloud } from 'lucide-react';
 import { Button } from '../common/Button';
+import { THEME_DEFINITIONS } from '../../themes/themeRegistry';
 
 export const SettingsModal: React.FC = () => {
   const { settingsModalOpen, setSettingsModalOpen } = useAppStore();
   const {
     theme,
     setTheme,
+    uiFontSize,
+    setUiFontSize,
+    uiZoomLevel,
+    setUiZoom,
     editorFontSize,
     setEditorFontSize,
     minimap,
@@ -19,18 +24,10 @@ export const SettingsModal: React.FC = () => {
     setWordWrap,
     autoSave,
     setAutoSave,
+    resetFontSizes,
   } = useSettingsStore();
 
   const [activeCategory, setActiveCategory] = useState<'appearance' | 'editor' | 'serial'>('appearance');
-
-  const themes = [
-    { id: 'dark' as const, name: 'Dark Modern', note: 'Deep blue surfaces', swatches: ['#11151b', '#0d1117', '#36a3ff'] },
-    { id: 'light' as const, name: 'Light Modern', note: 'Bright workspace', swatches: ['#ffffff', '#f3f3f3', '#007acc'] },
-    { id: 'darcula' as const, name: 'Darcula', note: 'Classic IDE contrast', swatches: ['#242424', '#313131', '#0c7d9d'] },
-    { id: 'midnight' as const, name: 'Midnight', note: 'Low-light navy', swatches: ['#0b1020', '#111936', '#8b9cff'] },
-    { id: 'nord' as const, name: 'Nord', note: 'Cool blue-gray', swatches: ['#2e3440', '#3b4252', '#88c0d0'] },
-    { id: 'monokai' as const, name: 'Monokai', note: 'High-contrast color', swatches: ['#272822', '#1e1f1c', '#a6e22e'] },
-  ];
 
   if (!settingsModalOpen) return null;
 
@@ -161,7 +158,7 @@ export const SettingsModal: React.FC = () => {
                 <div>
                   <div className="settings-section-title">Color Theme</div>
                   <div className="theme-options" role="radiogroup" aria-label="Color Theme">
-                    {themes.map((option) => (
+                    {THEME_DEFINITIONS.map((option) => (
                       <button
                         key={option.id}
                         className={`theme-option ${theme === option.id ? 'is-selected' : ''}`}
@@ -183,17 +180,66 @@ export const SettingsModal: React.FC = () => {
                 </div>
 
                 <div>
-                  <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '6px' }}>
+                  <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, marginBottom: '6px' }}>
+                    Interface Zoom Scale ({Math.round((uiZoomLevel || 1) * 100)}%)
+                  </label>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                    <select
+                      value={String(uiZoomLevel || 1)}
+                      onChange={(e) => setUiZoom(Number(e.target.value))}
+                      style={{ width: '150px', height: '30px' }}
+                    >
+                      <option value="0.9">90% (Compact)</option>
+                      <option value="1">100% (Default)</option>
+                      <option value="1.1">110%</option>
+                      <option value="1.15">115%</option>
+                      <option value="1.2">120% (Comfortable)</option>
+                      <option value="1.25">125% (Large)</option>
+                    </select>
+                    <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
+                      Adjust entire IDE scale (Ctrl + / Ctrl - / Ctrl 0)
+                    </span>
+                  </div>
+                </div>
+
+                <div>
+                  <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, marginBottom: '6px' }}>
+                    Interface Font Size ({uiFontSize}px)
+                  </label>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                    <input
+                      type="number"
+                      min={12}
+                      max={22}
+                      value={uiFontSize}
+                      onChange={(e) => setUiFontSize(Number(e.target.value))}
+                      style={{ width: '90px' }}
+                    />
+                    <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
+                      Base font size for menus and tree items
+                    </span>
+                  </div>
+                </div>
+
+                <div>
+                  <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, marginBottom: '6px' }}>
                     Interface Font
                   </label>
                   <input type="text" readOnly value="Segoe UI" style={{ width: '220px', opacity: 0.8 }} />
                 </div>
                 <div>
-                  <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '6px' }}>
+                  <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, marginBottom: '6px' }}>
                     Code Font
                   </label>
                   <input type="text" readOnly value="Consolas, Courier New" style={{ width: '220px', opacity: 0.8 }} />
                 </div>
+                <button
+                  type="button"
+                  onClick={resetFontSizes}
+                  style={{ alignSelf: 'flex-start', color: 'var(--accent-primary)', fontSize: '13px', fontWeight: 500, padding: '4px 0', cursor: 'pointer' }}
+                >
+                  Reset scale to 100% & font size to default (14px)
+                </button>
               </div>
             )}
 

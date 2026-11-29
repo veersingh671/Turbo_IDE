@@ -12,6 +12,8 @@ const SerialService = require('./serialService.cjs');
 
 const execAsync = util.promisify(exec);
 
+const UI_ZOOM_FACTOR = 1.0;
+
 let mainWindow = null;
 let currentWorkspacePath = path.resolve(__dirname, '..', '..');
 
@@ -127,20 +129,21 @@ function createWindow() {
       sandbox: false,
     },
   });
+  mainWindow.webContents.setZoomFactor(UI_ZOOM_FACTOR);
 
   const distPath = path.join(__dirname, '../dist/index.html');
   const isDev = process.env.NODE_ENV === 'development';
 
   // Automatically check if Vite HMR Dev Server is running for real-time live reloading
   const loadDevOrDist = () => {
-    const req = http.get('http://localhost:5173', (res) => {
-      mainWindow.loadURL('http://localhost:5173');
+    const req = http.get('http://127.0.0.1:5173', (res) => {
+      mainWindow.loadURL('http://127.0.0.1:5173');
     });
     req.on('error', () => {
       if (fs.existsSync(distPath)) {
         mainWindow.loadFile(distPath);
       } else {
-        mainWindow.loadURL('http://localhost:5173');
+        mainWindow.loadURL('http://127.0.0.1:5173');
       }
     });
     req.setTimeout(1200, () => {
@@ -148,13 +151,13 @@ function createWindow() {
       if (fs.existsSync(distPath)) {
         mainWindow.loadFile(distPath);
       } else {
-        mainWindow.loadURL('http://localhost:5173');
+        mainWindow.loadURL('http://127.0.0.1:5173');
       }
     });
   };
 
   if (isDev) {
-    mainWindow.loadURL('http://localhost:5173').catch(() => {
+    mainWindow.loadURL('http://127.0.0.1:5173').catch(() => {
       mainWindow.loadFile(distPath);
     });
   } else {
@@ -199,6 +202,24 @@ ipcMain.on('window:maximize', () => {
       mainWindow.maximize();
     }
   }
+});
+
+ipcMain.on('window:resize', (event, { widthDelta = 0, heightDelta = 0 } = {}) => {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  if (mainWindow.isMaximized()) mainWindow.unmaximize();
+  const [width, height] = mainWindow.getSize();
+  mainWindow.setSize(
+    Math.max(1000, Math.min(1920, width + Number(widthDelta))),
+    Math.max(650, Math.min(1200, height + Number(heightDelta))),
+    true
+  );
+});
+
+ipcMain.on('window:reset-size', () => {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  if (mainWindow.isMaximized()) mainWindow.unmaximize();
+  mainWindow.setSize(1280, 800, true);
+  mainWindow.center();
 });
 
 ipcMain.on('window:close', () => {

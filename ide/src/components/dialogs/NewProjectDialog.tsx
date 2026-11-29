@@ -50,47 +50,47 @@ export const NewProjectDialog: React.FC = () => {
     >
       <div
         style={{
-          width: '460px',
+          width: '520px',
           backgroundColor: 'var(--bg-sidebar)',
           border: '1px solid var(--border-primary)',
           borderRadius: 'var(--radius-medium)',
-          boxShadow: '0 8px 32px rgba(0, 0, 0, 0.6)',
-          padding: '20px',
+          boxShadow: '0 12px 40px rgba(0, 0, 0, 0.6)',
+          padding: '24px',
           display: 'flex',
           flexDirection: 'column',
-          gap: '16px',
+          gap: '18px',
         }}
         onClick={(e) => e.stopPropagation()}
         className="animate-fadeIn"
       >
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <FolderGit2 size={18} color="var(--accent-primary)" />
-            <span style={{ fontSize: '16px', fontWeight: 600 }}>Create Embedded Project</span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+            <FolderGit2 size={22} color="var(--accent-primary)" />
+            <span style={{ fontSize: '18px', fontWeight: 700 }}>Create Embedded Project</span>
           </div>
-          <button onClick={() => setNewProjectModalOpen(false)} style={{ color: 'var(--text-muted)' }}>
-            <X size={16} />
+          <button onClick={() => setNewProjectModalOpen(false)} style={{ color: 'var(--text-muted)', cursor: 'pointer', padding: '4px' }}>
+            <X size={18} />
           </button>
         </div>
 
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
           <div>
-            <label style={{ display: 'block', fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '4px' }}>
+            <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '6px' }}>
               Project Name
             </label>
             <input
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              style={{ width: '100%' }}
+              style={{ width: '100%', height: '32px', fontSize: '13.5px' }}
             />
           </div>
 
           <div>
-            <label style={{ display: 'block', fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '4px' }}>
+            <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '6px' }}>
               Microcontroller Board
             </label>
-            <select value={board} onChange={(e) => setBoard(e.target.value)} style={{ width: '100%' }}>
+            <select value={board} onChange={(e) => setBoard(e.target.value)} style={{ width: '100%', height: '32px', fontSize: '13.5px' }}>
               <option value="esp32dev">ESP32 Dev Module (Espressif)</option>
               <option value="esp32-s3-devkitc-1">ESP32-S3 DevKitC-1</option>
               <option value="nodemcu32s">NodeMCU-32S (ESP32)</option>
@@ -104,10 +104,10 @@ export const NewProjectDialog: React.FC = () => {
           </div>
 
           <div>
-            <label style={{ display: 'block', fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '4px' }}>
+            <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '6px' }}>
               Development Framework
             </label>
-            <select value={framework} onChange={(e) => setFramework(e.target.value)} style={{ width: '100%' }}>
+            <select value={framework} onChange={(e) => setFramework(e.target.value)} style={{ width: '100%', height: '32px', fontSize: '13.5px' }}>
               <option value="Arduino">Arduino Core Framework</option>
               <option value="ESP-IDF">Espressif IoT Development Framework (ESP-IDF)</option>
               <option value="Baremetal">Bare-metal CMSIS / LLVM</option>
@@ -115,10 +115,10 @@ export const NewProjectDialog: React.FC = () => {
           </div>
 
           <div>
-            <label style={{ display: 'block', fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '4px' }}>
+            <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '6px' }}>
               Starter Template
             </label>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
               {[
                 ['blank', 'Blank Project'],
                 ['blink', 'LED Blink'],
@@ -132,13 +132,15 @@ export const NewProjectDialog: React.FC = () => {
                   type="button"
                   onClick={() => setTemplate(value)}
                   style={{
-                    padding: '8px',
+                    padding: '10px',
                     textAlign: 'left',
                     borderRadius: 'var(--radius-small)',
                     border: template === value ? '1px solid var(--accent-primary)' : '1px solid var(--border-primary)',
                     backgroundColor: template === value ? 'rgba(33, 150, 243, 0.12)' : 'var(--bg-main)',
                     color: 'var(--text-primary)',
-                    fontSize: '11px',
+                    fontSize: '12.5px',
+                    fontWeight: 500,
+                    cursor: 'pointer',
                   }}
                 >
                   {label}
@@ -148,11 +150,11 @@ export const NewProjectDialog: React.FC = () => {
           </div>
         </div>
 
-        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '8px' }}>
-          <Button variant="secondary" onClick={() => setNewProjectModalOpen(false)}>
+        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '8px' }}>
+          <Button variant="secondary" onClick={() => setNewProjectModalOpen(false)} style={{ height: '34px', fontSize: '13px' }}>
             Cancel
           </Button>
-          <Button variant="primary" onClick={handleCreate}>
+          <Button variant="primary" onClick={handleCreate} style={{ height: '34px', fontSize: '13px' }}>
             Create Project
           </Button>
         </div>

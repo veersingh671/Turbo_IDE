@@ -42,7 +42,7 @@ export const Workbench: React.FC = () => {
         <PanelGroup direction="horizontal" style={{ flex: 1, minWidth: 0 }}>
           {sidebarVisible && (
             <>
-              <Panel defaultSize={20} minSize={15} maxSize={35}>
+              <Panel defaultSize={24} minSize={18} maxSize={42}>
                 <SideBar />
               </Panel>
               <PanelResizeHandle

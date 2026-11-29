@@ -32,17 +32,17 @@ export const EditorArea: React.FC = () => {
           style={{
             backgroundColor: 'rgba(0, 191, 165, 0.12)',
             borderBottom: '1px solid rgba(0, 191, 165, 0.25)',
-            padding: '6px 14px',
+            padding: '8px 16px',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
-            fontSize: '12px',
+            fontSize: '13px',
             color: 'var(--text-primary)',
             flexShrink: 0,
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <Sparkles size={14} color="#00bfa5" />
+            <Sparkles size={16} color="#00bfa5" />
             <span>
               <strong>Arduino Sketch (.ino) detected:</strong> Convert to auto-resolve libraries, generate C++ headers, and compile.
             </span>
@@ -53,9 +53,9 @@ export const EditorArea: React.FC = () => {
               backgroundColor: '#00bfa5',
               color: '#fff',
               border: 'none',
-              borderRadius: '4px',
-              padding: '4px 12px',
-              fontSize: '11px',
+              borderRadius: '5px',
+              padding: '5px 14px',
+              fontSize: '12px',
               fontWeight: 600,
               cursor: 'pointer',
               display: 'flex',
@@ -64,7 +64,7 @@ export const EditorArea: React.FC = () => {
               boxShadow: '0 2px 6px rgba(0, 191, 165, 0.3)',
             }}
           >
-            <Cpu size={13} />
+            <Cpu size={14} />
             Convert Sketch & Add Libraries
           </button>
         </div>
@@ -73,25 +73,25 @@ export const EditorArea: React.FC = () => {
       {activeFilePath && !isSketchOverview && (
         <div
           style={{
-            height: '24px',
+            height: '26px',
             flexShrink: 0,
             display: 'flex',
             alignItems: 'center',
-            gap: '3px',
-            padding: '0 12px',
-            borderBottom: '1px solid rgba(128, 128, 128, 0.08)',
+            gap: '4px',
+            padding: '0 14px',
+            borderBottom: '1px solid rgba(128, 128, 128, 0.1)',
             backgroundColor: 'var(--bg-main)',
             color: 'var(--text-muted)',
-            fontSize: '11px',
+            fontSize: '12px',
             overflow: 'hidden',
           }}
         >
           {parts.map((part, index) => (
             <React.Fragment key={`${part}-${index}`}>
-              {index > 0 && <ChevronRight size={10} strokeWidth={1.5} />}
+              {index > 0 && <ChevronRight size={12} strokeWidth={1.5} />}
               {index === parts.length - 1 ? (
-                <span style={{ display: 'flex', alignItems: 'center', gap: '5px', color: 'var(--text-secondary)' }}>
-                  <FileCode2 size={12} color="#569CD6" />
+                <span style={{ display: 'flex', alignItems: 'center', gap: '6px', color: 'var(--text-secondary)' }}>
+                  <FileCode2 size={14} color="#569CD6" />
                   {part}
                 </span>
               ) : (

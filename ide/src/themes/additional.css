@@ -1,0 +1,34 @@
+/* Extended palettes. Keep component styling token-based so every surface follows the selected theme. */
+[data-theme="abyss"] {
+  color-scheme: dark;
+  --bg-main: #0b1220; --bg-sidebar: #07101b; --bg-activity: #050b13; --bg-panel: #0a1726;
+  --bg-titlebar: #07101b; --bg-editor-tab: #07101b; --bg-editor-active: #0b1220;
+  --bg-hover: #12263c; --bg-selected: #173a59; --bg-input: #102238;
+  --border-primary: #23415c; --border-secondary: #162d44; --border-focus: #4cc9f0;
+  --text-primary: #e5f5ff; --text-secondary: #a4c0d1; --text-muted: #708da1; --text-disabled: #4d687c;
+  --accent-primary: #4cc9f0; --accent-hover: #79dcfa; --accent-active: #2a9fc7;
+  --success: #72e0a0; --warning: #f7d774; --error: #ff7e8b; --info: #4cc9f0;
+  --accent-glow: rgba(76, 201, 240, 0.24);
+}
+[data-theme="solarized"] {
+  color-scheme: light;
+  --bg-main: #fdf6e3; --bg-sidebar: #eee8d5; --bg-activity: #e7dfc9; --bg-panel: #f5efdc;
+  --bg-titlebar: #eee8d5; --bg-editor-tab: #e7dfc9; --bg-editor-active: #fdf6e3;
+  --bg-hover: #e1d9c4; --bg-selected: #c9dce3; --bg-input: #fffaf0;
+  --border-primary: #c8c0ad; --border-secondary: #ddd5c1; --border-focus: #268bd2;
+  --text-primary: #586e75; --text-secondary: #657b83; --text-muted: #829496; --text-disabled: #a9b5b3;
+  --accent-primary: #268bd2; --accent-hover: #1976b7; --accent-active: #12679f;
+  --success: #859900; --warning: #b58900; --error: #dc322f; --info: #2aa198;
+  --accent-glow: rgba(38, 139, 210, 0.18);
+}
+[data-theme="forest"] {
+  color-scheme: dark;
+  --bg-main: #17211b; --bg-sidebar: #101813; --bg-activity: #0b120e; --bg-panel: #142019;
+  --bg-titlebar: #101813; --bg-editor-tab: #101813; --bg-editor-active: #17211b;
+  --bg-hover: #22372a; --bg-selected: #2b4b37; --bg-input: #1d3024;
+  --border-primary: #365841; --border-secondary: #263f2e; --border-focus: #7bd88f;
+  --text-primary: #e5f4e7; --text-secondary: #b4cbb8; --text-muted: #7f9b85; --text-disabled: #58715e;
+  --accent-primary: #7bd88f; --accent-hover: #a0eca9; --accent-active: #4eaf66;
+  --success: #7bd88f; --warning: #e7c873; --error: #f27b7b; --info: #82cfff;
+  --accent-glow: rgba(123, 216, 143, 0.22);
+}

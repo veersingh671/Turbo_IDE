@@ -18,22 +18,22 @@ export const EditorTab: React.FC<EditorTabProps> = ({ file, isActive }) => {
       style={{
         display: 'flex',
         alignItems: 'center',
-        gap: '6px',
-        padding: '0 12px',
+        gap: '8px',
+        padding: '0 14px',
         height: 'var(--editor-tabs-height)',
         backgroundColor: isActive ? 'var(--bg-editor-active)' : 'var(--bg-editor-tab)',
         color: isActive ? 'var(--text-primary)' : 'var(--text-secondary)',
         borderRight: '1px solid var(--border-secondary)',
         borderTop: 'none',
-        boxShadow: isActive ? 'inset 0 -1px 0 var(--accent-primary)' : 'none',
+        boxShadow: isActive ? 'inset 0 -2px 0 var(--accent-primary)' : 'none',
         cursor: 'pointer',
-        fontSize: '13px',
+        fontSize: '13.5px',
         userSelect: 'none',
         flexShrink: 0,
       }}
       className="transition-fast"
     >
-      <FileLanguageIcon fileName={file.name} size={14} />
+      <FileLanguageIcon fileName={file.name} size={15} />
       <span>{file.name}</span>
 
       {/* Dirty dot or Close button */}
@@ -42,9 +42,9 @@ export const EditorTab: React.FC<EditorTabProps> = ({ file, isActive }) => {
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
-          width: '16px',
-          height: '16px',
-          borderRadius: '2px',
+          width: '18px',
+          height: '18px',
+          borderRadius: '3px',
           marginLeft: '4px',
         }}
         onClick={(e) => {
@@ -57,7 +57,7 @@ export const EditorTab: React.FC<EditorTabProps> = ({ file, isActive }) => {
         {file.isDirty ? (
           <Circle size={8} fill="var(--text-primary)" color="var(--text-primary)" />
         ) : (
-          <X size={12} color="var(--text-muted)" />
+          <X size={13} color="var(--text-muted)" />
         )}
       </div>
     </div>
