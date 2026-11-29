@@ -52,11 +52,8 @@ export const TitleBar: React.FC = () => {
     startBuild,
     startUpload,
     cleanBuild,
-    convertInoSketch,
     restoreOriginalFirmware,
     openProjectFolder,
-    installZipLibrary,
-    installGitLibrary,
   } = useProjectStore();
 
   const {
@@ -72,7 +69,7 @@ export const TitleBar: React.FC = () => {
   const { remoteUrl, branch, push, pull, fetch, commit } = useGitStore();
   const resetBoard = useDeviceStore((state) => state.resetBoard);
   const { setActiveTab } = usePanelStore();
-  const { theme, setTheme } = useSettingsStore();
+  const { theme } = useSettingsStore();
 
   const fileMenuItems: MenuItemConfig[] = [
     {
@@ -129,68 +126,6 @@ export const TitleBar: React.FC = () => {
       action: () => setInoConverterModalOpen(true),
     },
     {
-      label: 'Convert Arduino .ino into Current Workspace',
-      action: async () => {
-        const res = await convertInoSketch({ asNewProject: false });
-        if (res && res.success) {
-          notificationService.success(
-            `Transpiled sketch into current workspace! ${res.prototypesExtracted} prototypes generated.`
-          );
-          await openFileFromDisk('src/main.cpp');
-        } else if (res && !res.canceled) {
-          notificationService.error(res.error || 'Conversion failed');
-        }
-      },
-    },
-    {
-      label: 'Convert Arduino .ino into New Project...',
-      action: async () => {
-        const res = await convertInoSketch({ asNewProject: true });
-        if (res && res.success) {
-          notificationService.success(
-            `Created standalone project "${res.projectName}" for ${res.boardProfile?.name || 'ESP32'}!`
-          );
-          await openFileFromDisk('src/main.cpp');
-        } else if (res && !res.canceled) {
-          notificationService.error(res.error || 'Conversion failed');
-        }
-      },
-    },
-    {
-      label: 'Add .ZIP Library (Arduino standard)...',
-      action: async () => {
-        try {
-          const res = await installZipLibrary();
-          if (res && res.success) {
-            notificationService.success(`Installed library "${res.name}" v${res.version} into lib/!`);
-          } else if (res && !res.canceled) {
-            notificationService.error(res.error || 'Failed to install ZIP library');
-          }
-        } catch (e: any) {
-          notificationService.error(e.message);
-        }
-      },
-    },
-    {
-      label: 'Install Library from GitHub Link...',
-      action: async () => {
-        const url = window.prompt('Enter GitHub repository link (e.g. https://github.com/bblanchon/ArduinoJson):');
-        if (url && url.trim()) {
-          try {
-            const res = await installGitLibrary(url.trim());
-            if (res && res.success) {
-              notificationService.success(`Installed library "${res.name}" from GitHub!`);
-            } else {
-              notificationService.error(res?.error || 'Failed to install library from GitHub');
-            }
-          } catch (e: any) {
-            notificationService.error(e.message);
-          }
-        }
-      },
-    },
-    { isSeparator: true },
-    {
       label: 'Restore Original Multi-File Firmware',
       action: async () => {
         const res = await restoreOriginalFirmware();
@@ -202,8 +137,6 @@ export const TitleBar: React.FC = () => {
         }
       },
     },
-    { isSeparator: true },
-    { label: 'Clone from GitHub...', action: () => setGitModalOpen(true, 'clone') },
     { isSeparator: true },
     {
       label: 'Save',
@@ -304,12 +237,12 @@ export const TitleBar: React.FC = () => {
       },
     },
     {
-      label: 'Convert Arduino .ino Sketch...',
-      action: () => setInoConverterModalOpen(true),
-    },
-    {
       label: 'Clean Build Cache',
       action: cleanBuild,
+    },
+    {
+      label: 'Build Monitor',
+      action: () => { setActiveTab('build'); setBottomPanelVisible(true); },
     },
   ];
 
@@ -345,46 +278,6 @@ export const TitleBar: React.FC = () => {
       },
     },
     { isSeparator: true },
-    {
-      label: 'Run Turbo Build Task',
-      action: () => {
-        setActiveTab('terminal');
-        setBottomPanelVisible(true);
-        if (window.ideBackend?.terminal?.write) {
-          window.ideBackend.terminal.write('term-1', 'turbo-embed build\r\n');
-        }
-      },
-    },
-    {
-      label: 'Run Flash / Upload Task',
-      action: () => {
-        setActiveTab('terminal');
-        setBottomPanelVisible(true);
-        if (window.ideBackend?.terminal?.write) {
-          window.ideBackend.terminal.write('term-1', 'turbo-embed upload\r\n');
-        }
-      },
-    },
-    {
-      label: 'Run Serial Monitor',
-      action: () => {
-        setActiveTab('terminal');
-        setBottomPanelVisible(true);
-        if (window.ideBackend?.terminal?.write) {
-          window.ideBackend.terminal.write('term-1', 'turbo-embed monitor\r\n');
-        }
-      },
-    },
-    {
-      label: 'Run AetherForge Compiler (aetherforge build)',
-      action: () => {
-        setActiveTab('terminal');
-        setBottomPanelVisible(true);
-        if (window.ideBackend?.terminal?.write) {
-          window.ideBackend.terminal.write('term-1', 'aetherforge build\r\n');
-        }
-      },
-    },
     { isSeparator: true },
     {
       label: 'Launch Claude Code AI CLI',
@@ -440,6 +333,15 @@ export const TitleBar: React.FC = () => {
 
   const toolsMenuItems: MenuItemConfig[] = [
     {
+      label: 'Arduino Sketch Converter...',
+      action: () => setInoConverterModalOpen(true),
+    },
+    {
+      label: 'Library Manager',
+      action: () => { setActiveView('libraries'); setSidebarVisible(true); },
+    },
+    { isSeparator: true },
+    {
       label: `Board: "${boardConfig.board}"`,
       action: () => notificationService.info(`Board selected: ${boardConfig.board}`),
     },
@@ -448,10 +350,6 @@ export const TitleBar: React.FC = () => {
       action: () => notificationService.info(`Target port: ${boardConfig.port}`),
     },
     { isSeparator: true },
-    {
-      label: 'Toggle Theme',
-      action: () => setTheme(theme === 'dark' ? 'darcula' : theme === 'darcula' ? 'light' : 'dark'),
-    },
   ];
 
   const helpMenuItems: MenuItemConfig[] = [
@@ -529,9 +427,9 @@ export const TitleBar: React.FC = () => {
       </div>
 
       {/* Right: Arduino IDE Quick Action Buttons & Window Controls */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+      <div className="titlebar-actions" style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
         {/* Arduino IDE Quick-Action Buttons */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
+        <div className="build-actions" style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
           {/* 1. Arduino IDE Verify (Compile) Button */}
           <button
             onClick={() => {
@@ -613,6 +511,7 @@ export const TitleBar: React.FC = () => {
 
         {/* Board & Port Chip */}
         <div
+          className="board-chip"
           onClick={() => {
             setActiveView('boards');
             setSidebarVisible(true);
@@ -709,7 +608,7 @@ export const TitleBar: React.FC = () => {
           <span>Plotter</span>
         </button>
 
-        <div style={{ width: '1px', height: '18px', backgroundColor: 'var(--border-primary)', margin: '0 4px' }} />
+        <div className="titlebar-divider" style={{ width: '1px', height: '18px', backgroundColor: 'var(--border-primary)', margin: '0 4px' }} />
 
         {/* Panel Layout Controls */}
         <button
@@ -736,7 +635,7 @@ export const TitleBar: React.FC = () => {
           <PanelBottom size={15} />
         </button>
 
-        <div style={{ width: '1px', height: '18px', backgroundColor: 'var(--border-primary)', margin: '0 4px' }} />
+        <div className="titlebar-divider" style={{ width: '1px', height: '18px', backgroundColor: 'var(--border-primary)', margin: '0 4px' }} />
 
         {/* Window controls */}
         <div style={{ display: 'flex', alignItems: 'center', gap: '2px' }}>

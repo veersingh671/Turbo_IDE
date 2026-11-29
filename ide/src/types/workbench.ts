@@ -20,7 +20,7 @@ export type BottomPanelTab =
   | 'build'
   | 'debug';
 
-export type ThemeMode = 'dark' | 'light' | 'darcula';
+export type ThemeMode = 'dark' | 'light' | 'darcula' | 'midnight' | 'nord' | 'monokai';
 
 export interface CommandItem {
   id: string;

@@ -1,7 +1,8 @@
 import React from 'react';
-import { X, Circle, FileCode, Settings, FileText } from 'lucide-react';
+import { X, Circle } from 'lucide-react';
 import { EditorFile } from '../../types/editor';
 import { useEditorStore } from '../../stores/editorStore';
+import { FileLanguageIcon } from '../explorer/FileLanguageIcon';
 
 interface EditorTabProps {
   file: EditorFile;
@@ -10,12 +11,6 @@ interface EditorTabProps {
 
 export const EditorTab: React.FC<EditorTabProps> = ({ file, isActive }) => {
   const { setActiveFile, closeFile } = useEditorStore();
-
-  const getIcon = () => {
-    if (file.name.endsWith('.ini')) return <Settings size={13} color="#CCA700" />;
-    if (file.name.endsWith('.md')) return <FileText size={13} color="#9D9D9D" />;
-    return <FileCode size={13} color="#569CD6" />;
-  };
 
   return (
     <div
@@ -38,7 +33,7 @@ export const EditorTab: React.FC<EditorTabProps> = ({ file, isActive }) => {
       }}
       className="transition-fast"
     >
-      {getIcon()}
+      <FileLanguageIcon fileName={file.name} size={14} />
       <span>{file.name}</span>
 
       {/* Dirty dot or Close button */}

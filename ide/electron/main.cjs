@@ -36,17 +36,27 @@ function sendBuildLog(message) {
 function runPlatformIO(args, { onComplete } = {}) {
   const pioExe = resolvePlatformIOExecutable();
   return new Promise((resolve, reject) => {
+    let output = '';
     const proc = spawn(pioExe, args, {
       cwd: currentWorkspacePath,
       windowsHide: true,
     });
 
-    proc.stdout.on('data', (data) => sendBuildLog(data.toString()));
-    proc.stderr.on('data', (data) => sendBuildLog(data.toString()));
-    proc.on('error', reject);
+    proc.stdout.on('data', (data) => {
+      const text = data.toString();
+      output += text;
+      sendBuildLog(text);
+    });
+    proc.stderr.on('data', (data) => {
+      const text = data.toString();
+      output += text;
+      sendBuildLog(text);
+    });
+    proc.on('error', (error) => reject(new Error(`${error.message}${output ? `\n${output}` : ''}`)));
     proc.on('close', (code) => {
       if (code !== 0) {
-        reject(new Error(`PlatformIO exited with code ${code}`));
+        const details = output.trim();
+        reject(new Error(details || `PlatformIO exited with code ${code}`));
         return;
       }
       if (onComplete) onComplete();
@@ -203,8 +213,6 @@ function readDirectoryTree(dirPath, rootDir = dirPath, depth = 0) {
   const result = [];
 
   const IGNORED = new Set([
-    '.git',
-    '.pio',
     'node_modules',
     'dist',
     '.backup_firmware',
@@ -225,11 +233,15 @@ function readDirectoryTree(dirPath, rootDir = dirPath, depth = 0) {
     const relPath = path.relative(rootDir, fullPath).replace(/\\/g, '/');
 
     if (entry.isDirectory()) {
+      // Keep heavyweight tool folders visible like VS Code, but defer their contents.
+      const children = entry.name === '.git' || entry.name === '.pio'
+        ? []
+        : readDirectoryTree(fullPath, rootDir, depth + 1);
       result.push({
         name: entry.name,
         path: relPath,
         isDirectory: true,
-        children: readDirectoryTree(fullPath, rootDir, depth + 1),
+        children,
       });
     } else {
       result.push({
@@ -386,6 +398,53 @@ ipcMain.handle('fs:createFile', async (event, { path: filePath, initialContent =
   }
 });
 
+function resolveWorkspaceEntry(entryPath) {
+  const root = path.resolve(currentWorkspacePath);
+  const fullPath = path.resolve(root, entryPath || '');
+  if (fullPath !== root && !fullPath.startsWith(`${root}${path.sep}`)) {
+    throw new Error('Path must stay inside the active workspace');
+  }
+  return fullPath;
+}
+
+ipcMain.handle('fs:createDirectory', async (event, dirPath) => {
+  try {
+    const fullPath = resolveWorkspaceEntry(dirPath);
+    if (fs.existsSync(fullPath)) return { success: false, error: 'Folder already exists' };
+    fs.mkdirSync(fullPath, { recursive: true });
+    return { success: true, path: dirPath };
+  } catch (err) { return { success: false, error: err.message }; }
+});
+
+ipcMain.handle('fs:rename', async (event, { from, to }) => {
+  try {
+    const source = resolveWorkspaceEntry(from);
+    const target = resolveWorkspaceEntry(to);
+    if (!fs.existsSync(source)) return { success: false, error: 'Source does not exist' };
+    if (fs.existsSync(target)) return { success: false, error: 'A file or folder with that name already exists' };
+    fs.renameSync(source, target);
+    return { success: true, path: to };
+  } catch (err) { return { success: false, error: err.message }; }
+});
+
+ipcMain.handle('fs:delete', async (event, entryPath) => {
+  try {
+    const fullPath = resolveWorkspaceEntry(entryPath);
+    if (!fs.existsSync(fullPath)) return { success: false, error: 'Entry does not exist' };
+    if (fullPath === path.resolve(currentWorkspacePath)) return { success: false, error: 'Cannot delete the active workspace' };
+    fs.rmSync(fullPath, { recursive: true, force: true });
+    return { success: true };
+  } catch (err) { return { success: false, error: err.message }; }
+});
+
+ipcMain.handle('fs:reveal', async (event, entryPath) => {
+  try {
+    const fullPath = resolveWorkspaceEntry(entryPath);
+    shell.showItemInFolder(fullPath);
+    return { success: true };
+  } catch (err) { return { success: false, error: err.message }; }
+});
+
 ipcMain.handle('project:getCurrentPath', async () => {
   return currentWorkspacePath;
 });
@@ -465,32 +524,15 @@ ipcMain.handle('project:setBoard', async (event, boardConfig) => {
 ipcMain.handle('project:build', async (event, env) => {
   try {
     const selectedEnv = env || 'esp32dev';
-    if (selectedEnv !== 'esp32dev') {
-      sendBuildLog(`[CircuitForge] Using PlatformIO compatibility engine for environment: ${selectedEnv}`);
-      if (mainWindow && !mainWindow.isDestroyed()) {
-        mainWindow.webContents.send('project:build-progress', { pct: 10, stage: 'Resolving toolchain...' });
-      }
-      await runPlatformIO(['run', '-e', selectedEnv]);
-      if (mainWindow && !mainWindow.isDestroyed()) {
-        mainWindow.webContents.send('project:build-progress', { pct: 100, stage: 'Build Succeeded' });
-      }
-      return { success: true, env: selectedEnv };
+    sendBuildLog(`[CircuitForge] Building PlatformIO environment: ${selectedEnv}`);
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('project:build-progress', { pct: 10, stage: 'Resolving PlatformIO toolchain...' });
     }
-
-    const engine = new TurboEngine(currentWorkspacePath);
-    const result = await engine.build({
-      onLog: (msg) => {
-        if (mainWindow && !mainWindow.isDestroyed()) {
-          mainWindow.webContents.send('project:build-log', msg);
-        }
-      },
-      onProgress: (pct, stage) => {
-        if (mainWindow && !mainWindow.isDestroyed()) {
-          mainWindow.webContents.send('project:build-progress', { pct, stage });
-        }
-      },
-    });
-    return { success: true, ...result, env: env || 'esp32dev' };
+    await runPlatformIO(['run', '-e', selectedEnv]);
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('project:build-progress', { pct: 100, stage: 'Build Succeeded' });
+    }
+    return { success: true, env: selectedEnv };
   } catch (err) {
     if (mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.webContents.send('project:build-log', '[ERROR] ' + err.message);
@@ -512,32 +554,12 @@ ipcMain.handle('project:upload', async (event, { env, port }) => {
     }
 
     const selectedEnv = env || 'esp32dev';
-    if (selectedEnv !== 'esp32dev') {
-      sendBuildLog(`[CircuitForge] Uploading ${selectedEnv} with PlatformIO...`);
-      const args = ['run', '-e', selectedEnv, '-t', 'upload'];
-      if (uploadPort) args.push('--upload-port', uploadPort);
-      await runPlatformIO(args);
-      sendBuildLog('[CircuitForge] Upload completed successfully.');
-      return { success: true, env: selectedEnv, port: uploadPort };
-    }
-
-    if (!uploadPort) {
-      sendBuildLog('[CircuitForge] No upload port selected; asking PlatformIO to auto-detect the target.');
-      await runPlatformIO(['run', '-e', selectedEnv, '-t', 'upload']);
-      sendBuildLog('[CircuitForge] Upload completed successfully.');
-      return { success: true, env: selectedEnv };
-    }
-
-    const engine = new TurboEngine(currentWorkspacePath);
-    const result = await engine.upload({
-      port: uploadPort,
-      onLog: (msg) => {
-        if (mainWindow && !mainWindow.isDestroyed()) {
-          mainWindow.webContents.send('project:build-log', msg);
-        }
-      },
-    });
-    return { success: true, ...result };
+    sendBuildLog(`[CircuitForge] Uploading ${selectedEnv}${uploadPort ? ` to ${uploadPort}` : ''} with PlatformIO...`);
+    const args = ['run', '-e', selectedEnv, '-t', 'upload'];
+    if (uploadPort) args.push('--upload-port', uploadPort);
+    await runPlatformIO(args);
+    sendBuildLog(`[CircuitForge] Upload completed successfully${uploadPort ? ` on ${uploadPort}` : ''}.`);
+    return { success: true, env: selectedEnv, port: uploadPort };
   } catch (err) {
     if (mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.webContents.send('project:build-log', '[UPLOAD ERROR] ' + err.message);

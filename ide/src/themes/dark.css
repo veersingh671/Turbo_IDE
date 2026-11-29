@@ -3,21 +3,21 @@
   color-scheme: dark;
 
   /* Main backgrounds */
-  --bg-main: #1F1F1F;
-  --bg-sidebar: #181818;
-  --bg-activity: #181818;
-  --bg-panel: #181818;
-  --bg-titlebar: #181818;
-  --bg-editor-tab: #181818;
+  --bg-main: #11151b;
+  --bg-sidebar: #0d1117;
+  --bg-activity: #0b0f14;
+  --bg-panel: #10151c;
+  --bg-titlebar: #0d1117;
+  --bg-editor-tab: #0d1117;
   --bg-editor-active: #1F1F1F;
-  --bg-hover: #2A2D2E;
-  --bg-selected: #264F78;
-  --bg-input: #313131;
+  --bg-hover: #1b2633;
+  --bg-selected: #163653;
+  --bg-input: #18212b;
 
   /* Borders */
-  --border-primary: #3C3C3C;
-  --border-secondary: #2B2B2B;
-  --border-focus: #0078D4;
+  --border-primary: #273342;
+  --border-secondary: #1c2733;
+  --border-focus: #49a9ff;
 
   /* Typography */
   --text-primary: #E6EDF3;
@@ -26,9 +26,9 @@
   --text-disabled: #5D5D5D;
 
   /* Accent */
-  --accent-primary: #0078D4;
-  --accent-hover: #1A86D9;
-  --accent-active: #007ACC;
+  --accent-primary: #36a3ff;
+  --accent-hover: #58b1ff;
+  --accent-active: #247dcc;
 
   /* Semantic colors */
   --success: #4CAF50;

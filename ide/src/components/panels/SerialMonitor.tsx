@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, useCallback } from 'react';
+import React, { useState, useRef, useEffect, useLayoutEffect, useCallback } from 'react';
 import {
   Plug,
   PlugZap,
@@ -40,13 +40,12 @@ const QUICK_COMMANDS = [
 const HISTORY_STORAGE_KEY = 'aether-studio.serial-command-history';
 
 export const SerialMonitor: React.FC = () => {
-  const { availablePorts, connection, isConnecting, scanPorts, connect, disconnect, markDisconnected, setBaudRate, setPort, setLineEnding } = useDeviceStore();
+  const { availablePorts, connection, isConnecting, scanPorts, connect, disconnect, markDisconnected, setBaudRate, setPort, setLineEnding, toggleAutoScroll } = useDeviceStore();
   const { serialLogs, addSerialLog, clearSerialLogs, addPlotDataPoint, isPlotterRunning } = usePanelStore();
   const setProjectBoardConfig = useProjectStore((state) => state.setBoardConfig);
   const [inputText, setInputText] = useState('');
   const [isPaused, setIsPaused] = useState(false);
   const [showTimestamps, setShowTimestamps] = useState(true);
-  const [autoScroll, setAutoScroll] = useState(true);
   const [isScanning, setIsScanning] = useState(false);
   const [commandHistory, setCommandHistory] = useState<string[]>([]);
   const [historyIndex, setHistoryIndex] = useState(-1);
@@ -73,12 +72,26 @@ export const SerialMonitor: React.FC = () => {
     }
   }, []);
 
-  // Auto-scroll effect
-  useEffect(() => {
-    if (autoScroll && !isPaused && outputRef.current) {
-      outputRef.current.scrollTop = outputRef.current.scrollHeight;
-    }
-  }, [serialLogs, autoScroll, isPaused]);
+  // Follow incoming output after React has committed the new rows. The extra
+  // animation frame also handles bursts of serial data and panel resizes.
+  useLayoutEffect(() => {
+    if (!connection.autoScroll || isPaused || !outputRef.current) return;
+    const frame = window.requestAnimationFrame(() => {
+      if (outputRef.current) {
+        outputRef.current.scrollTo({ top: outputRef.current.scrollHeight, behavior: 'auto' });
+      }
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [serialLogs, connection.autoScroll, isPaused, showTimestamps]);
+
+  const handleOutputScroll = () => {
+    const output = outputRef.current;
+    if (!output || !connection.autoScroll) return;
+    const distanceFromBottom = output.scrollHeight - output.scrollTop - output.clientHeight;
+    // Manual scrolling up should stop following the stream until the user
+    // explicitly enables auto-scroll again.
+    if (distanceFromBottom > 24) toggleAutoScroll();
+  };
 
   const processReceivedLines = useCallback((lines: string[]) => {
     for (const line of lines) {
@@ -369,10 +382,10 @@ export const SerialMonitor: React.FC = () => {
           />
           <IconButton
             size="sm"
-            title={autoScroll ? 'Disable Auto-scroll' : 'Enable Auto-scroll'}
-            active={autoScroll}
+            title={connection.autoScroll ? 'Disable Auto-scroll' : 'Enable Auto-scroll'}
+            active={connection.autoScroll}
             icon={<ArrowDownToLine size={13} />}
-            onClick={() => setAutoScroll(!autoScroll)}
+            onClick={toggleAutoScroll}
           />
           <IconButton size="sm" title="Save Log" icon={<Download size={13} />} onClick={handleSaveLog} />
           <IconButton size="sm" title="Clear Monitor" icon={<Trash2 size={13} />} onClick={handleClear} />
@@ -431,6 +444,7 @@ export const SerialMonitor: React.FC = () => {
       {/* Output Area */}
       <div
         ref={outputRef}
+        onScroll={handleOutputScroll}
         style={{
           flex: 1,
           overflowY: 'auto',

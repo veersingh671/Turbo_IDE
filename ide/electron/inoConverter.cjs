@@ -314,12 +314,15 @@ class InoConverter {
    */
   static detectBoardFromCode(code) {
     const lower = code.toLowerCase();
+    const candidates = [];
     for (const [envKey, profile] of Object.entries(this.BOARD_PROFILES)) {
       for (const kw of profile.keywords) {
-        if (lower.includes(kw)) {
-          return envKey;
-        }
+        if (lower.includes(kw.toLowerCase())) candidates.push({ envKey, score: kw.length });
       }
+    }
+    if (candidates.length > 0) {
+      candidates.sort((a, b) => b.score - a.score);
+      return candidates[0].envKey;
     }
     return 'esp32dev'; // Default modern embedded target
   }
@@ -617,10 +620,6 @@ class InoConverter {
       return { updated: true, added: uniqueSpecs };
     }
 
-    if (!libSpecsToAdd || libSpecsToAdd.length === 0) {
-      return { updated: false, added: [] };
-    }
-
     // Merge into existing platformio.ini
     const content = fs.readFileSync(iniPath, 'utf8');
     const lines = content.split(/\r?\n/);
@@ -637,7 +636,31 @@ class InoConverter {
 
     const targetEnvironmentSection = sections.find((section) => section.name === targetSectionName);
     const commonEnvironmentSection = sections.find((section) => section.name === 'env');
-    const targetSection = targetEnvironmentSection || commonEnvironmentSection;
+    let targetSection = targetEnvironmentSection || commonEnvironmentSection;
+
+    // A sketch may be converted to a board that is not present in the current
+    // workspace. Add a real environment section instead of silently placing
+    // dependencies in a generic section that PlatformIO may not use.
+    if (!targetEnvironmentSection && !commonEnvironmentSection) {
+      const targetProfile = profile || this.BOARD_PROFILES.esp32dev;
+      const environmentBlock = [
+        '',
+        `[env:${targetProfile.board}]`,
+        `platform = ${targetProfile.platform}`,
+        `board = ${targetProfile.board}`,
+        `framework = ${targetProfile.framework}`,
+        `upload_speed = ${targetProfile.uploadSpeed}`,
+        `monitor_speed = ${targetProfile.monitorSpeed}`,
+        'build_flags =',
+        '    -std=gnu++17',
+        '    -Iinclude',
+        '    -Isrc',
+        '',
+      ];
+      lines.push(...environmentBlock);
+      fs.writeFileSync(iniPath, lines.join('\n'), 'utf8');
+      return this.updatePlatformioIniWithDependencies(iniPath, libSpecsToAdd, profile);
+    }
     const sectionStart = targetSection ? targetSection.start : -1;
     const sectionEnd = targetSection ? targetSection.end : lines.length;
     const existingSpecs = new Set();
@@ -663,7 +686,7 @@ class InoConverter {
       }
     }
 
-    const specsToInsert = [...new Set(libSpecsToAdd)].filter(
+    const specsToInsert = [...new Set(libSpecsToAdd || [])].filter(
       (spec) => !existingSpecs.has(extractName(spec))
     );
     if (specsToInsert.length === 0) {

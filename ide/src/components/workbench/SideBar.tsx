@@ -44,6 +44,7 @@ export const SideBar: React.FC = () => {
   return (
     <div
       className="sidebar-surface"
+      data-active-view={activeView}
       style={{
         width: '100%',
         height: '100%',
@@ -53,7 +54,7 @@ export const SideBar: React.FC = () => {
         userSelect: 'none',
       }}
     >
-      {renderContent()}
+      <div className="sidebar-content">{renderContent()}</div>
     </div>
   );
 };

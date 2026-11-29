@@ -1,0 +1,35 @@
+[data-theme="midnight"] {
+  color-scheme: dark;
+  --bg-main: #0b1020; --bg-sidebar: #080d19; --bg-activity: #060a13; --bg-panel: #0d1428;
+  --bg-titlebar: #080d19; --bg-editor-tab: #080d19; --bg-editor-active: #0b1020;
+  --bg-hover: #182448; --bg-selected: #263969; --bg-input: #141f3b;
+  --border-primary: #28365e; --border-secondary: #192544; --border-focus: #8b9cff;
+  --text-primary: #e6e9ff; --text-secondary: #aab4d2; --text-muted: #7884a8; --text-disabled: #535e7d;
+  --accent-primary: #8b9cff; --accent-hover: #aab5ff; --accent-active: #687bd8;
+  --success: #8bd5a2; --warning: #f1d67a; --error: #ff8585; --info: #8b9cff;
+  --accent-glow: rgba(139, 156, 255, 0.24);
+}
+
+[data-theme="nord"] {
+  color-scheme: dark;
+  --bg-main: #2e3440; --bg-sidebar: #292e39; --bg-activity: #242933; --bg-panel: #2b303b;
+  --bg-titlebar: #292e39; --bg-editor-tab: #292e39; --bg-editor-active: #2e3440;
+  --bg-hover: #3b4252; --bg-selected: #434c5e; --bg-input: #3b4252;
+  --border-primary: #4c566a; --border-secondary: #3b4252; --border-focus: #88c0d0;
+  --text-primary: #eceff4; --text-secondary: #d8dee9; --text-muted: #9aa5b8; --text-disabled: #687386;
+  --accent-primary: #88c0d0; --accent-hover: #8fbcbb; --accent-active: #5e81ac;
+  --success: #a3be8c; --warning: #ebcb8b; --error: #bf616a; --info: #81a1c1;
+  --accent-glow: rgba(136, 192, 208, 0.24);
+}
+
+[data-theme="monokai"] {
+  color-scheme: dark;
+  --bg-main: #272822; --bg-sidebar: #1e1f1c; --bg-activity: #191a17; --bg-panel: #22231e;
+  --bg-titlebar: #1e1f1c; --bg-editor-tab: #1e1f1c; --bg-editor-active: #272822;
+  --bg-hover: #3e3d32; --bg-selected: #49483e; --bg-input: #3e3d32;
+  --border-primary: #555449; --border-secondary: #3e3d32; --border-focus: #a6e22e;
+  --text-primary: #f8f8f2; --text-secondary: #d4d4c8; --text-muted: #a6a690; --text-disabled: #727268;
+  --accent-primary: #a6e22e; --accent-hover: #c4f05c; --accent-active: #7fae21;
+  --success: #a6e22e; --warning: #e6db74; --error: #f92672; --info: #66d9ef;
+  --accent-glow: rgba(166, 226, 46, 0.2);
+}

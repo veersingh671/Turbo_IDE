@@ -29,4 +29,6 @@
   /* Font Families */
   --font-ui: 'Segoe UI', -apple-system, BlinkMacSystemFont, Arial, sans-serif;
   --font-code: Consolas, 'Courier New', monospace;
+  --shadow-panel: 0 18px 50px rgba(0, 0, 0, 0.18);
+  --accent-glow: rgba(0, 120, 212, 0.24);
 }

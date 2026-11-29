@@ -4,10 +4,10 @@ import {
   Search,
   GitBranch,
   Cpu,
-  LayoutGrid,
   Library,
   Plug,
   Bug,
+  CircuitBoard,
   RadioTower,
   Settings,
   Github,
@@ -43,7 +43,7 @@ export const ActivityBar: React.FC = () => {
 
   const hardwareItems: ActivityItem[] = [
     { id: 'rtos', label: 'FreeRTOS Dual-Core Studio', icon: <Cpu size={20} /> },
-    { id: 'boards', label: 'Board Manager', icon: <LayoutGrid size={20} /> },
+    { id: 'boards', label: 'Board Manager', icon: <CircuitBoard size={20} /> },
     { id: 'libraries', label: 'Library Manager', icon: <Library size={20} /> },
     { id: 'devices', label: 'Serial & Peripheral Devices', icon: <RadioTower size={20} /> },
   ];
@@ -65,7 +65,8 @@ export const ActivityBar: React.FC = () => {
       }}
     >
       {/* Top action icons */}
-      <div style={{ display: 'flex', flexDirection: 'column', width: '100%' }}>
+      <div className="activity-primary" style={{ display: 'flex', flexDirection: 'column', width: '100%' }}>
+        <div className="activity-group activity-workspace-group" aria-label="Workspace tools">
         {coreItems.map((item) => {
           const isActive = activeView === item.id && sidebarVisible;
           return (
@@ -73,6 +74,7 @@ export const ActivityBar: React.FC = () => {
               key={item.id}
               onClick={() => setActiveView(item.id)}
               title={item.label}
+              className={`activity-item ${isActive ? 'is-active' : ''}`}
               style={{
                 position: 'relative',
                 display: 'flex',
@@ -129,6 +131,9 @@ export const ActivityBar: React.FC = () => {
             </div>
           );
         })}
+        </div>
+        <div className="activity-divider" />
+        <div className="activity-group activity-embedded-group" aria-label="Embedded tools">
         {hardwareItems.map((item) => {
           const isActive = activeView === item.id && sidebarVisible;
           return (
@@ -136,6 +141,7 @@ export const ActivityBar: React.FC = () => {
               key={item.id}
               onClick={() => setActiveView(item.id)}
               title={item.label}
+              className={`activity-item activity-hardware-item ${isActive ? 'is-active' : ''}`}
               style={{
                 position: 'relative',
                 display: 'flex',
@@ -153,13 +159,15 @@ export const ActivityBar: React.FC = () => {
             </div>
           );
         })}
+        </div>
       </div>
 
       {/* Bottom Settings icon */}
-      <div style={{ width: '100%', display: 'flex', flexDirection: 'column' }}>
+      <div className="activity-secondary" style={{ width: '100%', display: 'flex', flexDirection: 'column' }}>
         <div
           onClick={() => setActiveView('accounts')}
           title={connected && account ? `Accounts — GitHub: ${account.name || account.login}` : 'Accounts — Sign in to GitHub'}
+          className={`activity-item activity-account ${activeView === 'accounts' && sidebarVisible ? 'is-active' : ''}`}
           style={{
             position: 'relative',
             display: 'flex',
@@ -191,6 +199,7 @@ export const ActivityBar: React.FC = () => {
         <div
           onClick={() => setSettingsModalOpen(true)}
           title="Settings (Ctrl+,)"
+          className="activity-item activity-settings"
           style={{
             position: 'relative',
             display: 'flex',

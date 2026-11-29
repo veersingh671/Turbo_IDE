@@ -65,9 +65,13 @@ export interface IDEBackend {
   terminal?: IDEBackendTerminal;
   fs?: {
     readTree(customPath?: string): Promise<any>;
-    readFile(path: string): Promise<string>;
-    writeFile(path: string, content: string): Promise<boolean>;
-    createFile(path: string, initialContent?: string): Promise<boolean>;
+    readFile(path: string): Promise<{ success: boolean; content?: string; error?: string }>;
+    writeFile(path: string, content: string): Promise<{ success: boolean; path?: string; error?: string }>;
+    createFile(path: string, initialContent?: string): Promise<{ success: boolean; error?: string }>;
+    createDirectory?(path: string): Promise<{ success: boolean; error?: string }>;
+    rename?(from: string, to: string): Promise<{ success: boolean; error?: string }>;
+    delete?(path: string): Promise<{ success: boolean; error?: string }>;
+    reveal?(path: string): Promise<{ success: boolean; error?: string }>;
   };
 }
 

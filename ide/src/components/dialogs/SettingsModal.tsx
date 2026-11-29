@@ -23,6 +23,15 @@ export const SettingsModal: React.FC = () => {
 
   const [activeCategory, setActiveCategory] = useState<'appearance' | 'editor' | 'serial'>('appearance');
 
+  const themes = [
+    { id: 'dark' as const, name: 'Dark Modern', note: 'Deep blue surfaces', swatches: ['#11151b', '#0d1117', '#36a3ff'] },
+    { id: 'light' as const, name: 'Light Modern', note: 'Bright workspace', swatches: ['#ffffff', '#f3f3f3', '#007acc'] },
+    { id: 'darcula' as const, name: 'Darcula', note: 'Classic IDE contrast', swatches: ['#242424', '#313131', '#0c7d9d'] },
+    { id: 'midnight' as const, name: 'Midnight', note: 'Low-light navy', swatches: ['#0b1020', '#111936', '#8b9cff'] },
+    { id: 'nord' as const, name: 'Nord', note: 'Cool blue-gray', swatches: ['#2e3440', '#3b4252', '#88c0d0'] },
+    { id: 'monokai' as const, name: 'Monokai', note: 'High-contrast color', swatches: ['#272822', '#1e1f1c', '#a6e22e'] },
+  ];
+
   if (!settingsModalOpen) return null;
 
   return (
@@ -54,7 +63,7 @@ export const SettingsModal: React.FC = () => {
           overflow: 'hidden',
         }}
         onClick={(e) => e.stopPropagation()}
-        className="animate-fadeIn"
+        className="settings-modal animate-fadeIn"
       >
         {/* Header */}
         <div
@@ -79,6 +88,7 @@ export const SettingsModal: React.FC = () => {
         <div style={{ display: 'flex', flex: 1, minHeight: 0 }}>
           {/* Categories Sidebar */}
           <div
+            className="settings-categories"
             style={{
               width: '180px',
               borderRight: '1px solid var(--border-primary)',
@@ -145,18 +155,31 @@ export const SettingsModal: React.FC = () => {
           </div>
 
           {/* Settings Fields */}
-          <div style={{ flex: 1, padding: '16px', overflowY: 'auto' }}>
+          <div className="settings-content" style={{ flex: 1, padding: '16px', overflowY: 'auto' }}>
             {activeCategory === 'appearance' && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
                 <div>
-                  <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '6px' }}>
-                    Color Theme
-                  </label>
-                  <select value={theme} onChange={(e) => setTheme(e.target.value as any)} style={{ width: '220px' }}>
-                    <option value="dark">Dark Modern (VS Code-inspired)</option>
-                    <option value="light">Light Modern</option>
-                    <option value="darcula">Darcula</option>
-                  </select>
+                  <div className="settings-section-title">Color Theme</div>
+                  <div className="theme-options" role="radiogroup" aria-label="Color Theme">
+                    {themes.map((option) => (
+                      <button
+                        key={option.id}
+                        className={`theme-option ${theme === option.id ? 'is-selected' : ''}`}
+                        onClick={() => setTheme(option.id)}
+                        role="radio"
+                        aria-checked={theme === option.id}
+                      >
+                        <span className="theme-preview" aria-hidden="true">
+                          {option.swatches.map((color) => <span key={color} style={{ backgroundColor: color }} />)}
+                        </span>
+                        <span className="theme-option-copy">
+                          <strong>{option.name}</strong>
+                          <small>{option.note}</small>
+                        </span>
+                        <span className="theme-check">{theme === option.id ? '✓' : ''}</span>
+                      </button>
+                    ))}
+                  </div>
                 </div>
 
                 <div>

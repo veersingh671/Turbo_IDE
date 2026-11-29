@@ -82,3 +82,19 @@ test('creates a buildable PlatformIO configuration for sketches without dependen
   assert.equal(result.added.length, 0);
   assert.match(fs.readFileSync(iniPath, 'utf8'), /\[env:esp32dev\]/);
 });
+
+test('prefers a specific board match over a generic ESP32 match', () => {
+  assert.equal(InoConverter.detectBoardFromCode('// ESP32-S3 DevKitC-1 with USB-C'), 'esp32-s3-devkitc-1');
+});
+
+test('adds the selected environment when the existing project has another board', (t) => {
+  const projectDir = createTempDir();
+  t.after(() => fs.rmSync(projectDir, { recursive: true, force: true }));
+  const iniPath = path.join(projectDir, 'platformio.ini');
+  fs.writeFileSync(iniPath, '[env:esp32dev]\nplatform = espressif32\nboard = esp32dev\n');
+
+  InoConverter.updatePlatformioIniWithDependencies(iniPath, [], InoConverter.BOARD_PROFILES.uno);
+  const updatedIni = fs.readFileSync(iniPath, 'utf8');
+  assert.match(updatedIni, /\[env:uno\]/);
+  assert.match(updatedIni, /board = uno/);
+});

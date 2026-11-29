@@ -4,12 +4,14 @@ import { CodeEditor } from '../editor/CodeEditor';
 import { useEditorStore } from '../../stores/editorStore';
 import { useAppStore } from '../../stores/appStore';
 import { ChevronRight, FileCode2, Sparkles, Cpu } from 'lucide-react';
+import { SketchOverview } from '../explorer/SketchOverview';
 
 export const EditorArea: React.FC = () => {
   const { activeFilePath } = useEditorStore();
   const { setInoConverterModalOpen } = useAppStore();
   const parts = activeFilePath ? activeFilePath.replace(/\\/g, '/').split('/').filter(Boolean) : [];
   const isIno = activeFilePath ? /\.ino$/i.test(activeFilePath) : false;
+  const isSketchOverview = activeFilePath === 'virtual://sketch-overview';
 
   return (
     <div
@@ -25,7 +27,7 @@ export const EditorArea: React.FC = () => {
     >
       <EditorTabs />
 
-      {isIno && (
+      {isIno && !isSketchOverview && (
         <div
           style={{
             backgroundColor: 'rgba(0, 191, 165, 0.12)',
@@ -68,7 +70,7 @@ export const EditorArea: React.FC = () => {
         </div>
       )}
 
-      {activeFilePath && (
+      {activeFilePath && !isSketchOverview && (
         <div
           style={{
             height: '24px',
@@ -100,7 +102,7 @@ export const EditorArea: React.FC = () => {
         </div>
       )}
       <div style={{ flex: 1, minHeight: 0, position: 'relative' }}>
-        <CodeEditor />
+        {isSketchOverview ? <SketchOverview filePath={activeFilePath} /> : <CodeEditor />}
       </div>
     </div>
   );

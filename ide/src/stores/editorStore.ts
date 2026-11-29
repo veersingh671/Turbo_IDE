@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { EditorFile, CursorPosition, ProblemItem } from '../types/editor';
+import { getFileLanguage } from '../utils/fileLanguage';
 
 interface EditorStore {
   openFiles: EditorFile[];
@@ -140,13 +141,10 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
         const res = await ide.fs.readFile(filePath);
         if (res && res.success) {
           const fileName = filePath.split(/[/\\]/).pop() || filePath;
-          const ext = fileName.split('.').pop()?.toLowerCase();
-          const language =
-            ext === 'ini' ? 'ini' : ext === 'json' ? 'json' : ext === 'md' ? 'markdown' : 'cpp';
           get().openFile({
             path: filePath,
             name: fileName,
-            language,
+            language: getFileLanguage(fileName),
             content: res.content,
             isDirty: false,
           });
@@ -162,22 +160,19 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
     get().openFile({
       path: filePath,
       name: fileName,
-      language: 'cpp',
+      language: getFileLanguage(fileName),
       content: `// ${filePath}\n`,
       isDirty: false,
     });
   },
 
   createNewFileTab: async (fileName = 'Untitled.cpp') => {
-    const ext = fileName.split('.').pop()?.toLowerCase();
-    const language =
-      ext === 'ini' ? 'ini' : ext === 'json' ? 'json' : ext === 'md' ? 'markdown' : 'cpp';
     const newPath = `src/${fileName}`;
 
     get().openFile({
       path: newPath,
       name: fileName,
-      language,
+      language: getFileLanguage(fileName),
       content: `// ${fileName}\n#include <Arduino.h>\n\n`,
       isDirty: true,
     });
@@ -189,10 +184,15 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
       const ide = (window as any).ideBackend;
       if (ide && ide.fs && ide.fs.writeFile) {
         try {
-          await ide.fs.writeFile(file.path, file.content);
+          const result = await ide.fs.writeFile(file.path, file.content);
+          if (result && result.success === false) throw new Error(result.error || 'File write failed');
         } catch (e) {
           console.error('Failed writing file to disk:', e);
+          return;
         }
+      } else if (!ide?.fs?.writeFile) {
+        console.warn('File save skipped: filesystem backend is unavailable');
+        return;
       }
       set((state) => ({
         openFiles: state.openFiles.map((f) =>
@@ -206,16 +206,21 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
     const ide = (window as any).ideBackend;
     for (const f of get().openFiles) {
       if (f.isDirty) {
-        if (ide && ide.fs && ide.fs.writeFile) {
+        if (ide?.fs?.writeFile) {
           try {
-            await ide.fs.writeFile(f.path, f.content);
-          } catch (e) {}
+            const result = await ide.fs.writeFile(f.path, f.content);
+            if (result && result.success === false) throw new Error(result.error || 'File write failed');
+            set((state) => ({
+              openFiles: state.openFiles.map((openFile) =>
+                openFile.path === f.path ? { ...openFile, isDirty: false } : openFile
+              ),
+            }));
+          } catch (e) {
+            console.error(`Failed writing ${f.path}:`, e);
+          }
         }
       }
     }
-    set((state) => ({
-      openFiles: state.openFiles.map((f) => ({ ...f, isDirty: false })),
-    }));
   },
 
   setActiveFile: (path) => set({ activeFilePath: path }),

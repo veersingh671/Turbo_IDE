@@ -35,6 +35,10 @@ contextBridge.exposeInMainWorld('ideBackend', {
     readFile: (path) => ipcRenderer.invoke('fs:readFile', path),
     writeFile: (path, content) => ipcRenderer.invoke('fs:writeFile', { path, content }),
     createFile: (path, initialContent) => ipcRenderer.invoke('fs:createFile', { path, initialContent }),
+    createDirectory: (path) => ipcRenderer.invoke('fs:createDirectory', path),
+    rename: (from, to) => ipcRenderer.invoke('fs:rename', { from, to }),
+    delete: (path) => ipcRenderer.invoke('fs:delete', path),
+    reveal: (path) => ipcRenderer.invoke('fs:reveal', path),
   },
   onBuildLog: (callback) => {
     const listener = (event, data) => callback(data);

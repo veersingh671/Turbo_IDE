@@ -1,73 +1,21 @@
 import React, { useEffect } from 'react';
-import { ChevronDown, Ellipsis, FolderPlus, RefreshCw, ChevronsDownUp } from 'lucide-react';
+import { ChevronDown, Ellipsis, FolderOpen, FolderPlus, RefreshCw, ChevronsDownUp } from 'lucide-react';
 import { ExplorerToolbar } from './ExplorerToolbar';
 import { FileTreeItem } from './FileTreeItem';
-import { FileTreeItemData } from '../../types/editor';
 import { useProjectStore } from '../../stores/projectStore';
 import { notificationService } from '../../services/notificationService';
 import { useEditorStore } from '../../stores/editorStore';
 import { FileLanguageIcon } from './FileLanguageIcon';
-
-const FALLBACK_FILE_TREE: FileTreeItemData[] = [
-  {
-    name: 'include',
-    path: 'include',
-    isDirectory: true,
-    children: [
-      { name: 'app_config.h', path: 'include/app_config.h', isDirectory: false },
-      { name: 'pinout_esp32.h', path: 'include/pinout_esp32.h', isDirectory: false },
-    ],
-  },
-  {
-    name: 'lib',
-    path: 'lib',
-    isDirectory: true,
-    children: [
-      {
-        name: 'Sensors',
-        path: 'lib/Sensors',
-        isDirectory: true,
-        children: [
-          { name: 'SensorManager.cpp', path: 'lib/Sensors/SensorManager.cpp', isDirectory: false },
-          { name: 'SensorManager.h', path: 'lib/Sensors/SensorManager.h', isDirectory: false },
-        ],
-      },
-    ],
-  },
-  {
-    name: 'src',
-    path: 'src',
-    isDirectory: true,
-    children: [
-      { name: 'app_main.cpp', path: 'src/app_main.cpp', isDirectory: false },
-      { name: 'app_main.h', path: 'src/app_main.h', isDirectory: false },
-      { name: 'main.cpp', path: 'src/main.cpp', isDirectory: false },
-    ],
-  },
-  {
-    name: 'tools',
-    path: 'tools',
-    isDirectory: true,
-    children: [
-      { name: 'frontend.md', path: 'tools/frontend.md', isDirectory: false },
-      { name: 'micro_ide.py', path: 'tools/micro_ide.py', isDirectory: false },
-    ],
-  },
-  { name: 'platformio.ini', path: 'platformio.ini', isDirectory: false },
-  { name: 'IOT_BOX_FIRMWARE.ino', path: 'IOT_BOX_FIRMWARE.ino', isDirectory: false },
-  { name: 'README.md', path: 'README.md', isDirectory: false },
-  { name: '.gitignore', path: '.gitignore', isDirectory: false },
-];
+import { SketchSection } from './SketchSection';
 
 export const Explorer: React.FC = () => {
   const { fileTree, loadFileTree, projectPath, projectName } = useProjectStore();
-  const { openFiles } = useEditorStore();
+  const { openFiles, activeFilePath, setActiveFile } = useEditorStore();
+  const [collapseToken, setCollapseToken] = React.useState(0);
 
   useEffect(() => {
     loadFileTree();
   }, [projectPath]);
-
-  const treeData = fileTree.length > 0 ? fileTree : FALLBACK_FILE_TREE;
 
   const handleRefresh = () => {
     loadFileTree();
@@ -75,12 +23,14 @@ export const Explorer: React.FC = () => {
   };
 
   const handleCollapseAll = () => {
+    setCollapseToken((token) => token + 1);
     notificationService.info('Folders collapsed');
   };
 
   return (
     <div className="explorer-view" style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
       <div
+        className="explorer-header"
         style={{
           height: '35px',
           padding: '0 10px',
@@ -96,7 +46,7 @@ export const Explorer: React.FC = () => {
         <Ellipsis size={15} color="var(--text-muted)" />
       </div>
       {openFiles.length > 0 && (
-        <div style={{ borderTop: '1px solid var(--border-secondary)' }}>
+        <div className="explorer-section open-editors-section" style={{ borderTop: '1px solid var(--border-secondary)' }}>
           <div
             style={{
               height: '22px',
@@ -115,6 +65,8 @@ export const Explorer: React.FC = () => {
           {openFiles.map((file) => (
             <div
               key={file.path}
+              className={`open-editor-item ${file.path === activeFilePath ? 'is-active' : ''}`}
+              onClick={() => setActiveFile(file.path)}
               style={{
                 height: '22px',
                 display: 'flex',
@@ -133,7 +85,8 @@ export const Explorer: React.FC = () => {
           ))}
         </div>
       )}
-      <div style={{ borderTop: '1px solid var(--border-secondary)' }}>
+      <SketchSection fileTree={fileTree} />
+      <div className="explorer-section workspace-section" style={{ borderTop: '1px solid var(--border-secondary)' }}>
         <div
           style={{
             height: '22px',
@@ -148,6 +101,7 @@ export const Explorer: React.FC = () => {
         >
           <span style={{ display: 'flex', alignItems: 'center', gap: '3px' }}>
             <ChevronDown size={13} />
+            <FolderOpen className="workspace-folder-icon" size={14} />
             {projectName.toUpperCase()}
           </span>
           <div style={{ display: 'flex', alignItems: 'center', gap: '1px' }}>
@@ -156,13 +110,17 @@ export const Explorer: React.FC = () => {
             <ChevronsDownUp size={12} onClick={handleCollapseAll} style={{ cursor: 'pointer' }} />
           </div>
         </div>
-        <div style={{ overflowY: 'auto', flex: 1, padding: '2px 0' }}>
-          {treeData.map((item) => (
-            <FileTreeItem key={item.path} item={item} />
-          ))}
+        <div className="explorer-tree" style={{ overflowY: 'auto', flex: 1, padding: '2px 0' }}>
+          {fileTree.length > 0 ? fileTree.map((item) => (
+            <FileTreeItem key={item.path} item={item} onRefresh={handleRefresh} collapseToken={collapseToken} />
+          )) : (
+            <div style={{ padding: '10px 16px', color: 'var(--text-muted)', fontSize: '12px' }}>
+              No files in this workspace.
+            </div>
+          )}
         </div>
       </div>
-      <div style={{ marginTop: 'auto', borderTop: '1px solid var(--border-secondary)' }}>
+      <div className="explorer-collapsed-sections" style={{ marginTop: 'auto', borderTop: '1px solid var(--border-secondary)' }}>
         {['OUTLINE', 'TIMELINE'].map((section) => (
           <div
             key={section}

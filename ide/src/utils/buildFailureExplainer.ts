@@ -8,7 +8,7 @@ export const explainBuildFailure = (
 ): BuildFailureExplanation => {
   const output = stripAnsi(`${logs.join('\n')}\n${error || ''}`);
   const firstCompilerError = output.match(
-    /(?:^|\n)(.+?):(\d+):(\d+):\s*(?:fatal )?error:\s*(.+)/i
+    /(?:^|\n)\s*(.+?):(\d+):(\d+):\s*(?:fatal )?error:\s*(.+)/i
   );
   const location = firstCompilerError
     ? `${firstCompilerError[1]}:${firstCompilerError[2]}`
@@ -23,6 +23,16 @@ export const explainBuildFailure = (
       title: 'A required library or header is missing',
       reason: `The compiler could not find "${missingHeader[1].trim()}".`,
       nextStep: 'Install the library that provides this file, then check the #include spelling and rebuild.',
+      detail: location,
+    };
+  }
+
+  const missingPackage = output.match(/(?:Could not find the package|Package)\s+['"]?([^'"\r\n]+)['"]?/i);
+  if (missingPackage) {
+    return {
+      title: 'A PlatformIO package is missing',
+      reason: `PlatformIO could not resolve "${missingPackage[1].trim()}".`,
+      nextStep: 'Run the build again with an internet connection, then verify the platform and library versions in platformio.ini.',
       detail: location,
     };
   }

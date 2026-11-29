@@ -8,6 +8,7 @@ import {
   siCmake,
   siCss,
   siDart,
+  siDotenv,
   siDotnet,
   siDocker,
   siElixir,
@@ -39,11 +40,14 @@ import {
   siRust,
   siScala,
   siSass,
+  siSvelte,
   siShell,
   siSqlite,
   siSwift,
   siToml,
   siTypescript,
+  siVuedotjs,
+  siGnu,
   siWebassembly,
   siXml,
   siYaml,
@@ -62,6 +66,9 @@ const ICONS_BY_EXTENSION: Record<string, SimpleIcon> = {
   hpp: siCplusplus,
   hxx: siCplusplus,
   ino: siArduino,
+  pde: siArduino,
+  s: siAssemblyscript,
+  ld: siGnu,
   js: siJavascript,
   cjs: siJavascript,
   mjs: siJavascript,
@@ -70,8 +77,15 @@ const ICONS_BY_EXTENSION: Record<string, SimpleIcon> = {
   cts: siTypescript,
   mts: siTypescript,
   tsx: siTypescript,
+  vue: siVuedotjs,
+  svelte: siSvelte,
+  env: siDotenv,
+  cmake: siCmake,
+  mk: siC,
   py: siPython,
   pyw: siPython,
+  pyc: siPython,
+  pyi: siPython,
   rs: siRust,
   go: siGo,
   dart: siDart,
@@ -130,7 +144,7 @@ interface FileLanguageIconProps {
   size?: number;
 }
 
-export const FileLanguageIcon: React.FC<FileLanguageIconProps> = ({ fileName, size = 14 }) => {
+export const FileLanguageIcon: React.FC<FileLanguageIconProps> = ({ fileName, size = 16 }) => {
   const normalizedName = fileName.toLowerCase();
   const extension = normalizedName.includes('.') ? normalizedName.split('.').pop() || '' : '';
   let icon: SimpleIcon | undefined;
@@ -159,15 +173,23 @@ export const FileLanguageIcon: React.FC<FileLanguageIconProps> = ({ fileName, si
     icon = ICONS_BY_EXTENSION[extension];
   }
 
-  if (!icon) return <FileCode size={size} color="var(--text-secondary)" />;
+  if (!icon) {
+    return (
+      <span className="file-language-fallback" title="Text file" aria-label="Text file">
+        <FileCode size={size} />
+      </span>
+    );
+  }
 
   const fill = icon.hex === '000000' ? 'var(--text-secondary)' : `#${icon.hex}`;
   return (
     <svg
+      className="file-language-icon"
       width={size}
       height={size}
       viewBox="0 0 24 24"
       fill={fill}
+      xmlns="http://www.w3.org/2000/svg"
       role="img"
       aria-label={`${icon.title} file`}
       style={{ flexShrink: 0 }}

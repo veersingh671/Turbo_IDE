@@ -2,7 +2,7 @@ import React, { useEffect, useRef } from 'react';
 import MonacoEditor, { OnMount } from '@monaco-editor/react';
 import { useEditorStore } from '../../stores/editorStore';
 import { useSettingsStore } from '../../stores/settingsStore';
-import { Code2 } from 'lucide-react';
+import { Code2, FolderOpen, Rocket, TerminalSquare, Wrench } from 'lucide-react';
 import { useAppStore } from '../../stores/appStore';
 import { useProjectStore } from '../../stores/projectStore';
 
@@ -75,6 +75,7 @@ export const CodeEditor: React.FC = () => {
   if (!activeFile) {
     return (
       <div
+        className="welcome-screen"
         style={{
           display: 'flex',
           flexDirection: 'column',
@@ -86,7 +87,7 @@ export const CodeEditor: React.FC = () => {
           gap: '18px',
         }}
       >
-        <div
+        <div className="welcome-mark"
           style={{
             width: '68px',
             height: '68px',
@@ -100,23 +101,31 @@ export const CodeEditor: React.FC = () => {
         >
           <Code2 size={36} color="#569CD6" strokeWidth={1.5} />
         </div>
-        <div style={{ textAlign: 'center' }}>
-          <div style={{ fontSize: '20px', fontWeight: 600, color: 'var(--text-primary)', marginBottom: '6px' }}>CircuitForge</div>
-          <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>Embedded development workspace</div>
+        <div className="welcome-copy" style={{ textAlign: 'center' }}>
+          <div style={{ fontSize: '22px', fontWeight: 700, color: 'var(--text-primary)', marginBottom: '6px' }}>Build something real.</div>
+          <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>Your embedded workspace is ready when you are.</div>
         </div>
-        <div style={{ display: 'flex', gap: '8px' }}>
+        <div className="welcome-actions" style={{ display: 'flex', gap: '8px' }}>
           <button
             onClick={() => setNewProjectModalOpen(true)}
-            style={{ padding: '7px 12px', borderRadius: '5px', background: 'var(--accent-primary)', color: '#fff', fontSize: '12px' }}
+            className="welcome-primary-action"
+            style={{ padding: '8px 14px', borderRadius: '7px', background: 'var(--accent-primary)', color: '#fff', fontSize: '12px' }}
           >
+            <Rocket size={14} />
             New Project
           </button>
           <button
             onClick={openProjectFolder}
-            style={{ padding: '7px 12px', borderRadius: '5px', background: 'var(--bg-hover)', color: 'var(--text-primary)', border: '1px solid var(--border-primary)', fontSize: '12px' }}
+            className="welcome-secondary-action"
+            style={{ padding: '8px 14px', borderRadius: '7px', background: 'var(--bg-hover)', color: 'var(--text-primary)', border: '1px solid var(--border-primary)', fontSize: '12px' }}
           >
+            <FolderOpen size={14} />
             Open Folder
           </button>
+        </div>
+        <div className="welcome-shortcuts">
+          <span><Wrench size={13} /> Verify &amp; upload firmware</span>
+          <span><TerminalSquare size={13} /> Monitor serial output</span>
         </div>
       </div>
     );
@@ -138,7 +147,7 @@ export const CodeEditor: React.FC = () => {
         options={{
           fontSize: editorFontSize,
           lineHeight: editorLineHeight,
-          fontFamily: "Consolas, 'Courier New', monospace",
+          fontFamily: "'Cascadia Code', 'Cascadia Mono', Consolas, 'Courier New', monospace",
           minimap: { enabled: minimap },
           lineNumbers: lineNumbers ? 'on' : 'off',
           wordWrap: wordWrap ? 'on' : 'off',

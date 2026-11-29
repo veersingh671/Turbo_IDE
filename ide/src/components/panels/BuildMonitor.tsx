@@ -1,10 +1,13 @@
-import React from 'react';
+import React, { useLayoutEffect, useRef, useState } from 'react';
 import { useProjectStore } from '../../stores/projectStore';
-import { Hammer, CheckCircle, AlertCircle, Loader2 } from 'lucide-react';
+import { Hammer, CheckCircle, AlertCircle, Loader2, ArrowDownToLine } from 'lucide-react';
 import { Button } from '../common/Button';
+import { IconButton } from '../common/IconButton';
 
 export const BuildMonitor: React.FC = () => {
   const { buildProgress, boardConfig, startBuild, cleanBuild } = useProjectStore();
+  const [autoScroll, setAutoScroll] = useState(true);
+  const logsRef = useRef<HTMLDivElement>(null);
 
   const ramPercent = buildProgress.ramUsageBytes && buildProgress.ramMaxBytes
     ? Math.round((buildProgress.ramUsageBytes / buildProgress.ramMaxBytes) * 100)
@@ -13,6 +16,21 @@ export const BuildMonitor: React.FC = () => {
   const flashPercent = buildProgress.flashUsageBytes && buildProgress.flashMaxBytes
     ? Math.round((buildProgress.flashUsageBytes / buildProgress.flashMaxBytes) * 100)
     : 0;
+
+  useLayoutEffect(() => {
+    if (!autoScroll || !logsRef.current) return;
+    const frame = window.requestAnimationFrame(() => {
+      logsRef.current?.scrollTo({ top: logsRef.current.scrollHeight, behavior: 'auto' });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [buildProgress.logs, autoScroll]);
+
+  const handleLogScroll = () => {
+    const logs = logsRef.current;
+    if (!logs || !autoScroll) return;
+    const distanceFromBottom = logs.scrollHeight - logs.scrollTop - logs.clientHeight;
+    if (distanceFromBottom > 24) setAutoScroll(false);
+  };
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%', padding: '10px', gap: '10px' }}>
@@ -162,25 +180,28 @@ export const BuildMonitor: React.FC = () => {
       </div>
 
       {/* Build Logs console */}
-      <div
-        style={{
-          flex: 1,
-          backgroundColor: 'var(--bg-main)',
-          border: '1px solid var(--border-secondary)',
-          borderRadius: 'var(--radius-small)',
-          padding: '8px 10px',
-          overflowY: 'auto',
-          fontFamily: 'var(--font-code)',
-          fontSize: '11px',
-          lineHeight: '1.4',
-          color: 'var(--text-primary)',
-        }}
-      >
-        {buildProgress.logs.map((l, idx) => (
-          <div key={idx} style={{ color: l.includes('SUCCESS') ? 'var(--success)' : 'inherit' }}>
-            {l}
-          </div>
-        ))}
+      <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', gap: '4px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', color: 'var(--text-muted)', fontSize: '11px' }}>
+          <span>BUILD OUTPUT</span>
+          <IconButton
+            size="sm"
+            title={autoScroll ? 'Disable build log auto-scroll' : 'Enable build log auto-scroll'}
+            active={autoScroll}
+            icon={<ArrowDownToLine size={13} />}
+            onClick={() => setAutoScroll((enabled) => !enabled)}
+          />
+        </div>
+        <div
+          ref={logsRef}
+          onScroll={handleLogScroll}
+          style={{ flex: 1, minHeight: 0, backgroundColor: 'var(--bg-main)', border: '1px solid var(--border-secondary)', borderRadius: 'var(--radius-small)', padding: '8px 10px', overflowY: 'auto', fontFamily: 'var(--font-code)', fontSize: '11px', lineHeight: '1.4', color: 'var(--text-primary)' }}
+        >
+          {buildProgress.logs.map((l, idx) => (
+            <div key={`${idx}-${l}`} style={{ color: l.includes('SUCCESS') ? 'var(--success)' : 'inherit' }}>
+              {l}
+            </div>
+          ))}
+        </div>
       </div>
     </div>
   );

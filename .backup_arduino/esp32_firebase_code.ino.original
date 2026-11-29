@@ -1,0 +1,194 @@
+// ESP32 Code for Smart Pole IoT System
+// This code reads data from ultrasonic sensor (HC-SR04) and MPU6050
+// Sends data to Google Firebase Realtime Database
+
+#include <WiFi.h>
+#include <FirebaseESP32.h>
+#include <MPU6050.h>
+
+// Replace with your network credentials
+#define WIFI_SSID "YOUR_WIFI_NAME"
+#define WIFI_PASSWORD "YOUR_WIFI_PASSWORD"
+
+// Firebase configuration
+#define FIREBASE_HOST "YOUR_PROJECT_ID-default-rtdb.asia-southeast1.firebasedatabase.app"
+#define FIREBASE_AUTH "YOUR_FIREBASE_DATABASE_SECRET"
+
+// Pole ID (unique for each pole - change this for each ESP32)
+#define POLE_ID "SP-01"
+#define POLE_KM "NH-48 42.1 km"
+#define POLE_LAT "28.5288 N"
+#define POLE_LNG "77.2036 E"
+#define POLE_LANE "North"
+
+// Ultrasonic sensor pins
+#define TRIGGER_PIN 5
+#define ECHO_PIN 18
+
+// Relay pin for LED control
+#define RELAY_PIN 23
+
+WiFiClient wifiClient;
+FirebaseData firebaseData;
+FirebaseAuth auth;
+FirebaseConfig config;
+
+MPU6050 mpu;
+
+// MPU6050 variables
+int16_t ax, ay, az;
+int16_t gx, gy, gz;
+float tiltAngle = 0;
+unsigned long lastVehicleDetected = 0;
+bool vehiclePresent = false;
+
+void setup() {
+  Serial.begin(115200);
+  
+  // Initialize pins
+  pinMode(TRIGGER_PIN, OUTPUT);
+  pinMode(ECHO_PIN, INPUT);
+  pinMode(RELAY_PIN, OUTPUT);
+  digitalWrite(RELAY_PIN, LOW); // LED off initially
+
+  // Initialize MPU6050
+  Wire.begin();
+  mpu.initialize();
+  
+  if (!mpu.testConnection()) {
+    Serial.println("MPU6050 connection failed");
+    while (1) delay(10);
+  }
+  Serial.println("MPU6050 initialized");
+
+  // Connect to WiFi
+  WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+  while (WiFi.status() != WL_CONNECTED) {
+    delay(500);
+    Serial.print(".");
+  }
+  Serial.println("\nWiFi connected");
+  Serial.println("IP address: " + WiFi.localIP().toString());
+
+  // Configure Firebase
+  config.host = FIREBASE_HOST;
+  config.signer.tokens.legacy_token = FIREBASE_AUTH;
+  
+  Firebase.begin(&config, &auth);
+  Firebase.reconnectWiFi(true);
+}
+
+long readUltrasonicDistance() {
+  // Clear the trigger
+  digitalWrite(TRIGGER_PIN, LOW);
+  delayMicroseconds(2);
+  
+  // Set trigger on for 10 microseconds
+  digitalWrite(TRIGGER_PIN, HIGH);
+  delayMicroseconds(10);
+  digitalWrite(TRIGGER_PIN, LOW);
+  
+  // Read echo
+  long duration = pulseIn(ECHO_PIN, HIGH);
+  
+  // Calculate distance in cm
+  long distance = (duration * 0.034) / 2;
+  return distance;
+}
+
+void updateMPU6050() {
+  mpu.getMotion6(&ax, &ay, &az, &gx, &gy, &gz);
+  
+  // Calculate tilt angle from accelerometer data
+  tiltAngle = atan2(ay, az) * 180 / PI;
+  tiltAngle = abs(tiltAngle);
+}
+
+void sendPoleData(long distance, float brightness) {
+  FirebaseObject fbObject;
+  
+  // Check for accident (tilt > 15 degrees)
+  String status = "Clear";
+  String lamp = "Dim";
+  if (tiltAngle > 15) {
+    status = "Impact alert";
+    lamp = "Emergency";
+    brightness = 100;
+    digitalWrite(RELAY_PIN, HIGH); // Turn on emergency lights
+  } 
+  // Vehicle detection
+  else if (distance > 0 && distance < 50) {
+    status = "Vehicle detected";
+    lamp = "Active";
+    brightness = 80;
+    digitalWrite(RELAY_PIN, HIGH); // Turn on lights
+    lastVehicleDetected = millis();
+    vehiclePresent = true;
+  } 
+  // Vehicle passed
+  else if (vehiclePresent && millis() - lastVehicleDetected > 10000) { // 10 seconds after vehicle passes
+    status = "Clear";
+    lamp = "Dim";
+    brightness = 30;
+    digitalWrite(RELAY_PIN, LOW); // Turn off lights
+    vehiclePresent = false;
+  }
+
+  // Add all data to Firebase object
+  fbObject.set("id", POLE_ID);
+  fbObject.set("km", POLE_KM);
+  fbObject.set("lat", POLE_LAT);
+  fbObject.set("lng", POLE_LNG);
+  fbObject.set("radar", distance);
+  fbObject.set("tilt", tiltAngle);
+  fbObject.set("battery", 95); // You can add battery voltage reading
+  fbObject.set("rssi", WiFi.RSSI());
+  fbObject.set("brightness", brightness);
+  fbObject.set("status", status);
+  fbObject.set("lamp", lamp);
+  fbObject.set("lane", POLE_LANE);
+
+  // Send to Firebase
+  if (Firebase.setObject(firebaseData, "/poles/" + String(POLE_ID), fbObject)) {
+    Serial.println("Data sent to Firebase successfully");
+  } else {
+    Serial.println("Failed to send data: " + firebaseData.errorReason());
+  }
+}
+
+void listenForRemoteCommands() {
+  if (Firebase.get(firebaseData, "/poles/" + String(POLE_ID))) {
+    if (firebaseData.dataType() == "object") {
+      FirebaseJsonData jsonData;
+      if (firebaseData.jsonObject.get(jsonData, "brightness")) {
+        int remoteBrightness = jsonData.intValue;
+        // You can implement PWM to control actual brightness
+        if (remoteBrightness > 50) {
+          digitalWrite(RELAY_PIN, HIGH);
+        } else {
+          digitalWrite(RELAY_PIN, LOW);
+        }
+      }
+    }
+  }
+}
+
+void loop() {
+  // Read sensors
+  long distance = readUltrasonicDistance();
+  updateMPU6050();
+  
+  Serial.printf("Distance: %ld cm, Tilt: %.2f°\n", distance, tiltAngle);
+  
+  // Send data to Firebase
+  static unsigned long lastSend = 0;
+  if (millis() - lastSend > 2000) { // Send every 2 seconds
+    sendPoleData(distance, 35);
+    lastSend = millis();
+  }
+  
+  // Listen for remote commands
+  listenForRemoteCommands();
+  
+  delay(100);
+}

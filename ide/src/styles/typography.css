@@ -1,5 +1,5 @@
 body, button, input, select, textarea {
-  font-family: var(--font-ui);
+  font-family: 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
   font-size: 13px;
   line-height: 1.4;
   color: var(--text-primary);
@@ -7,7 +7,7 @@ body, button, input, select, textarea {
 }
 
 code, pre, .font-mono, .monaco-editor, .xterm {
-  font-family: var(--font-code) !important;
+  font-family: 'Cascadia Code', 'Cascadia Mono', Consolas, 'Courier New', monospace !important;
 }
 
 .text-title {

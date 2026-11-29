@@ -4,11 +4,33 @@ import { useWorkbench } from '../hooks/useWorkbench';
 import { useTheme } from '../hooks/useTheme';
 import { useProjectStore } from '../stores/projectStore';
 import { useEditorStore } from '../stores/editorStore';
+import { useDeviceStore } from '../stores/deviceStore';
 
 export const App: React.FC = () => {
   // Mount global keyboard shortcuts and theme sync
   useWorkbench();
   useTheme();
+
+  // Keep board discovery available across the workbench, not only after opening Serial Monitor.
+  React.useEffect(() => {
+    const scanPorts = useDeviceStore.getState().scanPorts;
+    const syncPorts = async () => {
+      const ports = await scanPorts();
+      const device = useDeviceStore.getState();
+      const project = useProjectStore.getState();
+      const selected = device.connection.port || ports.find((port) => {
+        const text = `${port.description || ''} ${port.manufacturer || ''}`.toLowerCase();
+        return !text.includes('bluetooth');
+      })?.port;
+      if (selected && project.boardConfig.port !== selected) {
+        project.setBoardConfig({ port: selected });
+      }
+    };
+
+    void syncPorts();
+    const interval = window.setInterval(() => { void syncPorts(); }, 2500);
+    return () => window.clearInterval(interval);
+  }, []);
 
   React.useEffect(() => {
     const unsubscribe = window.ideBackend?.onCliOpenTarget?.((target) => {

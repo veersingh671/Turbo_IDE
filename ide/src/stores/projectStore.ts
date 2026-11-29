@@ -282,8 +282,22 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
   },
 
   startUpload: async () => {
-    const { boardConfig, startBuild } = get();
-    const uploadPort = useDeviceStore.getState().connection.port || boardConfig.port;
+    let { boardConfig, startBuild } = get();
+    let uploadPort = useDeviceStore.getState().connection.port || boardConfig.port;
+
+    // Refresh immediately before upload so a board plugged in after startup is usable.
+    if (!uploadPort) {
+      const ports = await useDeviceStore.getState().scanPorts();
+      uploadPort = useDeviceStore.getState().connection.port || ports.find((port) => {
+        const label = `${port.description || ''} ${port.manufacturer || ''}`.toLowerCase();
+        return !label.includes('bluetooth');
+      })?.port || '';
+      if (uploadPort && boardConfig.port !== uploadPort) {
+        get().setBoardConfig({ port: uploadPort });
+        boardConfig = get().boardConfig;
+      }
+    }
+
     await startBuild();
     if (get().buildProgress.status !== 'success') return;
 
@@ -340,6 +354,15 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
       } finally {
         if (unsubLog) unsubLog();
       }
+    } else {
+      set((state) => ({
+        buildProgress: {
+          ...state.buildProgress,
+          status: 'failed',
+          stage: 'Upload backend unavailable',
+          logs: [...state.buildProgress.logs, 'Upload backend is not available. Restart the IDE and try again.'],
+        },
+      }));
     }
   },
 
