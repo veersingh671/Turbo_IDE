@@ -1,6 +1,10 @@
-# PlatformIO and IDE caches
+# PlatformIO, Ninja, and IDE caches
 .pio/
 .vscode/
+.backup_firmware/
+.backup_arduino/
+.ninja_deps
+.ninja_log
 __pycache__/
 *.pyc
 *.pyo
