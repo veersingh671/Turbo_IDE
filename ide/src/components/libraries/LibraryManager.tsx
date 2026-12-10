@@ -5,6 +5,7 @@ import { useEditorStore } from '../../stores/editorStore';
 import { LibraryItem } from '../../types/project';
 import { Button } from '../common/Button';
 import { notificationService } from '../../services/notificationService';
+import { SidebarViewHeader } from '../common/SidebarViewHeader';
 
 interface LibraryExample {
   name: string;
@@ -155,27 +156,22 @@ export const LibraryManager: React.FC = () => {
   };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: '100%', padding: '10px' }}>
-      {/* Header */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-          <Library size={16} color="var(--accent-primary)" />
-          <span className="text-sidebar-heading">LIBRARIES: {projectName}</span>
-        </div>
-        <button
-          onClick={() => loadLibraries()}
-          title="Refresh library status"
-          style={{
-            background: 'none',
-            border: 'none',
-            color: 'var(--text-muted)',
-            cursor: 'pointer',
-            padding: '2px',
-          }}
-        >
-          <RefreshCw size={12} />
-        </button>
-      </div>
+    <div className="sidebar-panel-shell">
+      <SidebarViewHeader
+        title="LIBRARY MANAGER"
+        badge={libraries.filter((l) => l.isInstalled).length}
+        actions={
+          <button
+            type="button"
+            className="sidebar-icon-action"
+            onClick={() => loadLibraries()}
+            title="Refresh library status"
+          >
+            <RefreshCw size={13} />
+          </button>
+        }
+      />
+      <div className="sidebar-panel-scroll" style={{ padding: '10px 12px' }}>
 
       {/* Library Install Buttons Row (ZIP & GitHub) */}
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px', marginBottom: '8px' }}>
@@ -549,6 +545,7 @@ export const LibraryManager: React.FC = () => {
             );
           })
         )}
+      </div>
       </div>
     </div>
   );

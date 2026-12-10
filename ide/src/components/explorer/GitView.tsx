@@ -30,6 +30,8 @@ import { useGitStore } from '../../stores/gitStore';
 import { useAppStore } from '../../stores/appStore';
 import { notificationService } from '../../services/notificationService';
 import { GitFileChange } from '../../types/git';
+import { FileLanguageIcon } from './FileLanguageIcon';
+import { SidebarViewHeader } from '../common/SidebarViewHeader';
 
 export const GitView: React.FC = () => {
   const {
@@ -162,113 +164,42 @@ export const GitView: React.FC = () => {
   const totalUncommitted = staged.length + allWorkingChanges.length;
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: '100%', overflowY: 'auto' }}>
-      {/* ========================================================= */}
-      {/* 1. TOP HEADER WITH GITHUB LOGO */}
-      {/* ========================================================= */}
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          padding: '10px 12px',
-          borderBottom: '1px solid var(--border-primary)',
-          backgroundColor: 'rgba(255, 255, 255, 0.02)',
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <div
-            style={{
-              width: '24px',
-              height: '24px',
-              borderRadius: '6px',
-              backgroundColor: 'rgba(88, 166, 255, 0.15)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              color: 'var(--accent-primary)',
-              boxShadow: '0 0 10px rgba(88, 166, 255, 0.2)',
-            }}
-          >
-            <Github size={15} />
-          </div>
-          <div>
-            <span
-              style={{
-                fontSize: '11px',
-                fontWeight: 700,
-                letterSpacing: '0.6px',
-                color: 'var(--text-primary)',
-                display: 'block',
-                lineHeight: 1.2,
-              }}
-            >
-              GITHUB WORKBENCH
-            </span>
-            <span style={{ fontSize: '10px', color: 'var(--text-muted)' }}>
-              Source Control & Sync
-            </span>
-          </div>
-        </div>
-
-        <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-          <button
-            onClick={() => refreshStatus()}
-            title="Refresh Git status"
-            style={{
-              background: 'none',
-              border: 'none',
-              color: 'var(--text-secondary)',
-              cursor: 'pointer',
-              padding: '4px',
-              borderRadius: '4px',
-              display: 'flex',
-            }}
-            onMouseEnter={(e) => (e.currentTarget.style.color = 'var(--text-primary)')}
-            onMouseLeave={(e) => (e.currentTarget.style.color = 'var(--text-secondary)')}
-          >
-            <RefreshCw size={13} className={isLoading ? 'animate-spin' : ''} />
-          </button>
-
-          <button
-            onClick={() => setGitModalOpen(true, 'clone')}
-            title="Clone or Connect via GitHub Link Dialog"
-            style={{
-              background: 'none',
-              border: 'none',
-              color: 'var(--text-secondary)',
-              cursor: 'pointer',
-              padding: '4px',
-              borderRadius: '4px',
-              display: 'flex',
-            }}
-            onMouseEnter={(e) => (e.currentTarget.style.color = 'var(--text-primary)')}
-            onMouseLeave={(e) => (e.currentTarget.style.color = 'var(--text-secondary)')}
-          >
-            <Link2 size={13} />
-          </button>
-
-          {remoteUrl && (
+    <div className="sidebar-panel-shell">
+      <SidebarViewHeader
+        title="SOURCE CONTROL"
+        badge={totalUncommitted > 0 ? totalUncommitted : undefined}
+        actions={
+          <>
             <button
-              onClick={() => openRemotePage('')}
-              title="Open repository on GitHub.com"
-              style={{
-                background: 'none',
-                border: 'none',
-                color: 'var(--text-secondary)',
-                cursor: 'pointer',
-                padding: '4px',
-                borderRadius: '4px',
-                display: 'flex',
-              }}
-              onMouseEnter={(e) => (e.currentTarget.style.color = 'var(--text-primary)')}
-              onMouseLeave={(e) => (e.currentTarget.style.color = 'var(--text-secondary)')}
+              type="button"
+              className="sidebar-icon-action"
+              onClick={() => refreshStatus()}
+              title="Refresh Git status"
             >
-              <ExternalLink size={13} />
+              <RefreshCw size={13} className={isLoading ? 'animate-spin' : ''} />
             </button>
-          )}
-        </div>
-      </div>
+            <button
+              type="button"
+              className="sidebar-icon-action"
+              onClick={() => setGitModalOpen(true, 'clone')}
+              title="Clone or Connect via GitHub Link Dialog"
+            >
+              <Link2 size={13} />
+            </button>
+            {remoteUrl && (
+              <button
+                type="button"
+                className="sidebar-icon-action"
+                onClick={() => openRemotePage('')}
+                title="Open repository on GitHub.com"
+              >
+                <ExternalLink size={13} />
+              </button>
+            )}
+          </>
+        }
+      />
+      <div className="sidebar-panel-scroll">
 
       {/* ========================================================= */}
       {/* 2. REPOSITORY STATUS & QUICK LINK CARD */}
@@ -1179,6 +1110,7 @@ export const GitView: React.FC = () => {
           </div>
         )}
       </div>
+      </div>
     </div>
   );
 };
@@ -1234,7 +1166,7 @@ const FileRow: React.FC<{
       onMouseLeave={() => setHovered(false)}
     >
       <div style={{ display: 'flex', alignItems: 'center', gap: '6px', overflow: 'hidden' }}>
-        <FileCode size={13} color="#569CD6" style={{ flexShrink: 0 }} />
+        <FileLanguageIcon fileName={file.name} size={14} />
         <span
           style={{
             fontWeight: 500,

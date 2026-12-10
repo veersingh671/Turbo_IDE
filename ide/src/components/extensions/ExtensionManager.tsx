@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { Search, Plug, CheckCircle, Download } from 'lucide-react';
+import { Search, CheckCircle, Download } from 'lucide-react';
 import { Button } from '../common/Button';
 import { notificationService } from '../../services/notificationService';
+import { SidebarViewHeader } from '../common/SidebarViewHeader';
 
 interface ExtensionItem {
   id: string;
@@ -86,28 +87,27 @@ export const ExtensionManager: React.FC = () => {
   );
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: '100%', padding: '10px' }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '10px' }}>
-        <Plug size={16} color="var(--accent-primary)" />
-        <span className="text-sidebar-heading">EXTENSIONS: MARKETPLACE</span>
+    <div className="sidebar-panel-shell">
+      <SidebarViewHeader title="EXTENSIONS" badge={list.filter((e) => e.installed).length} />
+
+      <div style={{ padding: '10px 12px 6px' }}>
+        <div style={{ position: 'relative' }}>
+          <input
+            type="text"
+            placeholder="Search Extensions in Marketplace..."
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            style={{ width: '100%', paddingLeft: '26px', height: '28px', fontSize: '12.5px' }}
+          />
+          <Search
+            size={13}
+            color="var(--text-muted)"
+            style={{ position: 'absolute', left: '8px', top: '7px' }}
+          />
+        </div>
       </div>
 
-      <div style={{ position: 'relative', marginBottom: '12px' }}>
-        <input
-          type="text"
-          placeholder="Search Extensions in Marketplace..."
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          style={{ width: '100%', paddingLeft: '26px' }}
-        />
-        <Search
-          size={14}
-          color="var(--text-muted)"
-          style={{ position: 'absolute', left: '8px', top: '7px' }}
-        />
-      </div>
-
-      <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+      <div className="sidebar-panel-scroll" style={{ padding: '6px 12px 12px', gap: '8px' }}>
         {filtered.map((ext) => (
           <div
             key={ext.id}

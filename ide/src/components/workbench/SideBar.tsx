@@ -8,6 +8,7 @@ import { BoardManager } from '../boards/BoardManager';
 import { LibraryManager } from '../libraries/LibraryManager';
 import { ExtensionManager } from '../extensions/ExtensionManager';
 import { DeviceView } from '../boards/DeviceView';
+import { DebugView } from '../boards/DebugView';
 import { AccountsView } from '../accounts/AccountsView';
 
 export const SideBar: React.FC = () => {
@@ -23,6 +24,8 @@ export const SideBar: React.FC = () => {
         return <SearchView />;
       case 'git':
         return <GitView />;
+      case 'debug':
+        return <DebugView />;
       case 'rtos':
         return <RTOSStudio />;
       case 'boards':
@@ -32,7 +35,6 @@ export const SideBar: React.FC = () => {
       case 'extensions':
         return <ExtensionManager />;
       case 'devices':
-      case 'debug':
         return <DeviceView />;
       case 'accounts':
         return <AccountsView />;
@@ -42,19 +44,12 @@ export const SideBar: React.FC = () => {
   };
 
   return (
-    <div
+    <aside
       className="sidebar-surface"
       data-active-view={activeView}
-      style={{
-        width: '100%',
-        height: '100%',
-        backgroundColor: 'var(--bg-sidebar)',
-        borderRight: '1px solid var(--border-primary)',
-        overflowY: 'auto',
-        userSelect: 'none',
-      }}
+      aria-label="Primary Side Bar"
     >
       <div className="sidebar-content">{renderContent()}</div>
-    </div>
+    </aside>
   );
 };

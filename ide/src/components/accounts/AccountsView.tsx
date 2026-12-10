@@ -4,6 +4,7 @@ import { useAppStore } from '../../stores/appStore';
 import { useSettingsStore } from '../../stores/settingsStore';
 import { notificationService } from '../../services/notificationService';
 import { useAccountStore } from '../../stores/accountStore';
+import { SidebarViewHeader } from '../common/SidebarViewHeader';
 
 export const AccountsView: React.FC = () => {
   const { connected, account, loading, error, refresh, login: loginAccount, logout: logoutAccount } = useAccountStore();
@@ -79,15 +80,23 @@ export const AccountsView: React.FC = () => {
   };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
-      <div style={{ height: '35px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 10px', borderBottom: '1px solid var(--border-secondary)' }}>
-        <span style={{ fontSize: '11px', fontWeight: 700, letterSpacing: '0.3px' }}>ACCOUNTS</span>
-        <button title="Refresh account" onClick={() => refresh()} disabled={loading} style={{ color: 'var(--text-muted)', display: 'flex' }}>
-          <RefreshCw size={13} className={loading ? 'animate-spin' : ''} />
-        </button>
-      </div>
+    <div className="sidebar-panel-shell">
+      <SidebarViewHeader
+        title="ACCOUNTS"
+        actions={
+          <button
+            type="button"
+            className="sidebar-icon-action"
+            title="Refresh account"
+            onClick={() => refresh()}
+            disabled={loading}
+          >
+            <RefreshCw size={13} className={loading ? 'animate-spin' : ''} />
+          </button>
+        }
+      />
 
-      <div style={{ padding: '12px' }}>
+      <div className="sidebar-panel-scroll" style={{ padding: '12px' }}>
         {error && (
           <div role="alert" style={{ marginBottom: '10px', color: 'var(--error)', fontSize: '11px', lineHeight: 1.4 }}>
             {error}

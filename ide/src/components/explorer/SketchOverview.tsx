@@ -1,9 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Code2, Cpu, FileCode2, FolderOpen, Library, RefreshCw, Sparkles } from 'lucide-react';
+import { Code2, Cpu, FolderOpen, Sparkles } from 'lucide-react';
 import { useProjectStore } from '../../stores/projectStore';
 import { useEditorStore } from '../../stores/editorStore';
 import { FileTreeItemData } from '../../types/editor';
 import { useAppStore } from '../../stores/appStore';
+import { FileLanguageIcon } from './FileLanguageIcon';
 
 interface SketchOverviewProps { filePath: string; }
 interface SketchFunction { name: string; file: string; line: number; }
@@ -51,7 +52,7 @@ export const SketchOverview: React.FC<SketchOverviewProps> = ({ filePath }) => {
         <button type="button" onClick={() => primarySketch && void openFileFromDisk(primarySketch.path)} style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '9px 12px', border: '1px solid var(--border-primary)', borderRadius: 'var(--radius-small)', background: 'var(--bg-sidebar)', color: 'var(--text-primary)' }}><Code2 size={15} color="#00bfa5" />Open main sketch</button>
         <button type="button" onClick={() => setInoConverterModalOpen(true, primarySketch?.path)} style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '9px 12px', border: '1px solid rgba(0,191,165,.4)', borderRadius: 'var(--radius-small)', background: 'rgba(0,191,165,.12)', color: 'var(--text-primary)' }}><Sparkles size={15} color="#00bfa5" />Convert sketch</button>
       </div>
-      <section style={{ marginBottom: '24px' }}><h2 style={{ fontSize: '12px', letterSpacing: '.08em', color: 'var(--text-muted)', marginBottom: '8px' }}>SKETCH FILES</h2>{files.map((file) => <button key={file.path} type="button" onClick={() => void openFileFromDisk(file.path)} style={{ display: 'flex', alignItems: 'center', gap: '8px', width: '100%', padding: '7px 8px', color: 'var(--text-primary)', textAlign: 'left', borderBottom: '1px solid var(--border-secondary)' }}><FileCode2 size={15} color={/\.(ino|pde)$/i.test(file.name) ? '#00bfa5' : 'var(--text-muted)'} /><span>{file.name}</span><span style={{ marginLeft: 'auto', color: 'var(--text-muted)', fontSize: '11px' }}>{file.path}</span></button>)}</section>
+      <section style={{ marginBottom: '24px' }}><h2 style={{ fontSize: '12px', letterSpacing: '.08em', color: 'var(--text-muted)', marginBottom: '8px' }}>SKETCH FILES</h2>{files.map((file) => <button key={file.path} type="button" onClick={() => void openFileFromDisk(file.path)} style={{ display: 'flex', alignItems: 'center', gap: '8px', width: '100%', padding: '7px 8px', color: 'var(--text-primary)', textAlign: 'left', borderBottom: '1px solid var(--border-secondary)' }}><FileLanguageIcon fileName={file.name} size={15} /><span>{file.name}</span><span style={{ marginLeft: 'auto', color: 'var(--text-muted)', fontSize: '11px' }}>{file.path}</span></button>)}</section>
       <section><h2 style={{ fontSize: '12px', letterSpacing: '.08em', color: 'var(--text-muted)', marginBottom: '8px' }}>FUNCTIONS IN .INO FILES</h2>{functions.length ? functions.map((fn) => <button key={`${fn.file}:${fn.line}:${fn.name}`} type="button" onClick={() => void openFileFromDisk(fn.file)} style={{ display: 'flex', alignItems: 'center', gap: '8px', width: '100%', padding: '7px 8px', color: 'var(--text-primary)', textAlign: 'left' }}><Code2 size={14} color="var(--accent-primary)" /><span>{fn.name}()</span><span style={{ marginLeft: 'auto', color: 'var(--text-muted)', fontSize: '11px' }}>{fn.file}:{fn.line}</span></button>) : <div style={{ color: 'var(--text-muted)', fontSize: '12px' }}>Open a sketch to inspect its functions.</div>}</section>
     </div>
   );

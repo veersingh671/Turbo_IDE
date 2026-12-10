@@ -1,31 +1,33 @@
 :root {
-  /* Layout Dimensions - Modern, well-proportioned IDE metrics */
-  --activity-width: 52px;
+  /* Layout Dimensions - Systematic VS Code-aligned workbench metrics */
+  --activity-width: 48px;
   --sidebar-width: 280px;
   --sidebar-min-width: 200px;
   --sidebar-max-width: 540px;
 
-  --titlebar-height: 44px;
-  --editor-tabs-height: 38px;
-  --statusbar-height: 26px;
+  --titlebar-height: 42px;
+  --sidebar-header-height: 35px;
+  --explorer-section-height: 24px;
+  --editor-tabs-height: 36px;
+  --statusbar-height: 24px;
 
   --panel-default-height: 260px;
   --panel-min-height: 120px;
 
   /* Typography Scale */
-  --ui-font-size: 14px;
+  --ui-font-size: 13.5px;
   --ui-font-size-xs: 11px;
-  --ui-font-size-sm: 12.5px;
-  --ui-font-size-base: 13.5px;
-  --ui-font-size-md: 14.5px;
+  --ui-font-size-sm: 12px;
+  --ui-font-size-base: 13px;
+  --ui-font-size-md: 14px;
   --ui-font-size-lg: 16px;
   --ui-font-size-xl: 19px;
 
   /* Item and control heights */
-  --row-height-tree: 26px;
-  --row-height-list: 28px;
-  --input-height: 30px;
-  --button-height: 30px;
+  --row-height-tree: 22px;
+  --row-height-list: 24px;
+  --input-height: 28px;
+  --button-height: 28px;
 
   /* Borders and corners */
   --border-width: 1px;

@@ -14,6 +14,7 @@ export const App: React.FC = () => {
   useTheme();
 
   React.useEffect(() => {
+    void useProjectStore.getState().syncWorkspaceFromBackend();
     const timer = window.setTimeout(() => setIsStarting(false), 1400);
     return () => window.clearTimeout(timer);
   }, []);

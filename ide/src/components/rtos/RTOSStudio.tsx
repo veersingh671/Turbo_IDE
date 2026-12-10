@@ -30,6 +30,7 @@ import {
   Bookmark,
 } from 'lucide-react';
 import { Button } from '../common/Button';
+import { SidebarViewHeader } from '../common/SidebarViewHeader';
 import { useRTOSStore, RTOS_PRESETS } from '../../stores/rtosStore';
 import {
   RTOSTaskItem,
@@ -118,13 +119,39 @@ export const RTOSStudio: React.FC = () => {
   };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: '100%', overflowY: 'auto', backgroundColor: 'var(--bg-main)' }}>
+    <div className="sidebar-panel-shell" style={{ backgroundColor: 'var(--bg-sidebar)' }}>
+      <SidebarViewHeader
+        title="FREERTOS STUDIO"
+        badge="ESP32 SMP"
+        actions={
+          <>
+            <button
+              type="button"
+              className="sidebar-icon-action"
+              onClick={() => setCodeExportModalOpen(true)}
+              title="View & Export Generated C++ FreeRTOS Code"
+            >
+              <Code2 size={13} />
+            </button>
+            <button
+              type="button"
+              className="sidebar-icon-action"
+              onClick={() => setTaskModalOpen(true, null)}
+              title="Add New Pinned Task"
+            >
+              <Plus size={14} />
+            </button>
+          </>
+        }
+      />
+
+      <div className="sidebar-panel-scroll" style={{ backgroundColor: 'var(--bg-main)' }}>
       {/* ========================================================= */}
-      {/* 1. TOP HEADER & TELEMETRY DASHBOARD */}
+      {/* 1. TOP TELEMETRY DASHBOARD */}
       {/* ========================================================= */}
       <div
         style={{
-          padding: '12px',
+          padding: '10px 12px',
           borderBottom: '1px solid var(--border-primary)',
           backgroundColor: 'var(--bg-panel)',
           display: 'flex',
@@ -132,92 +159,6 @@ export const RTOSStudio: React.FC = () => {
           gap: '10px',
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <div
-              style={{
-                width: '28px',
-                height: '28px',
-                borderRadius: '6px',
-                backgroundColor: 'rgba(168, 85, 247, 0.15)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                color: '#C084FC',
-                boxShadow: '0 0 12px rgba(168, 85, 247, 0.3)',
-              }}
-            >
-              <Cpu size={16} />
-            </div>
-            <div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                <span style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-primary)', letterSpacing: '0.4px' }}>
-                  FREERTOS DUAL-CORE STUDIO
-                </span>
-                <span
-                  style={{
-                    fontSize: '9px',
-                    fontWeight: 700,
-                    padding: '1px 5px',
-                    borderRadius: '4px',
-                    backgroundColor: 'rgba(52, 211, 153, 0.15)',
-                    color: '#34D399',
-                    border: '1px solid rgba(52, 211, 153, 0.3)',
-                  }}
-                >
-                  ESP32 SMP
-                </span>
-              </div>
-              <span style={{ fontSize: '10px', color: 'var(--text-muted)' }}>
-                Hardware Multi-Core Task Scheduler & IPC Bus
-              </span>
-            </div>
-          </div>
-
-          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-            <button
-              onClick={() => setCodeExportModalOpen(true)}
-              title="View & Export Generated C++ FreeRTOS Code"
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '4px',
-                padding: '4px 8px',
-                backgroundColor: 'rgba(168, 85, 247, 0.12)',
-                border: '1px solid rgba(168, 85, 247, 0.3)',
-                borderRadius: '4px',
-                color: '#C084FC',
-                fontSize: '11px',
-                fontWeight: 600,
-                cursor: 'pointer',
-              }}
-            >
-              <Code2 size={12} />
-              <span>Export</span>
-            </button>
-
-            <button
-              onClick={() => setTaskModalOpen(true, null)}
-              title="Add New Pinned Task"
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '4px',
-                padding: '4px 10px',
-                backgroundColor: 'var(--accent-primary)',
-                border: 'none',
-                borderRadius: '4px',
-                color: '#ffffff',
-                fontSize: '11px',
-                fontWeight: 600,
-                cursor: 'pointer',
-              }}
-            >
-              <Plus size={12} />
-              <span>+ Task</span>
-            </button>
-          </div>
-        </div>
 
         {/* Preset Selector Dropdown */}
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -1273,6 +1214,7 @@ export const RTOSStudio: React.FC = () => {
           </div>
         </div>
       )}
+      </div>
     </div>
   );
 };

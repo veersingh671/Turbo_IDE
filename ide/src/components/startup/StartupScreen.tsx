@@ -1,4 +1,5 @@
 import React from 'react';
+import { CircuitForgeLogo } from '../common/BrandLogo';
 
 export const StartupScreen: React.FC = () => (
   <main className="startup-screen" aria-label="Starting CircuitForge">
@@ -6,7 +7,7 @@ export const StartupScreen: React.FC = () => (
     <div className="startup-orbit startup-orbit-two" />
     <section className="startup-card">
       <div className="startup-logo-wrap">
-        <img src="/circuitforge.svg" alt="CircuitForge" className="startup-logo" />
+        <CircuitForgeLogo size={62} className="startup-logo" />
       </div>
       <p className="startup-kicker">EMBEDDED DEVELOPMENT WORKSPACE</p>
       <h1>CircuitForge</h1>

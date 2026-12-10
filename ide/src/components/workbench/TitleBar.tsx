@@ -19,6 +19,7 @@ import {
   Terminal,
 } from 'lucide-react';
 import { DropdownMenu, MenuItemConfig } from '../menus/DropdownMenu';
+import { CircuitForgeLogo } from '../common/BrandLogo';
 import { useAppStore } from '../../stores/appStore';
 import { useProjectStore } from '../../stores/projectStore';
 import { useEditorStore } from '../../stores/editorStore';
@@ -116,7 +117,6 @@ export const TitleBar: React.FC = () => {
         const res = await openProjectFolder();
         if (res && res.path) {
           notificationService.success(`Switched active project to ${res.name}`);
-          await openFileFromDisk('src/main.cpp');
         }
       },
     },
@@ -377,16 +377,13 @@ export const TitleBar: React.FC = () => {
       }}
     >
       {/* Left: Branding & Main Menus */}
-      <div className="titlebar-brand" style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-        <img
-          src="/circuitforge.svg"
-          alt="CircuitForge"
+      <div className="titlebar-brand" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+        <CircuitForgeLogo
+          size={22}
           title="CircuitForge"
           style={{
-            width: '24px',
-            height: '24px',
-            marginRight: '3px',
-            borderRadius: '6px',
+            marginRight: '4px',
+            borderRadius: '5px',
           }}
         />
 
@@ -449,16 +446,15 @@ export const TitleBar: React.FC = () => {
               display: 'flex',
               alignItems: 'center',
               gap: '6px',
-              backgroundColor: theme === 'darcula' ? 'var(--accent-primary)' : (isBuilding ? 'var(--accent-primary)' : '#00979C'),
+              backgroundColor: 'var(--accent-primary)',
               color: '#ffffff',
-              padding: '4px 12px',
-              height: '28px',
-              borderRadius: '14px',
+              padding: '4px 11px',
+              height: '26px',
+              borderRadius: 'var(--radius-small)',
               border: 'none',
               fontSize: '12px',
-              fontWeight: 700,
+              fontWeight: 600,
               cursor: isBuilding ? 'default' : 'pointer',
-              boxShadow: '0 2px 6px rgba(0, 151, 156, 0.4)',
               transition: 'all 150ms ease',
             }}
             onMouseEnter={(e) => {
@@ -471,7 +467,7 @@ export const TitleBar: React.FC = () => {
             {isBuilding ? (
               <Loader2 size={14} className="animate-spin" />
             ) : (
-              <Check size={15} strokeWidth={3} />
+              <Check size={14} strokeWidth={2.6} />
             )}
             <span>{isBuilding ? 'Compiling...' : 'Verify'}</span>
           </button>
@@ -489,29 +485,28 @@ export const TitleBar: React.FC = () => {
               display: 'flex',
               alignItems: 'center',
               gap: '6px',
-              backgroundColor: theme === 'darcula' ? 'var(--accent-primary)' : (isUploading ? 'var(--accent-primary)' : '#00979C'),
-              color: '#ffffff',
-              padding: '4px 12px',
-              height: '28px',
-              borderRadius: '14px',
-              border: 'none',
+              backgroundColor: 'var(--bg-hover)',
+              color: 'var(--text-primary)',
+              padding: '4px 11px',
+              height: '26px',
+              borderRadius: 'var(--radius-small)',
+              border: '1px solid var(--border-primary)',
               fontSize: '12px',
-              fontWeight: 700,
+              fontWeight: 600,
               cursor: isUploading ? 'default' : 'pointer',
-              boxShadow: '0 2px 6px rgba(0, 151, 156, 0.4)',
               transition: 'all 150ms ease',
             }}
             onMouseEnter={(e) => {
-              if (!isUploading) e.currentTarget.style.backgroundColor = 'var(--accent-hover)';
+              if (!isUploading) e.currentTarget.style.borderColor = 'var(--accent-primary)';
             }}
             onMouseLeave={(e) => {
-              if (!isUploading) e.currentTarget.style.backgroundColor = 'var(--accent-primary)';
+              if (!isUploading) e.currentTarget.style.borderColor = 'var(--border-primary)';
             }}
           >
             {isUploading ? (
               <Loader2 size={14} className="animate-spin" />
             ) : (
-              <ArrowRight size={15} strokeWidth={3} />
+              <ArrowRight size={14} strokeWidth={2.6} color="var(--accent-primary)" />
             )}
             <span>{isUploading ? 'Uploading...' : 'Upload'}</span>
           </button>
@@ -531,20 +526,20 @@ export const TitleBar: React.FC = () => {
             gap: '6px',
             backgroundColor: 'var(--bg-main)',
             border: '1px solid var(--border-secondary)',
-            borderRadius: '14px',
-            padding: '3px 10px',
-            height: '28px',
+            borderRadius: 'var(--radius-small)',
+            padding: '3px 9px',
+            height: '26px',
             fontSize: '12px',
             color: 'var(--text-primary)',
             cursor: 'pointer',
             fontWeight: 500,
           }}
-          onMouseEnter={(e) => (e.currentTarget.style.borderColor = '#00979C')}
+          onMouseEnter={(e) => (e.currentTarget.style.borderColor = 'var(--accent-primary)')}
           onMouseLeave={(e) => (e.currentTarget.style.borderColor = 'var(--border-secondary)')}
         >
-          <div style={{ width: '7px', height: '7px', borderRadius: '50%', backgroundColor: '#00979C' }} />
+          <div style={{ width: '7px', height: '7px', borderRadius: '50%', backgroundColor: 'var(--success)' }} />
           <span>{boardConfig.board.split(' ')[0]}</span>
-          <span style={{ color: 'var(--text-muted)', fontSize: '11px' }}>({boardConfig.port})</span>
+          <span style={{ color: 'var(--text-muted)', fontSize: '11px' }}>({boardConfig.port || 'Auto'})</span>
         </div>
 
         {/* Serial Monitor & Plotter Quick Access */}

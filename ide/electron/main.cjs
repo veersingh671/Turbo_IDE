@@ -227,41 +227,60 @@ ipcMain.on('window:close', () => {
 });
 
 // Helper: Directory Tree Walker for Workspace Explorer
-function readDirectoryTree(dirPath, rootDir = dirPath, depth = 0) {
-  if (depth > 5) return [];
+const LAZY_DIRECTORIES = new Set([
+  'node_modules',
+  'dist',
+  'release',
+  '.git',
+  '.pio',
+  '.backup_firmware',
+  '.backup_arduino',
+]);
+
+function sortDirectoryEntries(entries) {
+  return [...entries].sort((a, b) => {
+    if (a.isDirectory() && !b.isDirectory()) return -1;
+    if (!a.isDirectory() && b.isDirectory()) return 1;
+    return a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true });
+  });
+}
+
+function directoryHasEntries(dirPath) {
+  try {
+    return fs.readdirSync(dirPath).length > 0;
+  } catch {
+    return false;
+  }
+}
+
+function readDirectoryTree(dirPath, rootDir = dirPath, depth = 0, { maxDepth = 3 } = {}) {
   if (!fs.existsSync(dirPath)) return [];
-  const entries = fs.readdirSync(dirPath, { withFileTypes: true });
+  let entries;
+  try {
+    entries = fs.readdirSync(dirPath, { withFileTypes: true });
+  } catch {
+    return [];
+  }
+
+  const sorted = sortDirectoryEntries(entries);
   const result = [];
-
-  const IGNORED = new Set([
-    'node_modules',
-    'dist',
-    '.backup_firmware',
-    '.backup_arduino',
-    '.vscode',
-  ]);
-
-  const sorted = entries
-    .filter((e) => !IGNORED.has(e.name))
-    .sort((a, b) => {
-      if (a.isDirectory() && !b.isDirectory()) return -1;
-      if (!a.isDirectory() && b.isDirectory()) return 1;
-      return a.name.localeCompare(b.name);
-    });
 
   for (const entry of sorted) {
     const fullPath = path.join(dirPath, entry.name);
     const relPath = path.relative(rootDir, fullPath).replace(/\\/g, '/');
 
     if (entry.isDirectory()) {
-      // Keep heavyweight tool folders visible like VS Code, but defer their contents.
-      const children = entry.name === '.git' || entry.name === '.pio'
+      const shouldDefer = LAZY_DIRECTORIES.has(entry.name) || depth >= maxDepth;
+      const hasChildren = directoryHasEntries(fullPath);
+      const children = shouldDefer
         ? []
-        : readDirectoryTree(fullPath, rootDir, depth + 1);
+        : readDirectoryTree(fullPath, rootDir, depth + 1, { maxDepth });
       result.push({
         name: entry.name,
         path: relPath,
         isDirectory: true,
+        hasChildren,
+        isLazy: shouldDefer && hasChildren,
         children,
       });
     } else {
@@ -364,12 +383,25 @@ ipcMain.handle('project:create', async (event, { name, board, framework, templat
 // File System Workspace IPC Handlers
 ipcMain.handle('fs:readTree', async (event, customPath) => {
   try {
-    const target = customPath || currentWorkspacePath;
+    const target = customPath && fs.existsSync(customPath) ? customPath : currentWorkspacePath;
     if (!fs.existsSync(target)) {
       return { success: false, error: 'Directory does not exist' };
     }
     const tree = readDirectoryTree(target, target);
     return { success: true, tree, rootPath: target, rootName: path.basename(target) };
+  } catch (err) {
+    return { success: false, error: err.message };
+  }
+});
+
+ipcMain.handle('fs:readDirectory', async (event, dirPath) => {
+  try {
+    const targetDir = resolveWorkspaceEntry(dirPath);
+    if (!fs.existsSync(targetDir)) {
+      return { success: false, error: 'Directory does not exist' };
+    }
+    const children = readDirectoryTree(targetDir, currentWorkspacePath, 0, { maxDepth: 1 });
+    return { success: true, children };
   } catch (err) {
     return { success: false, error: err.message };
   }

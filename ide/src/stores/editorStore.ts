@@ -9,6 +9,7 @@ interface EditorStore {
   problems: ProblemItem[];
   openFile: (file: Omit<EditorFile, 'isDirty'> & { isDirty?: boolean }) => void;
   openFileFromDisk: (filePath: string) => Promise<void>;
+  hydrateWorkspaceFiles: () => Promise<void>;
   closeFile: (path: string) => void;
   closeOtherFiles: (path: string) => void;
   closeAllFiles: () => void;
@@ -28,6 +29,7 @@ const INITIAL_FILES: EditorFile[] = [
     name: 'main.cpp',
     language: 'cpp',
     isDirty: false,
+    isPlaceholder: true,
     content: `#include <Arduino.h>
 
 // IOT BOX FIRMWARE - Core Initialization
@@ -59,6 +61,7 @@ void loop() {
     name: 'platformio.ini',
     language: 'ini',
     isDirty: false,
+    isPlaceholder: true,
     content: `[env:esp32dev]
 platform = espressif32
 board = esp32dev
@@ -94,6 +97,14 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
     set((state) => {
       const existing = state.openFiles.find((f) => f.path === file.path);
       if (existing) {
+        if (existing.isPlaceholder && !file.isPlaceholder) {
+          return {
+            openFiles: state.openFiles.map((f) =>
+              f.path === file.path ? { ...file, isDirty: file.isDirty ?? false, isPlaceholder: false } : f
+            ),
+            activeFilePath: file.path,
+          };
+        }
         return { activeFilePath: file.path };
       }
       return {
@@ -128,9 +139,8 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
     })),
 
   openFileFromDisk: async (filePath: string) => {
-    // If already open, just activate it
     const existing = get().openFiles.find((f) => f.path === filePath);
-    if (existing) {
+    if (existing && !existing.isPlaceholder) {
       set({ activeFilePath: filePath });
       return;
     }
@@ -147,6 +157,7 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
             language: getFileLanguage(fileName),
             content: res.content,
             isDirty: false,
+            isPlaceholder: false,
           });
           return;
         }
@@ -163,6 +174,48 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
       language: getFileLanguage(fileName),
       content: `// ${filePath}\n`,
       isDirty: false,
+    });
+  },
+
+  hydrateWorkspaceFiles: async () => {
+    const ide = (window as any).ideBackend;
+    if (!ide?.fs?.readFile) return;
+
+    const candidates = ['src/main.cpp', 'platformio.ini'];
+    const loaded: EditorFile[] = [];
+
+    for (const relPath of candidates) {
+      try {
+        const res = await ide.fs.readFile(relPath);
+        if (res?.success && typeof res.content === 'string') {
+          const fileName = relPath.split('/').pop() || relPath;
+          loaded.push({
+            path: relPath,
+            name: fileName,
+            language: getFileLanguage(fileName),
+            content: res.content,
+            isDirty: false,
+            isPlaceholder: false,
+          });
+        }
+      } catch {
+        // Ignore missing default candidates in custom workspaces
+      }
+    }
+
+    set((state) => {
+      const nonPlaceholders = state.openFiles.filter((f) => !f.isPlaceholder || f.isDirty);
+      const merged = [...nonPlaceholders];
+      for (const file of loaded) {
+        if (!merged.some((existing) => existing.path === file.path)) {
+          merged.push(file);
+        }
+      }
+      const hasCurrentActive = merged.some((f) => f.path === state.activeFilePath);
+      return {
+        openFiles: merged,
+        activeFilePath: hasCurrentActive ? state.activeFilePath : merged[0]?.path || null,
+      };
     });
   },
 

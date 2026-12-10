@@ -32,6 +32,7 @@ contextBridge.exposeInMainWorld('ideBackend', {
   restoreFirmware: () => ipcRenderer.invoke('project:restoreFirmware'),
   fs: {
     readTree: (customPath) => ipcRenderer.invoke('fs:readTree', customPath),
+    readDirectory: (dirPath) => ipcRenderer.invoke('fs:readDirectory', dirPath),
     readFile: (path) => ipcRenderer.invoke('fs:readFile', path),
     writeFile: (path, content) => ipcRenderer.invoke('fs:writeFile', { path, content }),
     createFile: (path, initialContent) => ipcRenderer.invoke('fs:createFile', { path, initialContent }),

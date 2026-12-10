@@ -5,6 +5,7 @@ export interface EditorFile {
   isDirty: boolean;
   language: string;
   isPinned?: boolean;
+  isPlaceholder?: boolean;
 }
 
 export interface CursorPosition {
@@ -26,5 +27,7 @@ export interface FileTreeItemData {
   name: string;
   path: string;
   isDirectory: boolean;
+  hasChildren?: boolean;
+  isLazy?: boolean;
   children?: FileTreeItemData[];
 }

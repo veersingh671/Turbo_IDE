@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { BoardConfig, BuildProgress, LibraryItem } from '../types/project';
 import { FileTreeItemData } from '../types/editor';
 import { useDeviceStore } from './deviceStore';
+import { useEditorStore } from './editorStore';
 import { explainBuildFailure } from '../utils/buildFailureExplainer';
 
 interface ProjectStore {
@@ -12,6 +13,8 @@ interface ProjectStore {
   libraries: LibraryItem[];
   fileTree: FileTreeItemData[];
   setProjectPath: (path: string, name?: string) => void;
+  syncWorkspaceFromBackend: () => Promise<void>;
+  loadDirectoryChildren: (dirPath: string) => Promise<void>;
   setBoardConfig: (config: Partial<BoardConfig>) => void;
   startBuild: () => Promise<void>;
   startUpload: () => Promise<void>;
@@ -103,9 +106,25 @@ const DEFAULT_LIBRARIES: LibraryItem[] = [
   },
 ];
 
+function mergeDirectoryChildren(
+  items: FileTreeItemData[],
+  targetPath: string,
+  children: FileTreeItemData[]
+): FileTreeItemData[] {
+  return items.map((item) => {
+    if (item.path === targetPath && item.isDirectory) {
+      return { ...item, children, isLazy: false, hasChildren: children.length > 0 };
+    }
+    if (item.isDirectory && item.children && item.children.length > 0 && targetPath.startsWith(`${item.path}/`)) {
+      return { ...item, children: mergeDirectoryChildren(item.children, targetPath, children) };
+    }
+    return item;
+  });
+}
+
 export const useProjectStore = create<ProjectStore>((set, get) => ({
-  projectName: 'IOT_BOX_FIRMWARE',
-  projectPath: 'C:/Users/chira/OneDrive/Desktop/IOT_BOX_FIRMWARE',
+  projectName: 'IOT IDE',
+  projectPath: '',
   boardConfig: DEFAULT_BOARD_CONFIG,
   fileTree: [],
   buildProgress: {
@@ -124,8 +143,46 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
   setProjectPath: (projectPath: string, name?: string) => {
     const projectName = name || projectPath.split(/[/\\]/).pop() || 'Project';
     set({ projectPath, projectName });
-    get().loadFileTree();
-    get().loadLibraries();
+    const ide = (window as any).ideBackend;
+    if (ide?.setProjectPath && projectPath) {
+      void ide.setProjectPath(projectPath).catch?.(() => {});
+    }
+    void get().loadFileTree();
+    void get().loadLibraries();
+    void useEditorStore.getState().hydrateWorkspaceFiles();
+  },
+
+  syncWorkspaceFromBackend: async () => {
+    const ide = (window as any).ideBackend;
+    if (ide?.getCurrentProjectPath) {
+      try {
+        const backendPath = await ide.getCurrentProjectPath();
+        if (backendPath && typeof backendPath === 'string') {
+          const name = backendPath.split(/[/\\]/).pop() || 'Workspace';
+          set({ projectPath: backendPath, projectName: name });
+        }
+      } catch (err) {
+        console.error('Failed to sync workspace path:', err);
+      }
+    }
+    await get().loadFileTree();
+    await get().loadLibraries();
+    await useEditorStore.getState().hydrateWorkspaceFiles();
+  },
+
+  loadDirectoryChildren: async (dirPath: string) => {
+    const ide = (window as any).ideBackend;
+    if (!ide?.fs?.readDirectory) return;
+    try {
+      const res = await ide.fs.readDirectory(dirPath);
+      if (res?.success && Array.isArray(res.children)) {
+        set((state) => ({
+          fileTree: mergeDirectoryChildren(state.fileTree, dirPath, res.children),
+        }));
+      }
+    } catch (err) {
+      console.error('Failed to load directory children:', err);
+    }
   },
 
   setBoardConfig: (config) =>
@@ -144,9 +201,13 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
     const ide = (window as any).ideBackend;
     if (ide && ide.fs && ide.fs.readTree) {
       try {
-        const res = await ide.fs.readTree(get().projectPath);
+        const res = await ide.fs.readTree(get().projectPath || undefined);
         if (res && res.success && res.tree) {
-          set({ fileTree: res.tree });
+          set({
+            fileTree: res.tree,
+            ...(res.rootPath ? { projectPath: res.rootPath } : {}),
+            ...(res.rootName ? { projectName: res.rootName } : {}),
+          });
         }
       } catch (err) {
         console.error('Failed to load file tree:', err);

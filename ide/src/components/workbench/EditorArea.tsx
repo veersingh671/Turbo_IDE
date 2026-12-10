@@ -3,8 +3,9 @@ import { EditorTabs } from '../editor/EditorTabs';
 import { CodeEditor } from '../editor/CodeEditor';
 import { useEditorStore } from '../../stores/editorStore';
 import { useAppStore } from '../../stores/appStore';
-import { ChevronRight, FileCode2, Sparkles, Cpu } from 'lucide-react';
+import { ChevronRight, Sparkles, Cpu } from 'lucide-react';
 import { SketchOverview } from '../explorer/SketchOverview';
+import { FileLanguageIcon } from '../explorer/FileLanguageIcon';
 
 export const EditorArea: React.FC = () => {
   const { activeFilePath } = useEditorStore();
@@ -91,7 +92,7 @@ export const EditorArea: React.FC = () => {
               {index > 0 && <ChevronRight size={12} strokeWidth={1.5} />}
               {index === parts.length - 1 ? (
                 <span style={{ display: 'flex', alignItems: 'center', gap: '6px', color: 'var(--text-secondary)' }}>
-                  <FileCode2 size={14} color="#569CD6" />
+                  <FileLanguageIcon fileName={part} size={14} />
                   {part}
                 </span>
               ) : (

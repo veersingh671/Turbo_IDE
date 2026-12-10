@@ -4,6 +4,7 @@ import { useDeviceStore } from '../../stores/deviceStore';
 import { useEditorStore } from '../../stores/editorStore';
 import { Cpu, CheckCircle2, Sparkles, RotateCcw, FolderPlus } from 'lucide-react';
 import { notificationService } from '../../services/notificationService';
+import { SidebarViewHeader } from '../common/SidebarViewHeader';
 
 export const BoardManager: React.FC = () => {
   const { boardConfig, setBoardConfig, convertInoSketch, restoreOriginalFirmware, projectName } = useProjectStore();
@@ -91,11 +92,9 @@ export const BoardManager: React.FC = () => {
   };
 
   return (
-    <div style={{ padding: '12px', display: 'flex', flexDirection: 'column', gap: '16px' }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-        <Cpu size={16} color="var(--accent-primary)" />
-        <span className="text-sidebar-heading">BOARD CONFIGURATION</span>
-      </div>
+    <div className="sidebar-panel-shell">
+      <SidebarViewHeader title="BOARD MANAGER" badge={boardConfig.environment} />
+      <div className="sidebar-panel-scroll" style={{ padding: '12px', gap: '16px' }}>
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
         <div>
@@ -288,6 +287,7 @@ export const BoardManager: React.FC = () => {
         <span style={{ display: 'block', fontSize: '10px', color: 'var(--text-muted)', marginTop: '4px' }}>
           Creates a standalone project folder with hardware configuration & C++ transpiled source without modifying existing files.
         </span>
+      </div>
       </div>
     </div>
   );

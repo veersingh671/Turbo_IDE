@@ -1,7 +1,7 @@
 import React from 'react';
 import { useAppStore } from '../../stores/appStore';
-import { Cpu, X } from 'lucide-react';
 import { Button } from '../common/Button';
+import { CircuitForgeLogo } from '../common/BrandLogo';
 
 export const AboutDialog: React.FC = () => {
   const { aboutModalOpen, setAboutModalOpen } = useAppStore();
@@ -43,16 +43,17 @@ export const AboutDialog: React.FC = () => {
       >
         <div
           style={{
-            width: '54px',
-            height: '54px',
-            borderRadius: '14px',
-            backgroundColor: 'rgba(0, 122, 204, 0.15)',
+            width: '64px',
+            height: '64px',
+            borderRadius: '16px',
+            backgroundColor: 'rgba(79, 156, 249, 0.12)',
+            border: '1px solid rgba(79, 156, 249, 0.25)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
           }}
         >
-          <Cpu size={32} color="var(--accent-primary)" />
+          <CircuitForgeLogo size={50} />
         </div>
 
         <h3 style={{ fontSize: '20px', fontWeight: 700, color: 'var(--text-primary)' }}>

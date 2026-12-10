@@ -53,7 +53,7 @@ class TurboEngine {
 
     const globalCacheDir = path.join(this.userProfile, '.platformio', 'turbo_cache', 'esp32dev');
     const globalCacheArchive = path.join(globalCacheDir, 'libFrameworkArduino.a');
-    const rootWsArchive = 'C:/Users/chira/OneDrive/Desktop/IOT_BOX_FIRMWARE/.pio/build/esp32dev/libFrameworkArduino.a';
+    const rootWsArchive = path.resolve(__dirname, '..', '..', '.pio', 'build', 'esp32dev', 'libFrameworkArduino.a');
 
     fs.mkdirSync(this.buildDir, { recursive: true });
 

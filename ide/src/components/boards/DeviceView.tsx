@@ -1,9 +1,9 @@
 import React from 'react';
-import { RadioTower, RefreshCw, CheckCircle2 } from 'lucide-react';
+import { RefreshCw, CheckCircle2 } from 'lucide-react';
 import { useDeviceStore } from '../../stores/deviceStore';
 import { useProjectStore } from '../../stores/projectStore';
-import { Button } from '../common/Button';
 import { notificationService } from '../../services/notificationService';
+import { SidebarViewHeader } from '../common/SidebarViewHeader';
 
 export const DeviceView: React.FC = () => {
   const { availablePorts, connection, isConnecting, scanPorts, connect } = useDeviceStore();
@@ -22,17 +22,23 @@ export const DeviceView: React.FC = () => {
   };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: '100%', padding: '12px', gap: '14px' }}>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <RadioTower size={16} color="var(--accent-primary)" />
-          <span className="text-sidebar-heading">CONNECTED DEVICES</span>
-        </div>
-        <Button size="sm" variant="ghost" onClick={() => scanPorts()} title="Rescan Ports">
-          <RefreshCw size={12} />
-        </Button>
-      </div>
+    <div className="sidebar-panel-shell">
+      <SidebarViewHeader
+        title="CONNECTED DEVICES"
+        badge={availablePorts.length}
+        actions={
+          <button
+            type="button"
+            className="sidebar-icon-action"
+            onClick={() => scanPorts()}
+            title="Rescan Serial Ports"
+          >
+            <RefreshCw size={13} />
+          </button>
+        }
+      />
 
+      <div className="sidebar-panel-scroll" style={{ padding: '12px', gap: '12px' }}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
         {availablePorts.map((p) => {
           const isTarget = boardConfig.port === p.port;
@@ -104,6 +110,7 @@ export const DeviceView: React.FC = () => {
         <div>Board: {boardConfig.board}</div>
         <div>Framework: {boardConfig.framework}</div>
         <div>Environment: {boardConfig.environment}</div>
+      </div>
       </div>
     </div>
   );

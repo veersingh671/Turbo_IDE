@@ -2,9 +2,10 @@ import React, { useEffect, useRef } from 'react';
 import MonacoEditor, { OnMount } from '@monaco-editor/react';
 import { useEditorStore } from '../../stores/editorStore';
 import { useSettingsStore } from '../../stores/settingsStore';
-import { Code2, FolderOpen, Rocket, TerminalSquare, Wrench } from 'lucide-react';
+import { FolderOpen, Rocket, TerminalSquare, Wrench } from 'lucide-react';
 import { useAppStore } from '../../stores/appStore';
 import { useProjectStore } from '../../stores/projectStore';
+import { CircuitForgeLogo } from '../common/BrandLogo';
 
 const getMonacoTheme = (theme: string) => theme === 'light' || theme === 'solarized' ? 'light' : theme === 'darcula' ? 'darcula' : 'vs-dark';
 
@@ -74,6 +75,19 @@ export const CodeEditor: React.FC = () => {
     monaco.editor.setTheme(getMonacoTheme(theme));
   }, [theme]);
 
+  useEffect(() => {
+    const onRevealLine = (event: Event) => {
+      const detail = (event as CustomEvent<{ line?: number }>).detail;
+      const line = detail?.line;
+      if (!line || !editorRef.current) return;
+      editorRef.current.revealLineInCenter(line);
+      editorRef.current.setPosition({ lineNumber: line, column: 1 });
+      editorRef.current.focus();
+    };
+    window.addEventListener('editor:reveal-line', onRevealLine);
+    return () => window.removeEventListener('editor:reveal-line', onRevealLine);
+  }, []);
+
   if (!activeFile) {
     return (
       <div
@@ -89,11 +103,12 @@ export const CodeEditor: React.FC = () => {
           gap: '22px',
         }}
       >
-        <div className="welcome-mark"
+        <div
+          className="welcome-mark"
           style={{
-            width: '78px',
-            height: '78px',
-            borderRadius: '16px',
+            width: '86px',
+            height: '86px',
+            borderRadius: '20px',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
@@ -101,7 +116,7 @@ export const CodeEditor: React.FC = () => {
             border: '1px solid var(--border-primary)',
           }}
         >
-          <Code2 size={40} color="#569CD6" strokeWidth={1.6} />
+          <CircuitForgeLogo size={56} />
         </div>
         <div className="welcome-copy" style={{ textAlign: 'center' }}>
           <div style={{ fontSize: '26px', fontWeight: 700, color: 'var(--text-primary)', marginBottom: '8px', letterSpacing: '-0.02em' }}>Build something real.</div>
