@@ -1,5 +1,5 @@
 /**
- * Aether Studio Real-Time Interactive Terminal Backend Engine
+ * Turbo IDE Real-Time Interactive Terminal Backend Engine
  * Supports PowerShell, Command Prompt, Git Bash, and Turbo Shell.
  *
  * Features:

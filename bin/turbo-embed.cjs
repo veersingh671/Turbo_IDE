@@ -11,7 +11,7 @@ const command = args[0] || 'help';
 
 function printBanner() {
   console.log('\x1b[38;5;39m' + '='.repeat(68) + '\x1b[0m');
-  console.log('\x1b[1m\x1b[38;5;45m  AETHERFORGE COMPILER CLI \x1b[0m\x1b[90m(AetherFlow High-Speed Engine)\x1b[0m');
+  console.log('\x1b[1m\x1b[38;5;45m  TURBO IDE CLI \x1b[0m\x1b[90m(TurboEngine High-Speed Engine)\x1b[0m');
   console.log('\x1b[90m  Universal Microcontroller Hardware: ESP32 | STM32 | RP2040 | AVR\x1b[0m');
   console.log('\x1b[38;5;39m' + '='.repeat(68) + '\x1b[0m\n');
 }
@@ -19,7 +19,7 @@ function printBanner() {
 function printHelp() {
   printBanner();
   console.log('USAGE:');
-  console.log('  aetherforge <command> [options]  (alias: aetherflow, turbo-embed)\n');
+  console.log('  turbo-embed <command> [options]\n');
   console.log('COMMANDS:');
   console.log('  \x1b[33mbuild\x1b[0m   [env]                Compile firmware at flash speed (Multi-core Ninja)');
   console.log('  \x1b[33mupload\x1b[0m  [env] [port]         Upload compiled firmware to target microcontroller');
@@ -35,11 +35,11 @@ function printHelp() {
   console.log('                               lib uninstall <name>');
   console.log('  \x1b[33mclean\x1b[0m                        Clear build artifacts and temporary objects');
   console.log('  \x1b[33mboards\x1b[0m                       List supported microcontroller targets');
-  console.log('  \x1b[33minfo\x1b[0m                         Inspect installed toolchains and AetherForge engine\n');
+  console.log('  \x1b[33minfo\x1b[0m                         Inspect installed toolchains and TurboEngine\n');
   console.log('EXAMPLES:');
-  console.log('  aetherforge build');
-  console.log('  aetherforge upload esp32dev COM5');
-  console.log('  aetherforge convert test_sketch.ino --board esp32dev');
+  console.log('  turbo-embed build');
+  console.log('  turbo-embed upload esp32dev COM5');
+  console.log('  turbo-embed convert test_sketch.ino --board esp32dev');
 }
 
 async function main() {

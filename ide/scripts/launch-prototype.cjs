@@ -68,7 +68,7 @@ async function main() {
   });
 
   await waitForVite();
-  console.log('CircuitForge prototype is ready. Starting the desktop workbench...');
+  console.log('Turbo IDE prototype is ready. Starting the desktop workbench...');
 
   electronProcess = spawn(process.execPath, [electronCli, mainProcess], {
     cwd: ideDir,
@@ -86,7 +86,7 @@ async function main() {
 
 main()
   .catch((error) => {
-    console.error(`CircuitForge prototype failed to start: ${error.message}`);
+    console.error(`Turbo IDE prototype failed to start: ${error.message}`);
     process.exitCode = 1;
   })
   .finally(shutdown);

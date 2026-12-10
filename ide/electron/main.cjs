@@ -97,6 +97,9 @@ function openCliTarget(targetArg) {
 
 function findCliTargetFromArgs(argv) {
   for (const arg of argv) {
+    if (arg.startsWith('--turbo-open=')) {
+      return arg.slice('--turbo-open='.length);
+    }
     if (arg.startsWith('--aether-open=')) {
       return arg.slice('--aether-open='.length);
     }
@@ -118,7 +121,7 @@ function createWindow() {
     height: 800,
     minWidth: 1000,
     minHeight: 650,
-    icon: path.join(__dirname, '../public/circuitforge.svg'),
+    icon: path.join(__dirname, '../public/turbo-ide.svg'),
     backgroundColor: '#1E1E1E',
     autoHideMenuBar: true,
     show: false, // Show once ready-to-show to prevent white flash
@@ -567,7 +570,7 @@ ipcMain.handle('project:setBoard', async (event, boardConfig) => {
     }
 
     fs.writeFileSync(iniPath, ini, 'utf8');
-    sendBuildLog(`[CircuitForge] Configured PlatformIO environment: ${profile.board}`);
+    sendBuildLog(`[Turbo IDE] Configured PlatformIO environment: ${profile.board}`);
     return { success: true, environment: profile.board, platform: profile.platform };
   } catch (err) {
     return { success: false, error: err.message };
@@ -577,7 +580,7 @@ ipcMain.handle('project:setBoard', async (event, boardConfig) => {
 ipcMain.handle('project:build', async (event, env) => {
   try {
     const selectedEnv = env || 'esp32dev';
-    sendBuildLog(`[CircuitForge] Building PlatformIO environment: ${selectedEnv}`);
+    sendBuildLog(`[Turbo IDE] Building PlatformIO environment: ${selectedEnv}`);
     if (mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.webContents.send('project:build-progress', { pct: 10, stage: 'Resolving PlatformIO toolchain...' });
     }
@@ -607,11 +610,11 @@ ipcMain.handle('project:upload', async (event, { env, port }) => {
     }
 
     const selectedEnv = env || 'esp32dev';
-    sendBuildLog(`[CircuitForge] Uploading ${selectedEnv}${uploadPort ? ` to ${uploadPort}` : ''} with PlatformIO...`);
+    sendBuildLog(`[Turbo IDE] Uploading ${selectedEnv}${uploadPort ? ` to ${uploadPort}` : ''} with PlatformIO...`);
     const args = ['run', '-e', selectedEnv, '-t', 'upload'];
     if (uploadPort) args.push('--upload-port', uploadPort);
     await runPlatformIO(args);
-    sendBuildLog(`[CircuitForge] Upload completed successfully${uploadPort ? ` on ${uploadPort}` : ''}.`);
+    sendBuildLog(`[Turbo IDE] Upload completed successfully${uploadPort ? ` on ${uploadPort}` : ''}.`);
     return { success: true, env: selectedEnv, port: uploadPort };
   } catch (err) {
     if (mainWindow && !mainWindow.isDestroyed()) {
@@ -629,7 +632,7 @@ ipcMain.handle('project:clean', async () => {
       const envMatch = ini.match(/\[env:([^\]]+)\]/);
       const env = envMatch ? envMatch[1].trim() : null;
       if (env && env !== 'esp32dev') {
-        sendBuildLog(`[CircuitForge] Cleaning PlatformIO environment: ${env}`);
+        sendBuildLog(`[Turbo IDE] Cleaning PlatformIO environment: ${env}`);
         await runPlatformIO(['run', '-e', env, '-t', 'clean']);
         return { success: true, env };
       }
@@ -1037,7 +1040,7 @@ async function runGit(cmd, targetCwd = currentWorkspacePath) {
       return { success: false, error: 'Sign in to GitHub before syncing settings' };
     }
 
-    const gistName = 'circuitforge-settings.json';
+    const gistName = 'turbo-ide-settings.json';
     const listGists = await runGh('gist list --limit 100');
     if (!listGists.success) {
       return { success: false, error: listGists.error || 'Could not access GitHub Gists' };
@@ -1058,7 +1061,7 @@ async function runGit(cmd, targetCwd = currentWorkspacePath) {
         : { success: false, error: update.stderr || update.error || 'Could not update settings gist' };
     }
 
-    const create = await runGh(`gist create "${tempFile}" --public=false --desc "CircuitForge synced settings"`);
+    const create = await runGh(`gist create "${tempFile}" --public=false --desc "Turbo IDE synced settings"`);
     fs.rmSync(tempFile, { force: true });
     if (!create.success) {
       return { success: false, error: create.stderr || create.error || 'Could not create settings gist' };

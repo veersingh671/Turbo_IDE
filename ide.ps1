@@ -1,4 +1,4 @@
-# CircuitForge prototype launcher
+# Turbo IDE prototype launcher
 param(
     [switch]$Live,
     [switch]$Electron,
@@ -16,13 +16,13 @@ if ($Git) {
 Set-Location "$PSScriptRoot\ide"
 
 if ($Build) {
-    Write-Host "Building CircuitForge..." -ForegroundColor Cyan
+    Write-Host "Building Turbo IDE..." -ForegroundColor Cyan
     npm run build
     exit
 }
 
 if ($Browser) {
-    Write-Host "Launching CircuitForge in the browser..." -ForegroundColor Green
+    Write-Host "Launching Turbo IDE in the browser..." -ForegroundColor Green
     npm run dev -- --open
     exit
 }
@@ -32,10 +32,10 @@ if ($Electron -or $Live) {
         Write-Host "Building frontend assets..." -ForegroundColor Cyan
         npm run build
     }
-    Write-Host "Launching the CircuitForge desktop build..." -ForegroundColor Green
+    Write-Host "Launching the Turbo IDE desktop build..." -ForegroundColor Green
     npm run electron
     exit
 }
 
-Write-Host "Starting CircuitForge prototype..." -ForegroundColor Cyan
+Write-Host "Starting Turbo IDE prototype..." -ForegroundColor Cyan
 npm run prototype

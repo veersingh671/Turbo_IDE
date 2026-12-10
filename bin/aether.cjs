@@ -15,10 +15,10 @@ try {
 
 const args = process.argv.slice(2);
 if (args.includes('--help') || args.includes('-h') || args.length === 0) {
-  console.log('Aether Studio IDE');
+  console.log('Turbo IDE');
   console.log('');
   console.log('Usage:');
-  console.log('  aether install            Add Aether command to Windows user PATH');
+  console.log('  aether install            Add Turbo IDE CLI command to Windows user PATH');
   console.log('  aether .                 Open current folder as a project');
   console.log('  aether <folder>          Open a project folder');
   console.log('  aether <file>            Open a file in the IDE');
@@ -51,7 +51,7 @@ if (args.includes('install')) {
       { stdio: 'ignore' }
     );
     process.env.PATH = `${binDir};${process.env.PATH || ''}`;
-    console.log(`Aether CLI installed. "${binDir}" was added to your user PATH.`);
+    console.log(`Turbo IDE CLI installed. "${binDir}" was added to your user PATH.`);
     console.log('Open a new terminal, then run: aether .');
   } catch (error) {
     console.error(`Could not update PATH: ${error.message}`);
@@ -61,7 +61,7 @@ if (args.includes('install')) {
 }
 
 if (!fs.existsSync(electronEntry)) {
-  console.error(`Aether IDE entry was not found: ${electronEntry}`);
+  console.error(`Turbo IDE entry was not found: ${electronEntry}`);
   process.exit(1);
 }
 
@@ -80,7 +80,7 @@ if (!fs.existsSync(target)) {
 
 const child = spawn(
   electronExecutable,
-  [electronEntry, `--aether-open=${target}`],
+  [electronEntry, `--turbo-open=${target}`],
   {
     cwd: ideDir,
     detached: false,
@@ -90,6 +90,6 @@ const child = spawn(
 );
 
 child.on('error', (error) => {
-  console.error(`Could not start Aether Studio: ${error.message}`);
+  console.error(`Could not start Turbo IDE: ${error.message}`);
   process.exit(1);
 });

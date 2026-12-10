@@ -1,11 +1,11 @@
 @echo off
-title CircuitForge Prototype
+title Turbo IDE Prototype
 cd /d "%~dp0ide"
 if "%1"=="--build" goto build_ide
 if "%1"=="--browser" goto launch_browser
 if "%1"=="--electron" goto launch_electron
 
-echo Starting CircuitForge prototype...
+echo Starting Turbo IDE prototype...
 npm run prototype
 goto :eof
 
