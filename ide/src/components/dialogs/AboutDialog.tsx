@@ -1,7 +1,7 @@
 import React from 'react';
 import { useAppStore } from '../../stores/appStore';
 import { Button } from '../common/Button';
-import { CircuitForgeLogo } from '../common/BrandLogo';
+import { TurboIdeLogo } from '../common/BrandLogo';
 
 export const AboutDialog: React.FC = () => {
   const { aboutModalOpen, setAboutModalOpen } = useAppStore();
@@ -53,11 +53,11 @@ export const AboutDialog: React.FC = () => {
             justifyContent: 'center',
           }}
         >
-          <CircuitForgeLogo size={50} />
+          <TurboIdeLogo size={50} />
         </div>
 
         <h3 style={{ fontSize: '20px', fontWeight: 700, color: 'var(--text-primary)' }}>
-          CircuitForge
+          Turbo IDE
         </h3>
         <p style={{ fontSize: '13.5px', color: 'var(--text-secondary)', lineHeight: '1.5' }}>
           Universal embedded systems development workspace for boards, firmware, tools, debugging, and hardware analysis.

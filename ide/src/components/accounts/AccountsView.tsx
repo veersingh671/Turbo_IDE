@@ -68,7 +68,7 @@ export const AccountsView: React.FC = () => {
         autoSave: settings.autoSave,
       });
       if (result?.success) {
-        notificationService.success('CircuitForge settings synced to your GitHub account');
+        notificationService.success('Turbo IDE settings synced to your GitHub account');
       } else {
         notificationService.error(result?.error || 'Settings sync failed');
       }

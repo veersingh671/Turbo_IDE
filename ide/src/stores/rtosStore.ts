@@ -15,16 +15,16 @@ import { notificationService } from '../services/notificationService';
 // ============================================================================
 export const RTOS_PRESETS: RTOSPreset[] = [
   {
-    id: 'iot-box-dual-core',
-    name: 'IoT Box Dual-Core (LTE + Audio + Sensors)',
+    id: 'esp32-dual-core-telemetry',
+    name: 'ESP32 Dual-Core (Network + Telemetry + UI)',
     targetLevel: 'Production',
     description:
-      'Core 0 runs 4G EC200U modem & cloud telemetry. Core 1 runs real-time PCM5102 audio streaming, UI PWM, and UART diagnostic CLI.',
+      'Core 0 runs network & cloud telemetry tasks. Core 1 runs real-time sensor DSP, UI PWM, and UART diagnostic CLI.',
     tasks: [
       {
-        id: 'task-modem-lte',
-        name: 'Task_ModemLTE',
-        functionName: 'vTaskModemNetwork',
+        id: 'task-network-sync',
+        name: 'Task_NetworkSync',
+        functionName: 'vTaskNetworkSync',
         core: 0,
         priority: 3,
         stackDepthBytes: 4096,
@@ -33,11 +33,11 @@ export const RTOS_PRESETS: RTOSPreset[] = [
         category: 'network',
         state: 'Running',
         cpuLoadPercent: 28,
-        description: 'EC200U LTE Cat-1 Modem AT processing, PPP/TCP link handling, and MQTT broker publish',
+        description: 'Wi-Fi / MQTT broker connection handling, packet processing, and cloud link supervision',
         enabled: true,
         wdtEnabled: true,
         useQueue: true,
-        queueName: 'qModemEvents',
+        queueName: 'qNetworkEvents',
         useMutex: true,
         mutexName: 'mutexAppState',
       },
@@ -53,7 +53,7 @@ export const RTOS_PRESETS: RTOSPreset[] = [
         category: 'telemetry',
         state: 'Blocked',
         cpuLoadPercent: 6,
-        description: 'Periodic JSON sensor telemetry compilation & cellular cloud transmission',
+        description: 'Periodic JSON sensor telemetry compilation & cloud transmission',
         enabled: true,
         wdtEnabled: false,
         useQueue: false,
@@ -61,22 +61,22 @@ export const RTOS_PRESETS: RTOSPreset[] = [
         mutexName: 'mutexAppState',
       },
       {
-        id: 'task-audio-dsp',
-        name: 'Task_AudioDSP',
-        functionName: 'vTaskAudioEngine',
+        id: 'task-sensor-dsp',
+        name: 'Task_SensorDSP',
+        functionName: 'vTaskSensorEngine',
         core: 1,
         priority: 5,
         stackDepthBytes: 4096,
         periodMs: 5,
         delayType: 'vTaskDelayUntil',
-        category: 'audio',
+        category: 'sensor',
         state: 'Running',
         cpuLoadPercent: 34,
-        description: 'PCM5102 DAC I2S DMA streaming, chime synthesis, and TPA3116D2 amplifier management',
+        description: 'Real-time I2S/I2C sensor acquisition, filtering, and DMA buffer processing',
         enabled: true,
         wdtEnabled: true,
         useQueue: true,
-        queueName: 'qAudioRequests',
+        queueName: 'qSensorRequests',
         useMutex: false,
       },
       {
@@ -119,22 +119,22 @@ export const RTOS_PRESETS: RTOSPreset[] = [
     ],
     queues: [
       {
-        id: 'q-modem-events',
-        name: 'qModemEvents',
-        itemType: 'ModemEventMsg_t',
+        id: 'q-network-events',
+        name: 'qNetworkEvents',
+        itemType: 'NetworkEventMsg_t',
         length: 16,
         sourceCore: 1,
         targetCore: 0,
-        description: 'Inter-core queue sending UI & alert events from Core 1 to Core 0 for LTE transmission',
+        description: 'Inter-core queue sending UI & alert events from Core 1 to Core 0 for cloud transmission',
       },
       {
-        id: 'q-audio-requests',
-        name: 'qAudioRequests',
-        itemType: 'AudioRequestMsg_t',
+        id: 'q-sensor-requests',
+        name: 'qSensorRequests',
+        itemType: 'SensorRequestMsg_t',
         length: 8,
         sourceCore: 0,
         targetCore: 1,
-        description: 'Inter-core queue sending network chime/voice trigger commands from Core 0 to Core 1',
+        description: 'Inter-core queue sending sampling & calibration commands from Core 0 to Core 1',
       },
     ],
     mutexes: [
@@ -278,7 +278,7 @@ export const RTOS_PRESETS: RTOSPreset[] = [
         category: 'audio',
         state: 'Running',
         cpuLoadPercent: 42,
-        description: 'Direct DMA buffer refill for PCM5102 / I2S DAC with zero jitter',
+        description: 'Direct DMA buffer refill for I2S DAC with zero jitter',
         enabled: true,
         wdtEnabled: true,
         useQueue: true,
@@ -371,7 +371,7 @@ export const useRTOSStore = create<RTOSStore>((set, get) => ({
     uptimeSeconds: 1420,
     activeTaskCount: 5,
   },
-  selectedPreset: 'iot-box-dual-core',
+  selectedPreset: 'esp32-dual-core-telemetry',
   taskModalOpen: false,
   queueModalOpen: false,
   mutexModalOpen: false,
@@ -557,7 +557,7 @@ export const useRTOSStore = create<RTOSStore>((set, get) => ({
  * @brief FreeRTOS Dual-Core SMP Task Scheduler & IPC Architecture
  * @target ESP32-WROOM-32 / ESP32-S3 (Xtensa Dual-Core SMP)
  *
- * Generated automatically by Aether Studio - FreeRTOS Dual-Core Task Studio.
+ * Generated automatically by Turbo IDE - FreeRTOS Dual-Core Task Studio.
  * Professional, thread-safe, production-ready dual-core firmware architecture.
  */
 
@@ -621,7 +621,7 @@ ${tasks.map((t) => `void ${t.functionName}(void *pvParameters);`).join('\n')}
  * @file rtos_scheduler.cpp
  * @brief Production Dual-Core Task Implementation & Core Affinity Bindings
  *
- * Generated automatically by Aether Studio - FreeRTOS Dual-Core Task Studio.
+ * Generated automatically by Turbo IDE - FreeRTOS Dual-Core Task Studio.
  */
 
 #include "rtos_scheduler.h"

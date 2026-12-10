@@ -33,7 +33,7 @@ export const usePanelStore = create<PanelStore>((set) => ({
   serialLogs: [
     { timestamp: '12:00:00.120', text: '[BOOT] ESP32 ROM Bootloader v2.1', type: 'system' },
     { timestamp: '12:00:00.340', text: '[BOOT] Flash chip mode: QIO, 40MHz, 4MB', type: 'system' },
-    { timestamp: '12:00:00.600', text: '[SETUP] Initializing IOT_BOX_FIRMWARE subsystem...', type: 'rx' },
+    { timestamp: '12:00:00.600', text: '[SETUP] Initializing Turbo IDE target workspace...', type: 'rx' },
     { timestamp: '12:00:01.000', text: '[SYSTEM] Ready for telemetry and sensor acquisition.', type: 'rx' },
   ],
   plotData: [],

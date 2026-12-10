@@ -26,15 +26,15 @@ export const getCommandRegistry = (): CommandItem[] => {
     },
     {
       id: 'build.project',
-      title: 'Build Project (AetherForge Compiler)',
+      title: 'Build Project (Turbo IDE Compiler)',
       category: 'Build',
       shortcut: 'Ctrl+Shift+B',
       action: async () => {
         panel.setActiveTab('build');
         app.setBottomPanelVisible(true);
-        notificationService.info('Starting AetherForge build for ' + project.boardConfig.environment + '...');
+        notificationService.info('Starting Turbo IDE build for ' + project.boardConfig.environment + '...');
         await project.startBuild();
-        notificationService.success('AetherForge compilation completed successfully!');
+        notificationService.success('Turbo IDE compilation completed successfully!');
       },
     },
     {
@@ -57,7 +57,7 @@ export const getCommandRegistry = (): CommandItem[] => {
       action: async () => {
         panel.setActiveTab('output');
         await project.cleanBuild();
-        notificationService.info('AetherForge build cache and artifacts cleaned.');
+        notificationService.info('Turbo IDE build cache and artifacts cleaned.');
       },
     },
     {
@@ -99,7 +99,7 @@ export const getCommandRegistry = (): CommandItem[] => {
     },
     {
       id: 'view.library_manager',
-      title: 'Aether Hardware Library Manager',
+      title: 'Turbo IDE Hardware Library Manager',
       category: 'View',
       action: () => {
         app.setActiveView('libraries');

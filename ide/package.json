@@ -1,9 +1,9 @@
 {
-  "name": "circuitforge",
+  "name": "turbo-ide",
   "private": true,
   "version": "1.0.0",
-  "description": "CircuitForge - Universal Embedded Development Workspace",
-  "author": "CircuitForge",
+  "description": "Turbo IDE - Universal Embedded Development Workspace",
+  "author": "Turbo IDE",
   "type": "module",
   "main": "electron/main.cjs",
   "scripts": {
@@ -46,9 +46,9 @@
     "vite": "^5.4.11"
   },
   "build": {
-    "appId": "com.circuitforge.ide",
-    "productName": "CircuitForge",
-    "copyright": "Copyright (c) CircuitForge",
+    "appId": "com.turboide.ide",
+    "productName": "Turbo IDE",
+    "copyright": "Copyright (c) Turbo IDE",
     "directories": {
       "output": "release"
     },
@@ -80,7 +80,7 @@
       "perMachine": false,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "CircuitForge"
+      "shortcutName": "Turbo IDE"
     }
   }
 }

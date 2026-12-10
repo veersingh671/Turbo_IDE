@@ -22,7 +22,7 @@ export const OutputPanel: React.FC = () => {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `circuitforge-output-${Date.now()}.log`;
+    a.download = `turbo-ide-output-${Date.now()}.log`;
     a.click();
     notificationService.info('Exported output logs');
   };
@@ -42,7 +42,7 @@ export const OutputPanel: React.FC = () => {
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
           <span style={{ fontSize: '11px', color: 'var(--text-secondary)', fontWeight: 600 }}>
-            CHANNEL: CircuitForge Build Core
+            CHANNEL: Turbo IDE Build Core
           </span>
           <div style={{ position: 'relative' }}>
             <input

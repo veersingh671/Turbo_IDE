@@ -32,11 +32,11 @@ const INITIAL_FILES: EditorFile[] = [
     isPlaceholder: true,
     content: `#include <Arduino.h>
 
-// IOT BOX FIRMWARE - Core Initialization
+// Turbo IDE Embedded Workspace - Core Initialization
 void setup() {
   Serial.begin(115200);
   delay(1000);
-  Serial.println("[SYSTEM] ESP32 IoT Box initialized.");
+  Serial.println("[SYSTEM] ESP32 target initialized.");
   Serial.println("[SYSTEM] Ready for telemetry and sensor acquisition.");
   pinMode(LED_BUILTIN, OUTPUT);
 }

@@ -19,7 +19,7 @@ import {
   Terminal,
 } from 'lucide-react';
 import { DropdownMenu, MenuItemConfig } from '../menus/DropdownMenu';
-import { CircuitForgeLogo } from '../common/BrandLogo';
+import { TurboIdeLogo } from '../common/BrandLogo';
 import { useAppStore } from '../../stores/appStore';
 import { useProjectStore } from '../../stores/projectStore';
 import { useEditorStore } from '../../stores/editorStore';
@@ -357,8 +357,8 @@ export const TitleBar: React.FC = () => {
   ];
 
   const helpMenuItems: MenuItemConfig[] = [
-    { label: 'CircuitForge Architecture', action: () => setAboutModalOpen(true) },
-    { label: 'About CircuitForge', action: () => setAboutModalOpen(true) },
+    { label: 'Turbo IDE Architecture', action: () => setAboutModalOpen(true) },
+    { label: 'About Turbo IDE', action: () => setAboutModalOpen(true) },
   ];
 
   return (
@@ -378,9 +378,9 @@ export const TitleBar: React.FC = () => {
     >
       {/* Left: Branding & Main Menus */}
       <div className="titlebar-brand" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-        <CircuitForgeLogo
+        <TurboIdeLogo
           size={22}
-          title="CircuitForge"
+          title="Turbo IDE"
           style={{
             marginRight: '4px',
             borderRadius: '5px',

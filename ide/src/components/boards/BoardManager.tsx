@@ -217,7 +217,7 @@ export const BoardManager: React.FC = () => {
 
       <div style={{ marginTop: '8px', borderTop: '1px solid var(--border-secondary)', paddingTop: '12px' }}>
         <span style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-secondary)', display: 'block', marginBottom: '6px' }}>
-          ARDUINO TO AETHER IDE CONVERTER
+          ARDUINO TO TURBO IDE CONVERTER
         </span>
         <button
           onClick={handleConvertInoNewProject}

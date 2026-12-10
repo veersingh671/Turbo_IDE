@@ -9,15 +9,15 @@ interface BrandLogoProps {
 }
 
 /**
- * Replicates the CircuitForge emblem (public/circuitforge.svg) as a crisp,
+ * Replicates the Turbo IDE emblem (public/turbo-ide.svg) as a crisp,
  * resolution-independent React SVG component for Electron and web builds.
  */
-export const CircuitForgeLogo: React.FC<BrandLogoProps> = ({
+export const TurboIdeLogo: React.FC<BrandLogoProps> = ({
   size = 24,
   variant = 'default',
   className,
   style,
-  title = 'CircuitForge',
+  title = 'Turbo IDE',
 }) => {
   const isWatermark = variant === 'watermark';
 

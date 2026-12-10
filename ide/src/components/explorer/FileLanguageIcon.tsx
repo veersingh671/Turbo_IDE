@@ -68,7 +68,7 @@ import {
   ShieldCheck,
   Wrench,
 } from 'lucide-react';
-import { CircuitForgeLogo } from '../common/BrandLogo';
+import { TurboIdeLogo } from '../common/BrandLogo';
 
 interface IconEntry {
   icon: SimpleIcon;
@@ -247,13 +247,13 @@ const SvgBadgeIcon: React.FC<{ size: number }> = ({ size }) => (
 
 export const FileLanguageIcon: React.FC<FileLanguageIconProps> = ({ fileName, size = 16 }) => {
   const normalizedName = fileName.toLowerCase();
-  // Strip `.original` backup suffixes so `esp32lighter.ino.original` displays its underlying Arduino logo
+  // Strip `.original` backup suffixes so backup sketches display their underlying Arduino logo
   const effectiveName = normalizedName.replace(/(\.original)+$/i, '');
   const extension = effectiveName.includes('.') ? effectiveName.split('.').pop() || '' : '';
 
   // Brand / Special Filenames
-  if (effectiveName === 'circuitforge.svg') {
-    return <CircuitForgeLogo size={size} title="CircuitForge Logo" />;
+  if (effectiveName === 'turbo-ide.svg' || effectiveName === 'circuitforge.svg') {
+    return <TurboIdeLogo size={size} title="Turbo IDE Logo" />;
   }
   if (effectiveName === 'platformio.ini') {
     return renderSimpleIcon(siPlatformio, size, '#F5822A');

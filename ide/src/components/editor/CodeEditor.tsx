@@ -5,7 +5,7 @@ import { useSettingsStore } from '../../stores/settingsStore';
 import { FolderOpen, Rocket, TerminalSquare, Wrench } from 'lucide-react';
 import { useAppStore } from '../../stores/appStore';
 import { useProjectStore } from '../../stores/projectStore';
-import { CircuitForgeLogo } from '../common/BrandLogo';
+import { TurboIdeLogo } from '../common/BrandLogo';
 
 const getMonacoTheme = (theme: string) => theme === 'light' || theme === 'solarized' ? 'light' : theme === 'darcula' ? 'darcula' : 'vs-dark';
 
@@ -116,7 +116,7 @@ export const CodeEditor: React.FC = () => {
             border: '1px solid var(--border-primary)',
           }}
         >
-          <CircuitForgeLogo size={56} />
+          <TurboIdeLogo size={56} />
         </div>
         <div className="welcome-copy" style={{ textAlign: 'center' }}>
           <div style={{ fontSize: '26px', fontWeight: 700, color: 'var(--text-primary)', marginBottom: '8px', letterSpacing: '-0.02em' }}>Build something real.</div>

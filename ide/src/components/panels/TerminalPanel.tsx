@@ -689,22 +689,22 @@ export const TerminalPanel: React.FC = () => {
 
         {/* Clean Button */}
         <button
-          onClick={() => executeCLICommand('aetherforge clean')}
-          title="Run aetherforge clean (Clear build artifacts)"
+          onClick={() => executeCLICommand('turbo-embed clean')}
+          title="Run turbo-embed clean (Clear build artifacts)"
           style={cliBtnStyle('#808080')}
         >
           <RotateCcw size={10} />
           <span>Clean</span>
         </button>
 
-        {/* AetherForge Build */}
+        {/* Turbo IDE Build */}
         <button
-          onClick={() => executeCLICommand('aetherforge build')}
-          title="Run AetherForge Compiler CLI: aetherforge build"
+          onClick={() => executeCLICommand('turbo-embed build')}
+          title="Run Turbo IDE Compiler CLI: turbo-embed build"
           style={cliBtnStyle('#00B4B9')}
         >
           <Play size={10} />
-          <span>aetherforge</span>
+          <span>turbo-embed</span>
         </button>
 
         {/* Claude Code CLI */}
