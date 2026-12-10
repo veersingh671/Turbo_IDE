@@ -1,6 +1,6 @@
 # Embedded IDE Build Engine Architecture: Option 1 vs. Option 2
 
-This document provides a comprehensive technical comparison between **Option 1 (Embedded Node.js Ninja Engine)** and **Option 2 (Native Standalone CLI & Resident Daemon in Rust/C++)** for the IoT Micro Studio IDE.
+This document provides a comprehensive technical comparison between **Option 1 (Embedded Node.js Ninja Engine)** and **Option 2 (Native Standalone CLI & Resident Daemon in Rust/C++)** for Turbo IDE.
 
 ---
 

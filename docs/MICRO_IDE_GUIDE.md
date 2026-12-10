@@ -1,4 +1,4 @@
-# ⚡ IoT Micro IDE - Universal Microcontroller Studio & One-Click Environment Maker
+# ⚡ Turbo IDE - Universal Microcontroller Studio & One-Click Environment Maker
 
 A standalone, high-performance Windows Microcontroller IDE built specifically for rapid embedded firmware development, standalone `.ino` sketch support, live diagnostics, and flashing.
 
@@ -110,22 +110,7 @@ or in PowerShell:
 * Bidirectional send bar with configurable line endings (`\r\n`, `\n`, `\r`, None).
 * One-click "Export Log" button to save serial output to a `.txt` file.
 
-#### 📡 Tab 4: EC200U 4G LTE & Soundbox Hardware Diagnostics
-* Direct macro action buttons tailored for Quectel EC200U cellular and soundbox hardware:
-  * **📶 Signal Quality:** Sends `AT+CSQ` to inspect RSSI and bit error rate.
-  * **💳 Check SIM:** Sends `AT+CPIN?` to verify SIM card readiness.
-  * **🌐 Check Network:** Sends `AT+CREG?` to verify LTE cell registration.
-  * **🏢 Operator:** Sends `AT+COPS?` to get carrier identity (Airtel, Jio, Vi).
-  * **🚀 4G Data Attach:** Sends `AT+CGATT?` to verify LTE packet data.
-  * **⚡ 2.2s PWRKEY Pulse:** Pulses cellular modem power key.
-  * **🔊 Audio Chime:** Sends `play` to play soundbox chime.
-  * **📢 Audio Beep:** Sends `beep` to verify 1kHz feedback tone.
-  * **🔊 Volume Control:** Quick presets for `vol 90` and `vol 50`.
-  * **🔇 Pop-Free Mute / Unmute:** Direct software amplifier mute toggles.
-  * **🧪 16-Step Test Suite:** Runs automated end-to-end hardware validation.
-  * **⚡ 4G Speed Benchmark:** Benchmarks active LTE throughput.
-
-#### 📚 Tab 5: Built-in Library Manager (`Ctrl + Shift + L`)
+#### 📚 Tab 4: Built-in Library Manager (`Ctrl + Shift + L`)
 * **Instant 1-Click Installation:** Browse popular embedded libraries categorized by **IoT & Data**, **IoT & Web**, **Displays**, **Sensors**, and **LEDs & Audio**.
 * **Popular Embedded Catalog:** One-click install for `ArduinoJson`, `PubSubClient`, `ESPAsyncWebServer`, `Adafruit SSD1306 / GFX`, `TFT_eSPI`, `FastLED`, `Adafruit NeoPixel`, `DHT Sensor`, `DallasTemperature`, `TinyGPSPlus`, etc.
 * **Search & Custom Install:** Type any library name, PlatformIO Library ID, or GitHub repository URL.

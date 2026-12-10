@@ -58,8 +58,8 @@ The system allows you to effortlessly connect any new or existing embedded proje
 
 For automated workflows, CI/CD, or terminal development, the workspace includes dedicated automation scripts:
 
-- [`git-automation.cmd`](file:///C:/Users/chira/OneDrive/Desktop/IOT_BOX_FIRMWARE/git-automation.cmd): Double-clickable Windows command wrapper.
-- [`git-automation.ps1`](file:///C:/Users/chira/OneDrive/Desktop/IOT_BOX_FIRMWARE/git-automation.ps1): Full-featured PowerShell automation engine.
+- [`git-automation.cmd`](../git-automation.cmd): Double-clickable Windows command wrapper.
+- [`git-automation.ps1`](../git-automation.ps1): Full-featured PowerShell automation engine.
 
 ### Interactive Control Center:
 Run without arguments to launch the visual dashboard:

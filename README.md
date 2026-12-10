@@ -1,6 +1,6 @@
-# CircuitForge
+# Turbo IDE
 
-**CircuitForge** is a lightweight, high-performance desktop workstation for designing, building, debugging, flashing, and monitoring embedded systems across multiple microcontroller families.
+**Turbo IDE** is a lightweight, high-performance desktop workstation for designing, building, debugging, flashing, and monitoring embedded systems across multiple microcontroller families.
 
 **Tagline:** *Build Hardware. Forge Reality.*
 
@@ -8,12 +8,11 @@ The name represents the complete engineering flow: transforming electrical circu
 
 The repository contains:
 
-- ESP32 firmware for an IoT soundbox
-- A React + TypeScript + Electron desktop prototype
-- A PlatformIO-compatible build workflow
-- An experimental incremental Ninja build engine
-- Board, library, serial, terminal, Git, and firmware tools
-- Architecture and hardware documentation
+- A React + TypeScript + Electron desktop IDE prototype (`ide/`)
+- A PlatformIO-compatible embedded workspace (`src/`, `include/`, `lib/`, `platformio.ini`)
+- An experimental incremental Ninja build engine (`ide/electron/turboEngine.cjs`)
+- Board, library, serial, terminal, Git, and `.ino` transpilation tools
+- Architecture and developer documentation (`docs/`)
 
 The project is being developed as a universal all-in-one embedded engineering platform rather than as an ESP32-only application.
 
@@ -60,7 +59,6 @@ The target engineering experience is:
 
 | Area | Current status |
 |---|---|
-| ESP32 IoT firmware | Implemented |
 | PlatformIO project configuration | Implemented |
 | Electron desktop shell | Implemented |
 | Tauri native shell | Planned |
@@ -85,60 +83,6 @@ The target engineering experience is:
 Electron is the current development prototype. The target distribution will use Tauri 2 with a Rust core so the application can remain small, fast, cross-platform, and independent of the IDE interface.
 
 Some UI labels describe planned or prototype capabilities. Features marked **planned** should not be assumed to work until their implementation and tests are documented.
-
----
-
-## IoT Box Firmware
-
-The current reference firmware targets a custom ESP32-WROOM-32 soundbox.
-
-### Reference Hardware
-
-| Component | Purpose |
-|---|---|
-| ESP32-WROOM-32 | Dual-core application MCU |
-| Quectel EC200U | LTE Cat 1 cellular modem |
-| PCM5102 | I2S audio DAC |
-| TPA3116D2 | Stereo amplifier |
-| WS2812B or discrete RGB LED | Status indication |
-| Push buttons | Local controls |
-
-### Firmware Responsibilities
-
-- Cellular modem initialization and diagnostic commands
-- SIM detection and network management
-- I2S audio output and volume control
-- RGB status indication
-- Button debouncing and action handling
-- A 115200 baud interactive serial CLI
-- Modular application, core, and hardware-driver layers
-
-Default ESP32 configuration is in [`platformio.ini`](platformio.ini). Hardware GPIO assignments are in [`include/pinout.h`](include/pinout.h).
-
-### Firmware Structure
-
-```text
-include/
-  config.h
-  pinout.h
-  project_config.h
-
-src/
-  main.cpp
-  app_main.cpp/.h
-  core/
-    app_state.cpp/.h
-    cli_console.cpp/.h
-  drivers/
-    modem_ec200u.cpp/.h
-    audio_pcm5102.cpp/.h
-    button_manager.cpp/.h
-    rgb_led.cpp/.h
-    bluetooth_manager.cpp/.h
-    wifi_manager.cpp/.h
-```
-
-The design separates hardware drivers from application state and serial diagnostics so that drivers can be reused or replaced independently.
 
 ---
 
@@ -263,7 +207,7 @@ flowchart TB
     Serial --> Device
 ```
 
-### Target CircuitForge Architecture
+### Target Turbo IDE Architecture
 
 ```mermaid
 flowchart TB
@@ -271,10 +215,10 @@ flowchart TB
         Desktop["Tauri Desktop Application"]
         Web["Browser IDE"]
         VSCode["VS Code / Editor Extension"]
-        CLI["CircuitForge CLI"]
+        CLI["Turbo IDE CLI"]
     end
 
-    subgraph Core["Rust CircuitForge Core"]
+    subgraph Core["Rust Turbo IDE Core"]
         API["Unified Embedded API"]
         Projects["Project Resolver"]
         Boards["Board and Pin Profiles"]
@@ -344,7 +288,7 @@ The Rust core owns embedded behavior and platform operations. React handles pres
 ### Current Repository Layout
 
 ```text
-IOT_BOX_FIRMWARE/
+IOT IDE/
 ├── ide/
 │   ├── src/
 │   │   ├── app/                 React application composition
@@ -362,7 +306,7 @@ IOT_BOX_FIRMWARE/
 │       ├── turboEngine.cjs      Experimental build engine
 │       └── libraryService.cjs   Library operations
 ├── src/                         Active firmware sources
-├── include/                     Firmware configuration
+├── include/                     Firmware configuration (`project_config.h`)
 ├── lib/                         Vendor libraries
 ├── sketches/                    Standalone sketch examples
 ├── docs/                        Technical documentation
@@ -373,7 +317,7 @@ IOT_BOX_FIRMWARE/
 ### Target Product Layout
 
 ```text
-circuitforge/
+turbo-ide/
 ├── app/                         Tauri application and native commands
 ├── frontend/                    React, Monaco, Zustand, and themes
 ├── core/                        Rust build, project, and hardware engine
@@ -506,9 +450,9 @@ The benchmark and target goals documented in [`docs/BUILD_ENGINE_GUIDE.md`](docs
 
 ---
 
-## CircuitForge Independence
+## Turbo IDE Independence
 
-CircuitForge is not intended to remain an Electron-only application.
+Turbo IDE is not intended to remain an Electron-only application.
 
 The target native shell is **Tauri 2**, with the embedded engine implemented in **Rust**. Tauri uses the platform web renderer while native operations run through a small Rust process, reducing memory and startup cost compared with Electron.
 
@@ -599,29 +543,6 @@ The converter is responsible for:
 
 ---
 
-## Serial CLI
-
-Connect at **115200 baud** for the IoT Box firmware commands.
-
-| Command | Purpose |
-|---|---|
-| `status` | Display firmware and modem health |
-| `test` | Run hardware diagnostics |
-| `speed` | Run a cellular throughput test |
-| `sim` | Run SIM detection modes |
-| `net` | Check network connectivity |
-| `csq` | Read cellular signal quality |
-| `ping` | Test network reachability |
-| `apn <name>` | Select an APN |
-| `pwr` | Pulse the modem power key |
-| `play` | Play the payment alert chime |
-| `vol <0-100>` | Set volume |
-| `mute` / `unmute` | Control amplifier mute |
-| `led <color>` | Test the status LED |
-| `help` | List commands |
-
----
-
 ## Architecture Roadmap
 
 ### Phase 1: Stable Universal PlatformIO Integration
@@ -675,10 +596,10 @@ Connect at **115200 baud** for the IoT Box firmware commands.
 
 ## Documentation
 
-- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md): firmware architecture
+- [`ARCHITECTURE.md`](ARCHITECTURE.md): full repository architecture & language map
 - [`docs/MICRO_IDE_GUIDE.md`](docs/MICRO_IDE_GUIDE.md): IDE capabilities
 - [`docs/BUILD_ENGINE_GUIDE.md`](docs/BUILD_ENGINE_GUIDE.md): Turbo build-engine design
-- [`docs/HARDWARE_PINOUT_GUIDE.md`](docs/HARDWARE_PINOUT_GUIDE.md): hardware pinout
+- [`docs/RTOS_DUAL_CORE_GUIDE.md`](docs/RTOS_DUAL_CORE_GUIDE.md): dual-core RTOS task design
 - [`docs/GITHUB_AUTOMATION.md`](docs/GITHUB_AUTOMATION.md): GitHub workflow automation
 - [`docs/frontend.md`](docs/frontend.md): frontend implementation notes
 
