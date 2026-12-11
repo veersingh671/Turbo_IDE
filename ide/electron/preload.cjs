@@ -137,4 +137,24 @@ contextBridge.exposeInMainWorld('ideBackend', {
       return () => ipcRenderer.removeListener(channel, listener);
     },
   },
+
+  // Hardware & Firmware Debug Engine
+  debug: {
+    getCapabilities: (env) => ipcRenderer.invoke('debug:capabilities', env),
+    configureIni: (options) => ipcRenderer.invoke('debug:configureIni', options),
+    inspectElf: (env) => ipcRenderer.invoke('debug:inspectElf', env),
+    startSession: (options) => ipcRenderer.invoke('debug:start', options),
+    stopSession: () => ipcRenderer.invoke('debug:stop'),
+    sendCommand: (command) => ipcRenderer.invoke('debug:command', command),
+    onEvent: (callback) => {
+      const listener = (event, payload) => callback(payload);
+      ipcRenderer.on('debug:event', listener);
+      return () => ipcRenderer.removeListener('debug:event', listener);
+    },
+    onLog: (callback) => {
+      const listener = (event, entry) => callback(entry);
+      ipcRenderer.on('debug:log', listener);
+      return () => ipcRenderer.removeListener('debug:log', listener);
+    },
+  },
 });

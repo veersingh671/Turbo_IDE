@@ -11,7 +11,7 @@
     "dev:electron": "set NODE_ENV=development && electron electron/main.cjs",
     "prototype": "node scripts/launch-prototype.cjs",
     "build": "tsc && vite build",
-    "test": "node --test electron/inoConverter.test.cjs",
+    "test": "node --test electron/*.test.cjs",
     "preview": "vite preview",
     "electron": "electron electron/main.cjs",
     "start": "electron electron/main.cjs",

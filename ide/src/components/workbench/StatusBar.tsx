@@ -14,6 +14,7 @@ import { useDeviceStore } from '../../stores/deviceStore';
 import { usePanelStore } from '../../stores/panelStore';
 import { useAppStore } from '../../stores/appStore';
 import { useGitStore } from '../../stores/gitStore';
+import { useDebugStore } from '../../stores/debugStore';
 import { notificationService } from '../../services/notificationService';
 
 export const StatusBar: React.FC = () => {
@@ -23,6 +24,7 @@ export const StatusBar: React.FC = () => {
   const { setActiveTab } = usePanelStore();
   const { setActiveView, setSidebarVisible, setBottomPanelVisible } = useAppStore();
   const { branch, ahead, behind, isPushing, isPulling } = useGitStore();
+  const { status: debugStatus, activeLocation } = useDebugStore();
 
   const errorCount = problems.filter((p) => p.severity === 'error').length;
   const warningCount = problems.filter((p) => p.severity === 'warning').length;
@@ -146,6 +148,29 @@ export const StatusBar: React.FC = () => {
             {connection.port ? `${connection.port} (${connection.baudRate} bps)` : 'No port selected'}
           </span>
         </div>
+
+        {/* Active Debug Session Indicator */}
+        {(debugStatus === 'paused' || debugStatus === 'running' || debugStatus === 'starting') && (
+          <div
+            style={{
+              ...itemStyle,
+              backgroundColor: debugStatus === 'paused' ? 'rgba(250, 204, 21, 0.22)' : 'rgba(34, 197, 94, 0.22)',
+            }}
+            onClick={() => {
+              setActiveView('debug');
+              setSidebarVisible(true);
+              setActiveTab('debug');
+              setBottomPanelVisible(true);
+            }}
+            title="Click to focus Run and Debug"
+          >
+            <span>
+              {debugStatus === 'paused' && activeLocation
+                ? `Debug Paused (${activeLocation.file.split('/').pop()}:${activeLocation.line})`
+                : `Debug: ${debugStatus.toUpperCase()}`}
+            </span>
+          </div>
+        )}
       </div>
 
       {/* Right items */}

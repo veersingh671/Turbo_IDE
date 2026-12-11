@@ -9,6 +9,7 @@ const InoConverter = require('./inoConverter.cjs');
 const LibraryService = require('./libraryService.cjs');
 const TerminalService = require('./terminalService.cjs');
 const SerialService = require('./serialService.cjs');
+const DebugService = require('./debugService.cjs');
 
 const execAsync = util.promisify(exec);
 
@@ -1391,6 +1392,13 @@ TerminalService.initTerminalService(
   () => currentWorkspacePath
 );
 
+DebugService.init(
+  ipcMain,
+  () => mainWindow,
+  () => currentWorkspacePath
+);
+
 app.on('will-quit', () => {
   TerminalService.cleanUpTerminals();
+  DebugService.stopSession();
 });

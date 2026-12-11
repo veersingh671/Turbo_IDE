@@ -27,6 +27,7 @@ import { usePanelStore } from '../../stores/panelStore';
 import { useSettingsStore } from '../../stores/settingsStore';
 import { useGitStore } from '../../stores/gitStore';
 import { useDeviceStore } from '../../stores/deviceStore';
+import { useDebugStore } from '../../stores/debugStore';
 import { notificationService } from '../../services/notificationService';
 
 export const TitleBar: React.FC = () => {
@@ -69,6 +70,7 @@ export const TitleBar: React.FC = () => {
   const isUploading = buildProgress.status === 'uploading';
   const { remoteUrl, branch, push, pull, fetch, commit } = useGitStore();
   const resetBoard = useDeviceStore((state) => state.resetBoard);
+  const { status: debugStatus, startDebugging, stopDebugging } = useDebugStore();
   const { setActiveTab } = usePanelStore();
   const { theme } = useSettingsStore();
 
@@ -247,6 +249,27 @@ export const TitleBar: React.FC = () => {
     {
       label: 'Build Monitor',
       action: () => { setActiveTab('build'); setBottomPanelVisible(true); },
+    },
+    { isSeparator: true },
+    {
+      label: 'Start Debugging (Run & Debug)',
+      shortcut: 'F5',
+      action: async () => {
+        setActiveView('debug');
+        setSidebarVisible(true);
+        await startDebugging();
+      },
+    },
+    {
+      label: 'Stop Debugging',
+      shortcut: 'Shift+F5',
+      action: async () => {
+        await stopDebugging();
+      },
+    },
+    {
+      label: 'Debug Console',
+      action: () => { setActiveTab('debug'); setBottomPanelVisible(true); },
     },
   ];
 
@@ -541,6 +564,39 @@ export const TitleBar: React.FC = () => {
           <span>{boardConfig.board.split(' ')[0]}</span>
           <span style={{ color: 'var(--text-muted)', fontSize: '11px' }}>({boardConfig.port || 'Auto'})</span>
         </div>
+
+        <button
+          onClick={() => {
+            if (debugStatus === 'paused' || debugStatus === 'running') {
+              setActiveView('debug');
+              setSidebarVisible(true);
+              setActiveTab('debug');
+              setBottomPanelVisible(true);
+            } else {
+              setActiveView('debug');
+              setSidebarVisible(true);
+              void startDebugging();
+            }
+          }}
+          title="Run and Debug (F5 / Ctrl+Shift+D)"
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '5px',
+            backgroundColor: debugStatus === 'paused' || debugStatus === 'running' ? 'rgba(250, 204, 21, 0.16)' : 'var(--bg-hover)',
+            color: 'var(--text-primary)',
+            padding: '3px 8px',
+            height: '28px',
+            borderRadius: 'var(--radius-small)',
+            border: debugStatus === 'paused' || debugStatus === 'running' ? '1px solid rgba(250, 204, 21, 0.45)' : '1px solid var(--border-primary)',
+            fontSize: '11.5px',
+            fontWeight: 500,
+            cursor: 'pointer',
+          }}
+        >
+          <Bug size={14} color={debugStatus === 'paused' || debugStatus === 'running' ? '#facc15' : '#f59e0b'} />
+          <span>Debug</span>
+        </button>
 
         {/* Serial Monitor & Plotter Quick Access */}
         <button

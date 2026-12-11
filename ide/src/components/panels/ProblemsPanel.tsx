@@ -3,7 +3,7 @@ import { useEditorStore } from '../../stores/editorStore';
 import { AlertCircle, AlertTriangle, Info, CheckCircle2 } from 'lucide-react';
 
 export const ProblemsPanel: React.FC = () => {
-  const { problems, openFile } = useEditorStore();
+  const { problems, openFileFromDisk } = useEditorStore();
 
   const getSeverityIcon = (severity: 'error' | 'warning' | 'info') => {
     switch (severity) {
@@ -41,11 +41,10 @@ export const ProblemsPanel: React.FC = () => {
         <div
           key={prob.id}
           onClick={() => {
-            openFile({
-              path: prob.file,
-              name: prob.file.split('/').pop() || prob.file,
-              language: 'cpp',
-              content: '',
+            void openFileFromDisk(prob.file).then(() => {
+              window.setTimeout(() => {
+                window.dispatchEvent(new CustomEvent('editor:reveal-line', { detail: { line: prob.line } }));
+              }, 40);
             });
           }}
           style={{

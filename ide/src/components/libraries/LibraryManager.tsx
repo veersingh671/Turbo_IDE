@@ -1,5 +1,22 @@
-import React, { useState, useEffect } from 'react';
-import { Search, Library, Check, Download, Trash2, FileArchive, RefreshCw, ArrowUpDown, Github, Loader2, BookOpen } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  ArrowUpDown,
+  BookOpen,
+  Check,
+  ChevronDown,
+  ChevronRight,
+  Code2,
+  Download,
+  ExternalLink,
+  FileArchive,
+  FileCode,
+  Github,
+  Loader2,
+  RefreshCw,
+  Search,
+  Trash2,
+  X,
+} from 'lucide-react';
 import { useProjectStore } from '../../stores/projectStore';
 import { useEditorStore } from '../../stores/editorStore';
 import { LibraryItem } from '../../types/project';
@@ -10,6 +27,69 @@ import { SidebarViewHeader } from '../common/SidebarViewHeader';
 interface LibraryExample {
   name: string;
   path: string;
+}
+
+type SourceFilter = 'all' | 'installed' | 'registry' | 'zip' | 'arduino' | 'builtin';
+type TopicFilter = 'all' | 'connectivity' | 'sensors' | 'display' | 'core';
+type SortMode = 'installed' | 'az';
+
+const HEADER_HINTS: Record<string, string> = {
+  arduinojson: 'ArduinoJson.h',
+  pubsubclient: 'PubSubClient.h',
+  adafruit_neopixel: 'Adafruit_NeoPixel.h',
+  dht_sensor: 'DHT.h',
+  adafruit_sensor: 'Adafruit_Sensor.h',
+  adafruit_gfx: 'Adafruit_GFX.h',
+  adafruit_ssd1306: 'Adafruit_SSD1306.h',
+  fastled: 'FastLED.h',
+  liquidcrystal_i2c: 'LiquidCrystal_I2C.h',
+  espasyncwebserver: 'ESPAsyncWebServer.h',
+  asynctcp: 'AsyncTCP.h',
+  tft_espi: 'TFT_eSPI.h',
+  bounce2: 'Bounce2.h',
+  esp32_ble: 'BLEDevice.h',
+  servo: 'Servo.h',
+  freertos: 'freertos/FreeRTOS.h',
+  wire: 'Wire.h',
+  wifi: 'WiFi.h',
+};
+
+function getHeaderName(lib: LibraryItem): string {
+  if (HEADER_HINTS[lib.id]) return HEADER_HINTS[lib.id];
+  const base = (lib.packageSpec?.split('/').pop() || lib.name)
+    .trim()
+    .replace(/[^a-zA-Z0-9_]+/g, '_')
+    .replace(/^_+|_+$/g, '');
+  return `${base || 'Library'}.h`;
+}
+
+function getTopic(lib: LibraryItem): Exclude<TopicFilter, 'all'> {
+  const hay = `${lib.id} ${lib.name} ${lib.description}`.toLowerCase();
+  if (/(wifi|mqtt|pubsub|webserver|asynctcp|ble|bluetooth|http|socket)/.test(hay)) {
+    return 'connectivity';
+  }
+  if (/(oled|lcd|tft|display|gfx|ssd1306|neopixel|fastled|led)/.test(hay)) {
+    return 'display';
+  }
+  if (/(sensor|dht|mpu|i2c|wire|bounce|button)/.test(hay)) {
+    return 'sensors';
+  }
+  return 'core';
+}
+
+function getSourceLabel(lib: LibraryItem): string {
+  switch (lib.installSource) {
+    case 'builtin':
+      return 'Built-in';
+    case 'local_zip':
+      return 'Local ZIP';
+    case 'arduino':
+      return 'Arduino IDE';
+    case 'platformio':
+      return 'PlatformIO';
+    default:
+      return 'Registry';
+  }
 }
 
 export const LibraryManager: React.FC = () => {
@@ -23,12 +103,13 @@ export const LibraryManager: React.FC = () => {
     installZipLibrary,
     installGitLibrary,
     projectPath,
-    projectName,
   } = useProjectStore();
-  const { openFileFromDisk } = useEditorStore();
+  const { openFileFromDisk, openFiles, activeFilePath, updateFileContent } = useEditorStore();
 
   const [searchQuery, setSearchQuery] = useState('');
-  const [filter, setFilter] = useState<'all' | 'installed' | 'zip' | 'arduino'>('all');
+  const [sourceFilter, setSourceFilter] = useState<SourceFilter>('all');
+  const [topicFilter, setTopicFilter] = useState<TopicFilter>('all');
+  const [sortMode, setSortMode] = useState<SortMode>('installed');
   const [installingId, setInstallingId] = useState<string | null>(null);
   const [showGithubInput, setShowGithubInput] = useState(false);
   const [githubUrl, setGithubUrl] = useState('');
@@ -36,30 +117,55 @@ export const LibraryManager: React.FC = () => {
   const [expandedExamplesId, setExpandedExamplesId] = useState<string | null>(null);
   const [examplesByLibrary, setExamplesByLibrary] = useState<Record<string, LibraryExample[]>>({});
   const [loadingExamplesId, setLoadingExamplesId] = useState<string | null>(null);
+  const [openGroups, setOpenGroups] = useState({ installed: true, catalog: true });
 
   useEffect(() => {
-    loadLibraries();
-  }, [projectPath]);
+    void loadLibraries();
+  }, [projectPath, loadLibraries]);
 
-  const filtered = libraries.filter((lib) => {
-    const q = searchQuery.toLowerCase();
-    const matchesQuery =
-      lib.name.toLowerCase().includes(q) ||
-      lib.description.toLowerCase().includes(q) ||
-      lib.author.toLowerCase().includes(q) ||
-      (lib.packageSpec && lib.packageSpec.toLowerCase().includes(q));
+  const counts = useMemo(
+    () => ({
+      all: libraries.length,
+      installed: libraries.filter((l) => l.isInstalled).length,
+      registry: libraries.filter((l) => !l.isInstalled).length,
+      zip: libraries.filter((l) => l.installSource === 'local_zip').length,
+      arduino: libraries.filter((l) => l.installSource === 'arduino').length,
+      builtin: libraries.filter((l) => l.installSource === 'builtin').length,
+    }),
+    [libraries]
+  );
 
-    if (filter === 'installed') {
-      return matchesQuery && lib.isInstalled;
-    }
-    if (filter === 'zip') {
-      return matchesQuery && lib.installSource === 'local_zip';
-    }
-    if (filter === 'arduino') {
-      return matchesQuery && lib.installSource === 'arduino';
-    }
-    return matchesQuery;
-  });
+  const filtered = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    const list = libraries.filter((lib) => {
+      const matchesQuery =
+        !q ||
+        lib.name.toLowerCase().includes(q) ||
+        lib.description.toLowerCase().includes(q) ||
+        lib.author.toLowerCase().includes(q) ||
+        (lib.packageSpec && lib.packageSpec.toLowerCase().includes(q));
+
+      if (!matchesQuery) return false;
+      if (topicFilter !== 'all' && getTopic(lib) !== topicFilter) return false;
+
+      if (sourceFilter === 'installed') return lib.isInstalled;
+      if (sourceFilter === 'registry') return !lib.isInstalled;
+      if (sourceFilter === 'zip') return lib.installSource === 'local_zip';
+      if (sourceFilter === 'arduino') return lib.installSource === 'arduino';
+      if (sourceFilter === 'builtin') return lib.installSource === 'builtin';
+      return true;
+    });
+
+    return [...list].sort((a, b) => {
+      if (sortMode === 'installed' && a.isInstalled !== b.isInstalled) {
+        return a.isInstalled ? -1 : 1;
+      }
+      return a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
+    });
+  }, [libraries, searchQuery, sourceFilter, topicFilter, sortMode]);
+
+  const installedItems = useMemo(() => filtered.filter((l) => l.isInstalled), [filtered]);
+  const catalogItems = useMemo(() => filtered.filter((l) => !l.isInstalled), [filtered]);
 
   const handleInstallZip = async () => {
     try {
@@ -125,6 +231,36 @@ export const LibraryManager: React.FC = () => {
     }
   };
 
+  const handleInsertInclude = (lib: LibraryItem) => {
+    const header = getHeaderName(lib);
+    const includeLine = `#include <${header}>`;
+
+    try {
+      void navigator.clipboard?.writeText(includeLine);
+    } catch {
+      // Ignore clipboard failure in headless environments
+    }
+
+    const activeFile = openFiles.find((f) => f.path === activeFilePath);
+    if (activeFile && /\.(cpp|c|ino|h|hpp)$/i.test(activeFile.path)) {
+      if (activeFile.content.includes(includeLine)) {
+        notificationService.info(`${includeLine} is already in ${activeFile.name} (copied to clipboard)`);
+        return;
+      }
+      const lines = activeFile.content.split(/\r?\n/);
+      let insertIdx = 0;
+      for (let i = 0; i < lines.length; i++) {
+        if (/^\s*#include\b/.test(lines[i])) insertIdx = i + 1;
+      }
+      lines.splice(insertIdx, 0, includeLine);
+      updateFileContent(activeFile.path, lines.join('\n'));
+      notificationService.success(`Added ${includeLine} to ${activeFile.name}`);
+      return;
+    }
+
+    notificationService.success(`Copied ${includeLine} to clipboard`);
+  };
+
   const handleShowExamples = async (lib: LibraryItem) => {
     if (expandedExamplesId === lib.id) {
       setExpandedExamplesId(null);
@@ -155,397 +291,491 @@ export const LibraryManager: React.FC = () => {
     await openFileFromDisk(example.path);
   };
 
+  const renderLibraryCard = (lib: LibraryItem) => {
+    const versionsList = lib.versions && lib.versions.length > 0 ? lib.versions : [lib.version];
+    const activeVersion = lib.selectedVersion || lib.installedVersion || lib.version;
+    const isInstalled = lib.isInstalled;
+    const isVersionMatch = isInstalled && (!lib.installedVersion || lib.installedVersion === activeVersion);
+    const isBuiltin = lib.installSource === 'builtin';
+    const isLocalZip = lib.installSource === 'local_zip';
+
+    return (
+      <article
+        key={lib.id}
+        aria-label={lib.name}
+        className={`lib-card ${isInstalled ? 'is-installed' : ''}`}
+      >
+        {/* Top Row: Name + Badges */}
+        <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '8px' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', minWidth: 0 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+              <span style={{ fontWeight: 700, fontSize: '12.5px', color: 'var(--text-primary)' }}>
+                {lib.name}
+              </span>
+              <span className="lib-badge">v{lib.installedVersion || lib.version}</span>
+              <span className="lib-badge is-source">{getSourceLabel(lib)}</span>
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '10.5px', color: 'var(--text-muted)', flexWrap: 'wrap' }}>
+              <span>By {lib.author}</span>
+              {lib.packageSpec && !lib.packageSpec.startsWith('builtin/') && (
+                <>
+                  <span>·</span>
+                  <span style={{ fontFamily: 'var(--font-code)' }}>{lib.packageSpec}</span>
+                </>
+              )}
+              {lib.homepage && (
+                <a
+                  href={lib.homepage}
+                  target="_blank"
+                  rel="noreferrer"
+                  title={`Open documentation: ${lib.homepage}`}
+                  style={{ color: 'var(--accent-primary)', display: 'inline-flex', alignItems: 'center', gap: '2px' }}
+                >
+                  <ExternalLink size={10} />
+                </a>
+              )}
+            </div>
+          </div>
+
+          {isInstalled && isVersionMatch && (
+            <span className="lib-badge is-installed">
+              <Check size={10} /> Installed
+            </span>
+          )}
+        </div>
+
+        {/* Description */}
+        <p style={{ fontSize: '11.5px', color: 'var(--text-secondary)', lineHeight: '1.45', margin: 0 }}>
+          {lib.description}
+        </p>
+
+        {/* Action Bar */}
+        <div className="lib-action-footer">
+          <div style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
+            <label htmlFor={`ver-${lib.id}`} style={{ fontSize: '10.5px', color: 'var(--text-muted)' }}>
+              Ver:
+            </label>
+            <select
+              id={`ver-${lib.id}`}
+              aria-label={`Version for ${lib.name}`}
+              value={activeVersion}
+              disabled={isBuiltin || isLocalZip}
+              onChange={(e) => setLibraryVersion(lib.id, e.target.value)}
+              style={{
+                height: '24px',
+                padding: '0 6px',
+                fontSize: '11px',
+                maxWidth: '94px',
+              }}
+            >
+              {versionsList.map((ver) => (
+                <option key={ver} value={ver}>
+                  v{ver}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexWrap: 'wrap' }}>
+            <Button
+              size="sm"
+              variant="ghost"
+              title={`Insert #include <${getHeaderName(lib)}> into active editor`}
+              icon={<Code2 size={11} />}
+              onClick={() => handleInsertInclude(lib)}
+            >
+              #include
+            </Button>
+
+            {isInstalled && (
+              <Button
+                size="sm"
+                variant="ghost"
+                title="Browse bundled examples"
+                icon={
+                  loadingExamplesId === lib.id ? (
+                    <Loader2 size={11} className="animate-spin" />
+                  ) : (
+                    <BookOpen size={11} />
+                  )
+                }
+                disabled={loadingExamplesId === lib.id}
+                onClick={() => void handleShowExamples(lib)}
+              >
+                {expandedExamplesId === lib.id ? 'Hide' : 'Examples'}
+              </Button>
+            )}
+
+            {!isBuiltin && (
+              <>
+                {!isInstalled ? (
+                  <Button
+                    size="sm"
+                    variant="primary"
+                    icon={
+                      installingId === lib.id ? (
+                        <Loader2 size={11} className="animate-spin" />
+                      ) : (
+                        <Download size={11} />
+                      )
+                    }
+                    disabled={installingId === lib.id}
+                    onClick={() => void handleInstall(lib.id, activeVersion)}
+                  >
+                    {installingId === lib.id ? 'Installing...' : 'Install'}
+                  </Button>
+                ) : !isVersionMatch ? (
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    icon={<ArrowUpDown size={11} />}
+                    disabled={installingId === lib.id}
+                    onClick={() => void handleInstall(lib.id, activeVersion)}
+                  >
+                    Switch v{activeVersion}
+                  </Button>
+                ) : null}
+
+                {isInstalled && (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    title={`Uninstall ${lib.name}`}
+                    onClick={() => void handleUninstall(lib.id, lib.name)}
+                  >
+                    <Trash2 size={12} color="var(--error)" />
+                  </Button>
+                )}
+              </>
+            )}
+          </div>
+        </div>
+
+        {/* Expandable Examples Drawer */}
+        {isInstalled && expandedExamplesId === lib.id && (
+          <div
+            style={{
+              borderTop: '1px solid var(--border-secondary)',
+              paddingTop: '6px',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '4px',
+            }}
+          >
+            <span style={{ fontSize: '10.5px', fontWeight: 600, color: 'var(--text-secondary)' }}>
+              Bundled Examples
+            </span>
+            {(examplesByLibrary[lib.id] || []).length === 0 && loadingExamplesId !== lib.id ? (
+              <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
+                No bundled Arduino examples found for this library.
+              </span>
+            ) : (
+              (examplesByLibrary[lib.id] || []).map((example) => (
+                <button
+                  key={example.path}
+                  type="button"
+                  onClick={() => void handleOpenExample(example)}
+                  title={`Open ${example.path}`}
+                  style={{
+                    padding: '4px 8px',
+                    border: '1px solid var(--border-secondary)',
+                    borderRadius: '4px',
+                    background: 'var(--bg-hover)',
+                    color: 'var(--text-primary)',
+                    fontSize: '11px',
+                    textAlign: 'left',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '6px',
+                  }}
+                >
+                  <FileCode size={12} color="var(--accent-primary)" />
+                  <span>{example.name}</span>
+                </button>
+              ))
+            )}
+          </div>
+        )}
+      </article>
+    );
+  };
+
+  const sourceTabs: Array<{ id: SourceFilter; label: string; count: number }> = [
+    { id: 'all', label: 'All', count: counts.all },
+    { id: 'installed', label: 'Installed', count: counts.installed },
+    { id: 'registry', label: 'Catalog', count: counts.registry },
+    { id: 'zip', label: 'ZIP', count: counts.zip },
+    { id: 'arduino', label: 'Arduino', count: counts.arduino },
+    { id: 'builtin', label: 'Core', count: counts.builtin },
+  ];
+
+  const topicTabs: Array<{ id: TopicFilter; label: string }> = [
+    { id: 'all', label: 'All Topics' },
+    { id: 'connectivity', label: 'WiFi & IoT' },
+    { id: 'sensors', label: 'Sensors' },
+    { id: 'display', label: 'Displays & LEDs' },
+    { id: 'core', label: 'Data & Core' },
+  ];
+
+  const showGroupedSections = sourceFilter === 'all' && !searchQuery.trim() && topicFilter === 'all';
+
   return (
     <div className="sidebar-panel-shell">
       <SidebarViewHeader
         title="LIBRARY MANAGER"
-        badge={libraries.filter((l) => l.isInstalled).length}
+        badge={`${counts.installed} active`}
         actions={
-          <button
-            type="button"
-            className="sidebar-icon-action"
-            onClick={() => loadLibraries()}
-            title="Refresh library status"
-          >
-            <RefreshCw size={13} />
-          </button>
+          <>
+            <button
+              type="button"
+              className="sidebar-icon-action"
+              onClick={() => void openFileFromDisk('platformio.ini')}
+              title="Open platformio.ini dependencies"
+            >
+              <FileCode size={13} />
+            </button>
+            <button
+              type="button"
+              className="sidebar-icon-action"
+              onClick={() => void loadLibraries()}
+              title="Refresh libraries"
+            >
+              <RefreshCw size={13} />
+            </button>
+          </>
         }
       />
-      <div className="sidebar-panel-scroll" style={{ padding: '10px 12px' }}>
 
-      {/* Library Install Buttons Row (ZIP & GitHub) */}
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px', marginBottom: '8px' }}>
-        <button
-          onClick={handleInstallZip}
-          style={{
-            padding: '6px 8px',
-            backgroundColor: 'rgba(255, 255, 255, 0.05)',
-            border: '1px solid var(--border-primary)',
-            borderRadius: 'var(--radius-small)',
-            color: 'var(--text-primary)',
-            fontSize: '11px',
-            fontWeight: 500,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: '5px',
-            cursor: 'pointer',
-          }}
-          title="Install from downloaded .ZIP archive (Arduino standard)"
-        >
-          <FileArchive size={13} color="var(--accent-primary)" />
-          Add .ZIP...
-        </button>
+      {/* Structured Search, Import & Filter Controls */}
+      <div className="lib-toolbar-stack">
+        {/* Quick Import / Config Bar */}
+        <div className="lib-quick-actions">
+          <button
+            type="button"
+            className="lib-quick-btn"
+            onClick={() => void handleInstallZip()}
+            title="Install library from .ZIP archive"
+          >
+            <FileArchive size={13} color="var(--accent-primary)" />
+            <span>Add .ZIP</span>
+          </button>
+          <button
+            type="button"
+            className={`lib-quick-btn ${showGithubInput ? 'is-active' : ''}`}
+            onClick={() => setShowGithubInput((v) => !v)}
+            title="Install library directly from GitHub URL"
+          >
+            <Github size={13} color="var(--accent-primary)" />
+            <span>GitHub</span>
+          </button>
+          <button
+            type="button"
+            className="lib-quick-btn"
+            onClick={() => void openFileFromDisk('platformio.ini')}
+            title="View & edit lib_deps in platformio.ini"
+          >
+            <FileCode size={13} color="var(--accent-primary)" />
+            <span>lib_deps</span>
+          </button>
+        </div>
 
-        <button
-          onClick={() => setShowGithubInput(!showGithubInput)}
-          style={{
-            padding: '6px 8px',
-            backgroundColor: showGithubInput ? 'rgba(33, 150, 243, 0.15)' : 'rgba(255, 255, 255, 0.05)',
-            border: showGithubInput ? '1px solid var(--accent-primary)' : '1px solid var(--border-primary)',
-            borderRadius: 'var(--radius-small)',
-            color: 'var(--text-primary)',
-            fontSize: '11px',
-            fontWeight: 500,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: '5px',
-            cursor: 'pointer',
-          }}
-          title="Install directly from GitHub repository link"
-        >
-          <Github size={13} color="var(--accent-primary)" />
-          From GitHub...
-        </button>
-      </div>
+        {/* GitHub URL Import Drawer */}
+        {showGithubInput && (
+          <div
+            style={{
+              padding: '8px',
+              backgroundColor: 'var(--bg-main)',
+              border: '1px solid var(--accent-primary)',
+              borderRadius: 'var(--radius-small)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '6px',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+              <label htmlFor="lib-github-url" style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-primary)' }}>
+                Install from GitHub Repository
+              </label>
+              <button
+                type="button"
+                className="sidebar-icon-action"
+                onClick={() => setShowGithubInput(false)}
+                title="Close"
+              >
+                <X size={12} />
+              </button>
+            </div>
+            <div style={{ display: 'flex', gap: '4px' }}>
+              <input
+                id="lib-github-url"
+                type="text"
+                placeholder="https://github.com/owner/library"
+                value={githubUrl}
+                disabled={isCloningGit}
+                onChange={(e) => setGithubUrl(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') void handleInstallGit();
+                  if (e.key === 'Escape') setShowGithubInput(false);
+                }}
+                style={{ flex: 1, fontSize: '11.5px', height: '26px', padding: '0 8px' }}
+              />
+              <Button
+                size="sm"
+                variant="primary"
+                disabled={isCloningGit || !githubUrl.trim()}
+                icon={isCloningGit ? <Loader2 size={11} className="animate-spin" /> : <Download size={11} />}
+                onClick={() => void handleInstallGit()}
+              >
+                {isCloningGit ? 'Cloning...' : 'Add'}
+              </Button>
+            </div>
+          </div>
+        )}
 
-      {/* GitHub URL Install Box */}
-      {showGithubInput && (
-        <div
-          style={{
-            padding: '8px',
-            marginBottom: '8px',
-            backgroundColor: 'var(--bg-main)',
-            border: '1px solid var(--border-primary)',
-            borderRadius: 'var(--radius-small)',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: '6px',
-          }}
-        >
-          <label style={{ fontSize: '10px', color: 'var(--text-secondary)', display: 'block' }}>
-            Paste GitHub Repository Link:
-          </label>
-          <div style={{ display: 'flex', gap: '4px' }}>
+        {/* Search & Sort Row */}
+        <div className="lib-search-row">
+          <div className="lib-search-box">
+            <Search size={13} className="lib-search-icon" />
             <input
               type="text"
-              placeholder="e.g. https://github.com/bblanchon/ArduinoJson"
-              value={githubUrl}
-              disabled={isCloningGit}
-              onChange={(e) => setGithubUrl(e.target.value)}
+              aria-label="Search libraries"
+              placeholder="Search name, author, or package..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === 'Enter') handleInstallGit();
-              }}
-              style={{
-                flex: 1,
-                fontSize: '11px',
-                padding: '4px 6px',
+                if (e.key === 'Escape') setSearchQuery('');
               }}
             />
-            <Button
-              size="sm"
-              variant="primary"
-              disabled={isCloningGit || !githubUrl.trim()}
-              icon={isCloningGit ? <Loader2 size={11} className="animate-spin" /> : <Download size={11} />}
-              onClick={handleInstallGit}
-            >
-              {isCloningGit ? 'Cloning...' : 'Install'}
-            </Button>
+            {searchQuery && (
+              <button
+                type="button"
+                className="lib-search-clear"
+                aria-label="Clear search"
+                onClick={() => setSearchQuery('')}
+              >
+                <X size={12} />
+              </button>
+            )}
           </div>
-          <span style={{ fontSize: '9px', color: 'var(--text-muted)' }}>
-            Automatically downloads, parses library.properties, and compiles with TurboEngine.
-          </span>
+
+          <button
+            type="button"
+            className="lib-quick-btn"
+            style={{ width: 'auto', padding: '0 8px' }}
+            title={sortMode === 'installed' ? 'Sorted: Installed first (click for A-Z)' : 'Sorted: A-Z (click for Installed first)'}
+            onClick={() => setSortMode((m) => (m === 'installed' ? 'az' : 'installed'))}
+          >
+            <ArrowUpDown size={12} />
+            <span>{sortMode === 'installed' ? 'Active' : 'A–Z'}</span>
+          </button>
         </div>
-      )}
 
-      {/* Search Input */}
-      <div style={{ position: 'relative', marginBottom: '8px' }}>
-        <input
-          type="text"
-          placeholder="Search Arduino & PlatformIO registry..."
-          value={searchQuery}
-          onChange={(e) => setSearchQuery(e.target.value)}
-          style={{ width: '100%', paddingLeft: '26px' }}
-        />
-        <Search
-          size={14}
-          color="var(--text-muted)"
-          style={{ position: 'absolute', left: '8px', top: '7px' }}
-        />
+        {/* Source / Status Filter Pills */}
+        <div className="lib-pill-strip" role="tablist" aria-label="Library source filter">
+          {sourceTabs.map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={sourceFilter === tab.id}
+              className={`lib-pill ${sourceFilter === tab.id ? 'is-active' : ''}`}
+              onClick={() => setSourceFilter(tab.id)}
+            >
+              <span>{tab.label}</span>
+              <span style={{ opacity: 0.8, fontSize: '10px' }}>({tab.count})</span>
+            </button>
+          ))}
+        </div>
+
+        {/* Topic / Category Pills */}
+        <div className="lib-pill-strip" aria-label="Library category filter">
+          {topicTabs.map((topic) => (
+            <button
+              key={topic.id}
+              type="button"
+              className={`lib-pill ${topicFilter === topic.id ? 'is-active' : ''}`}
+              style={{ fontSize: '10.5px', padding: '2px 7px' }}
+              onClick={() => setTopicFilter(topic.id)}
+            >
+              {topic.label}
+            </button>
+          ))}
+        </div>
       </div>
 
-      {/* Filter Tabs */}
-      <div style={{ display: 'flex', gap: '4px', marginBottom: '10px' }}>
-        <button
-          onClick={() => setFilter('all')}
-          style={{
-            flex: 1,
-            padding: '4px 6px',
-            fontSize: '11px',
-            borderRadius: '3px',
-            backgroundColor: filter === 'all' ? 'var(--accent-primary)' : 'var(--bg-hover)',
-            color: filter === 'all' ? '#fff' : 'var(--text-secondary)',
-            border: 'none',
-            cursor: 'pointer',
-          }}
-        >
-          Registry
-        </button>
-        <button
-          onClick={() => setFilter('installed')}
-          style={{
-            flex: 1,
-            padding: '4px 6px',
-            fontSize: '11px',
-            borderRadius: '3px',
-            backgroundColor: filter === 'installed' ? 'var(--accent-primary)' : 'var(--bg-hover)',
-            color: filter === 'installed' ? '#fff' : 'var(--text-secondary)',
-            border: 'none',
-            cursor: 'pointer',
-          }}
-        >
-          Installed ({libraries.filter((l) => l.isInstalled).length})
-        </button>
-        <button
-          onClick={() => setFilter('zip')}
-          style={{
-            flex: 1,
-            padding: '4px 6px',
-            fontSize: '11px',
-            borderRadius: '3px',
-            backgroundColor: filter === 'zip' ? 'var(--accent-primary)' : 'var(--bg-hover)',
-            color: filter === 'zip' ? '#fff' : 'var(--text-secondary)',
-            border: 'none',
-            cursor: 'pointer',
-          }}
-        >
-          ZIP ({libraries.filter((l) => l.installSource === 'local_zip').length})
-        </button>
-        <button
-          onClick={() => setFilter('arduino')}
-          style={{
-            flex: 1,
-            padding: '4px 6px',
-            fontSize: '11px',
-            borderRadius: '3px',
-            backgroundColor: filter === 'arduino' ? 'var(--accent-primary)' : 'var(--bg-hover)',
-            color: filter === 'arduino' ? '#fff' : 'var(--text-secondary)',
-            border: 'none',
-            cursor: 'pointer',
-          }}
-        >
-          Arduino ({libraries.filter((l) => l.installSource === 'arduino').length})
-        </button>
-      </div>
-
-      {/* Library Cards List */}
-      <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+      {/* Library List Area */}
+      <div className="sidebar-panel-scroll">
         {filtered.length === 0 ? (
-          <div style={{ padding: '20px', textAlign: 'center', color: 'var(--text-muted)', fontSize: '12px' }}>
-            No libraries found matching "{searchQuery}"
-          </div>
-        ) : (
-          filtered.map((lib) => {
-            const versionsList = lib.versions && lib.versions.length > 0 ? lib.versions : [lib.version];
-            const activeVersion = lib.selectedVersion || lib.installedVersion || lib.version;
-            const isInstalled = lib.isInstalled;
-            const isVersionMatch = isInstalled && (!lib.installedVersion || lib.installedVersion === activeVersion);
-            const isBuiltin = lib.installSource === 'builtin';
-            const isLocalZip = lib.installSource === 'local_zip';
-
-            return (
-              <div
-                key={lib.id}
-                style={{
-                  padding: '9px',
-                  backgroundColor: 'var(--bg-main)',
-                  border: isInstalled
-                    ? '1px solid rgba(76, 175, 80, 0.3)'
-                    : '1px solid var(--border-secondary)',
-                  borderRadius: 'var(--radius-small)',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: '6px',
+          <div
+            style={{
+              padding: '28px 16px',
+              textAlign: 'center',
+              color: 'var(--text-muted)',
+              fontSize: '12px',
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              gap: '8px',
+            }}
+          >
+            <span>No libraries match your current filters.</span>
+            {(searchQuery || sourceFilter !== 'all' || topicFilter !== 'all') && (
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => {
+                  setSearchQuery('');
+                  setSourceFilter('all');
+                  setTopicFilter('all');
                 }}
               >
-                {/* Title & Badge */}
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
-                    <span style={{ fontWeight: 600, fontSize: '12px', color: 'var(--text-primary)' }}>
-                      {lib.name}
-                    </span>
-                  </div>
-
-                  {isInstalled && isVersionMatch && (
-                    <span
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '3px',
-                        fontSize: '10px',
-                        color: 'var(--success)',
-                        fontWeight: 500,
-                      }}
-                    >
-                      <Check size={11} /> Installed
-                    </span>
-                  )}
-                </div>
-
-                {/* Description */}
-                <p style={{ fontSize: '11px', color: 'var(--text-secondary)', lineHeight: '1.35', margin: 0 }}>
-                  {lib.description}
-                </p>
-
-                {/* Author */}
-                <span style={{ fontSize: '10px', color: 'var(--text-muted)' }}>By {lib.author}</span>
-
-                {/* Version Selector & Action Row (Arduino IDE Style) */}
-                <div
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    marginTop: '2px',
-                    paddingTop: '6px',
-                    borderTop: '1px solid var(--border-secondary)',
-                    gap: '6px',
-                  }}
-                >
-                  {/* Version Picker */}
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flex: 1 }}>
-                    <span style={{ fontSize: '10px', color: 'var(--text-muted)' }}>Version:</span>
-                    <select
-                      value={activeVersion}
-                      disabled={isBuiltin || isLocalZip}
-                      onChange={(e) => setLibraryVersion(lib.id, e.target.value)}
-                      style={{
-                        padding: '2px 4px',
-                        fontSize: '11px',
-                        borderRadius: '3px',
-                        backgroundColor: 'var(--bg-input)',
-                        color: 'var(--text-primary)',
-                        border: '1px solid var(--border-primary)',
-                        flex: 1,
-                        maxWidth: '100px',
-                      }}
-                    >
-                      {versionsList.map((ver) => (
-                        <option key={ver} value={ver}>
-                          v{ver}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  {/* Install / Switch / Uninstall Actions */}
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                    {!isBuiltin && (
-                      <>
-                        {!isInstalled ? (
-                          <Button
-                            size="sm"
-                            variant="primary"
-                            icon={<Download size={11} />}
-                            disabled={installingId === lib.id}
-                            onClick={() => handleInstall(lib.id, activeVersion)}
-                          >
-                            Install
-                          </Button>
-                        ) : !isVersionMatch ? (
-                          <Button
-                            size="sm"
-                            variant="secondary"
-                            icon={<ArrowUpDown size={11} />}
-                            disabled={installingId === lib.id}
-                            onClick={() => handleInstall(lib.id, activeVersion)}
-                          >
-                            Switch v{activeVersion}
-                          </Button>
-                        ) : null}
-
-                        {isInstalled && (
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            title="Uninstall library"
-                            onClick={() => handleUninstall(lib.id, lib.name)}
-                          >
-                            <Trash2 size={12} color="var(--error)" />
-                          </Button>
-                        )}
-                      </>
-                    )}
-                  </div>
-                </div>
-
-                {isInstalled && (
-                  <div style={{ borderTop: '1px solid var(--border-secondary)', paddingTop: '6px' }}>
-                    <button
-                      onClick={() => handleShowExamples(lib)}
-                      disabled={loadingExamplesId === lib.id}
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '5px',
-                        padding: '3px 0',
-                        border: 'none',
-                        background: 'none',
-                        color: 'var(--accent-primary)',
-                        fontSize: '11px',
-                        cursor: loadingExamplesId === lib.id ? 'wait' : 'pointer',
-                      }}
-                    >
-                      {loadingExamplesId === lib.id ? <Loader2 size={12} className="animate-spin" /> : <BookOpen size={12} />}
-                      {loadingExamplesId === lib.id ? 'Loading examples...' : expandedExamplesId === lib.id ? 'Hide examples' : 'Examples'}
-                    </button>
-                    {expandedExamplesId === lib.id && (
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: '3px', padding: '4px 0 0 17px' }}>
-                        {(examplesByLibrary[lib.id] || []).length === 0 && loadingExamplesId !== lib.id ? (
-                          <span style={{ fontSize: '10px', color: 'var(--text-muted)' }}>
-                            No bundled Arduino examples found.
-                          </span>
-                        ) : (
-                          (examplesByLibrary[lib.id] || []).map((example) => (
-                            <button
-                              key={example.path}
-                              onClick={() => void handleOpenExample(example)}
-                              title={`Open ${example.path}`}
-                              style={{
-                                padding: '3px 5px',
-                                border: '1px solid var(--border-secondary)',
-                                borderRadius: '3px',
-                                background: 'var(--bg-hover)',
-                                color: 'var(--text-secondary)',
-                                fontSize: '10px',
-                                textAlign: 'left',
-                                cursor: 'pointer',
-                              }}
-                            >
-                              {example.name}
-                            </button>
-                          ))
-                        )}
-                      </div>
-                    )}
-                  </div>
-                )}
+                Reset Filters
+              </Button>
+            )}
+          </div>
+        ) : showGroupedSections ? (
+          <div>
+            {/* Installed Group */}
+            <button
+              type="button"
+              className="lib-section-header"
+              onClick={() => setOpenGroups((g) => ({ ...g, installed: !g.installed }))}
+            >
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+                {openGroups.installed ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+                Installed &amp; Active
+              </span>
+              <span className="sidebar-view-header-badge">{installedItems.length}</span>
+            </button>
+            {openGroups.installed && (
+              <div style={{ padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                {installedItems.map(renderLibraryCard)}
               </div>
-            );
-          })
+            )}
+
+            {/* Available Registry Group */}
+            <button
+              type="button"
+              className="lib-section-header"
+              onClick={() => setOpenGroups((g) => ({ ...g, catalog: !g.catalog }))}
+            >
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+                {openGroups.catalog ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+                Available Catalog
+              </span>
+              <span className="sidebar-view-header-badge">{catalogItems.length}</span>
+            </button>
+            {openGroups.catalog && (
+              <div style={{ padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                {catalogItems.map(renderLibraryCard)}
+              </div>
+            )}
+          </div>
+        ) : (
+          <div style={{ padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+            {filtered.map(renderLibraryCard)}
+          </div>
         )}
-      </div>
       </div>
     </div>
   );

@@ -5,6 +5,8 @@ import { useAppStore } from '../stores/appStore';
 import { useSettingsStore } from '../stores/settingsStore';
 import { useGitStore } from '../stores/gitStore';
 import { useRTOSStore } from '../stores/rtosStore';
+import { useDebugStore } from '../stores/debugStore';
+import { useEditorStore } from '../stores/editorStore';
 import { notificationService } from './notificationService';
 
 export const getCommandRegistry = (): CommandItem[] => {
@@ -261,6 +263,81 @@ export const getCommandRegistry = (): CommandItem[] => {
         app.setActiveView('rtos');
         app.setSidebarVisible(true);
         rtos.setCodeExportModalOpen(true);
+      },
+    },
+    // Run and Debug Commands
+    {
+      id: 'debug.start',
+      title: 'Debug: Start Debugging / Continue',
+      category: 'Debug',
+      shortcut: 'F5',
+      action: async () => {
+        const dbg = useDebugStore.getState();
+        app.setActiveView('debug');
+        app.setSidebarVisible(true);
+        if (dbg.status === 'paused') {
+          dbg.continueExecution();
+        } else {
+          await dbg.startDebugging();
+        }
+      },
+    },
+    {
+      id: 'debug.stop',
+      title: 'Debug: Stop Debugging',
+      category: 'Debug',
+      shortcut: 'Shift+F5',
+      action: async () => {
+        await useDebugStore.getState().stopDebugging();
+      },
+    },
+    {
+      id: 'debug.step_over',
+      title: 'Debug: Step Over',
+      category: 'Debug',
+      shortcut: 'F10',
+      action: () => {
+        useDebugStore.getState().stepOver();
+      },
+    },
+    {
+      id: 'debug.step_into',
+      title: 'Debug: Step Into',
+      category: 'Debug',
+      shortcut: 'F11',
+      action: () => {
+        useDebugStore.getState().stepInto();
+      },
+    },
+    {
+      id: 'debug.step_out',
+      title: 'Debug: Step Out',
+      category: 'Debug',
+      shortcut: 'Shift+F11',
+      action: () => {
+        useDebugStore.getState().stepOut();
+      },
+    },
+    {
+      id: 'debug.toggle_breakpoint',
+      title: 'Debug: Toggle Breakpoint at Current Line',
+      category: 'Debug',
+      shortcut: 'F9',
+      action: () => {
+        const editor = useEditorStore.getState();
+        if (editor.activeFilePath && editor.cursorPosition.lineNumber) {
+          useDebugStore.getState().toggleBreakpoint(editor.activeFilePath, editor.cursorPosition.lineNumber);
+        }
+      },
+    },
+    {
+      id: 'debug.focus_view',
+      title: 'View: Open Run and Debug Sidebar',
+      category: 'Debug',
+      shortcut: 'Ctrl+Shift+D',
+      action: () => {
+        app.setActiveView('debug');
+        app.setSidebarVisible(true);
       },
     },
   ];

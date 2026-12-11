@@ -139,9 +139,12 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
     })),
 
   openFileFromDisk: async (filePath: string) => {
-    const existing = get().openFiles.find((f) => f.path === filePath);
+    const normalizedTarget = filePath.replace(/\\/g, '/');
+    const existing = get().openFiles.find(
+      (f) => f.path.replace(/\\/g, '/') === normalizedTarget
+    );
     if (existing && !existing.isPlaceholder) {
-      set({ activeFilePath: filePath });
+      set({ activeFilePath: existing.path });
       return;
     }
 
@@ -149,10 +152,10 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
     if (ide && ide.fs && ide.fs.readFile) {
       try {
         const res = await ide.fs.readFile(filePath);
-        if (res && res.success) {
-          const fileName = filePath.split(/[/\\]/).pop() || filePath;
+        if (res && res.success && typeof res.content === 'string') {
+          const fileName = normalizedTarget.split('/').pop() || normalizedTarget;
           get().openFile({
-            path: filePath,
+            path: normalizedTarget,
             name: fileName,
             language: getFileLanguage(fileName),
             content: res.content,
@@ -167,12 +170,12 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
     }
 
     // Fallback if backend not ready
-    const fileName = filePath.split(/[/\\]/).pop() || filePath;
+    const fileName = normalizedTarget.split('/').pop() || normalizedTarget;
     get().openFile({
-      path: filePath,
+      path: normalizedTarget,
       name: fileName,
       language: getFileLanguage(fileName),
-      content: `// ${filePath}\n`,
+      content: `// ${normalizedTarget}\n`,
       isDirty: false,
     });
   },

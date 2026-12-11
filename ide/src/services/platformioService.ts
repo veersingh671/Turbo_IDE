@@ -1,5 +1,6 @@
 import { SerialPortInfo } from '../types/device';
 import { IDEBackendGit } from '../types/git';
+import { DebugBackendEvent, DebugCapabilities } from '../types/debug';
 
 export interface IDEBackendTerminal {
   create(options: { id: string; shellType: string; cwd?: string }): Promise<{ success: boolean; id?: string; error?: string }>;
@@ -63,6 +64,16 @@ export interface IDEBackend {
   };
   git?: IDEBackendGit;
   terminal?: IDEBackendTerminal;
+  debug?: {
+    getCapabilities(env?: string): Promise<{ success: boolean; capabilities?: DebugCapabilities; error?: string }>;
+    configureIni(options: { environment?: string; debugTool?: string; debugInitBreak?: string; enableDebugBuild?: boolean }): Promise<{ success: boolean; capabilities?: DebugCapabilities; error?: string }>;
+    inspectElf(env?: string): Promise<{ success: boolean; elfPath?: string; sizeBytes?: number; symbols?: Array<{ address: string; kind: string; name: string }>; error?: string; note?: string }>;
+    startSession(options: { mode?: string; environment?: string; breakpoints?: any[]; stopOnEntry?: boolean }): Promise<{ success: boolean; pid?: number; command?: string; error?: string }>;
+    stopSession(): Promise<{ success: boolean }>;
+    sendCommand(command: string): Promise<{ success: boolean; error?: string }>;
+    onEvent(callback: (event: DebugBackendEvent) => void): () => void;
+    onLog(callback: (entry: { kind: string; text: string }) => void): () => void;
+  };
   fs?: {
     readTree(customPath?: string): Promise<any>;
     readDirectory?(dirPath: string): Promise<{ success: boolean; children?: any[]; error?: string }>;

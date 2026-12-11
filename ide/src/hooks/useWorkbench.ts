@@ -4,6 +4,7 @@ import { usePanelStore } from '../stores/panelStore';
 import { useProjectStore } from '../stores/projectStore';
 import { useEditorStore } from '../stores/editorStore';
 import { useSettingsStore } from '../stores/settingsStore';
+import { useDebugStore } from '../stores/debugStore';
 
 export const useWorkbench = () => {
   const {
@@ -90,6 +91,53 @@ export const useWorkbench = () => {
         setActiveTab('build');
         setBottomPanelVisible(true);
         startUpload();
+      }
+      // Ctrl+Shift+D -> Open Run and Debug sidebar view
+      else if (commandKey && e.shiftKey && e.key.toLowerCase() === 'd') {
+        e.preventDefault();
+        setActiveView('debug');
+        setSidebarVisible(true);
+      }
+      // F5 / Shift+F5 / Ctrl+Shift+F5 -> Start / Continue / Stop / Restart Debugging
+      else if (e.key === 'F5') {
+        e.preventDefault();
+        const dbg = useDebugStore.getState();
+        if (commandKey && e.shiftKey) {
+          void dbg.restartDebugging();
+        } else if (e.shiftKey) {
+          void dbg.stopDebugging();
+        } else if (dbg.status === 'paused') {
+          dbg.continueExecution();
+        } else if (dbg.status === 'idle' || dbg.status === 'stopped' || dbg.status === 'error') {
+          void dbg.startDebugging();
+        }
+      }
+      // F6 -> Pause Debugging
+      else if (e.key === 'F6') {
+        e.preventDefault();
+        useDebugStore.getState().pauseExecution();
+      }
+      // F9 -> Toggle Breakpoint at current editor cursor line
+      else if (e.key === 'F9') {
+        e.preventDefault();
+        const editor = useEditorStore.getState();
+        if (editor.activeFilePath && editor.cursorPosition.lineNumber) {
+          useDebugStore.getState().toggleBreakpoint(editor.activeFilePath, editor.cursorPosition.lineNumber);
+        }
+      }
+      // F10 -> Step Over
+      else if (e.key === 'F10') {
+        e.preventDefault();
+        useDebugStore.getState().stepOver();
+      }
+      // F11 / Shift+F11 -> Step Into / Step Out
+      else if (e.key === 'F11') {
+        e.preventDefault();
+        if (e.shiftKey) {
+          useDebugStore.getState().stepOut();
+        } else {
+          useDebugStore.getState().stepInto();
+        }
       }
     };
 
