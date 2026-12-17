@@ -3,17 +3,31 @@ import { IDEBackendGit } from '../types/git';
 import { DebugBackendEvent, DebugCapabilities } from '../types/debug';
 
 export interface IDEBackendTerminal {
-  create(options: { id: string; shellType: string; cwd?: string }): Promise<{ success: boolean; id?: string; error?: string }>;
+  create(options: { id: string; shellType: string; cwd?: string; cols?: number; rows?: number }): Promise<{
+    success: boolean;
+    id?: string;
+    cwd?: string;
+    ptyActive?: boolean;
+    pid?: number;
+    error?: string;
+  }>;
   write(id: string, data: string): Promise<{ success: boolean; error?: string }>;
   exec?(id: string, command: string): Promise<{ success: boolean; error?: string }>;
   resize?(id: string, cols: number, rows: number): Promise<{ success: boolean }>;
   kill(id: string): Promise<{ success: boolean }>;
-  listSessions?(): Promise<{ success: boolean; sessions: Array<{ id: string; shellType: string; cwd: string; isExecuting: boolean }> }>;
+  openExternal?(options?: { cwd?: string; shellType?: string }): Promise<{
+    success: boolean;
+    launcher?: string;
+    cwd?: string;
+    error?: string;
+  }>;
+  listSessions?(): Promise<{ success: boolean; sessions: Array<{ id: string; shellType: string; cwd: string; ptyActive?: boolean; pid?: number }> }>;
   getCapabilities?(): Promise<{
     success: boolean;
     ptyAvailable: boolean;
     platform: string;
-    shellTypes: { powershell: boolean; cmd: boolean; bash: boolean };
+    windowsTerminalAvailable?: boolean;
+    shellTypes: { powershell: boolean; pwsh?: boolean; cmd: boolean; bash: boolean; wsl?: boolean };
   }>;
   onData(id: string, callback: (data: string) => void): () => void;
   onExit(id: string, callback: (code: number) => void): () => void;
@@ -43,6 +57,8 @@ export interface IDEBackend {
   setProjectPath?(path: string): Promise<{ success: boolean; path?: string }>;
   setBoardConfig?(config: Record<string, unknown>): Promise<{ success: boolean; environment?: string; error?: string }>;
   getCurrentProjectPath?(): Promise<string>;
+  getWorkspaceInfo?(): Promise<{ hasWorkspace: boolean; path: string; name: string; defaultBasePath: string }>;
+  closeWorkspace?(): Promise<{ success: boolean }>;
   onCliOpenTarget?(callback: (target: { path: string; isDirectory: boolean }) => void): () => void;
   github?: {
     status(): Promise<{

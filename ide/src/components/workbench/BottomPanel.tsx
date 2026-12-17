@@ -19,6 +19,8 @@ import {
   Radio,
   Activity,
   Hammer,
+  Maximize2,
+  Minimize2,
 } from 'lucide-react';
 import { IconButton } from '../common/IconButton';
 
@@ -30,7 +32,7 @@ interface TabItem {
 
 export const BottomPanel: React.FC = () => {
   const { activeTab, setActiveTab } = usePanelStore();
-  const { bottomPanelVisible, toggleBottomPanel } = useAppStore();
+  const { bottomPanelVisible, toggleBottomPanel, bottomPanelMaximized, toggleBottomPanelMaximized } = useAppStore();
   const problems = useEditorStore((state) => state.problems);
 
   if (!bottomPanelVisible) return null;
@@ -39,10 +41,10 @@ export const BottomPanel: React.FC = () => {
   const errorCount = problems.filter((p) => p.severity === 'error').length;
 
   const tabs: TabItem[] = [
+    { id: 'terminal', label: 'Terminal', icon: <Terminal size={13} /> },
     { id: 'problems', label: 'Problems', icon: <AlertCircle size={13} /> },
     { id: 'output', label: 'Output', icon: <FileText size={13} /> },
     { id: 'debug', label: 'Debug Console', icon: <Bug size={13} /> },
-    { id: 'terminal', label: 'Terminal', icon: <Terminal size={13} /> },
     { id: 'serial', label: 'Serial Monitor', icon: <Radio size={13} /> },
     { id: 'plotter', label: 'Serial Plotter', icon: <Activity size={13} /> },
     { id: 'build', label: 'Build Monitor', icon: <Hammer size={13} /> },
@@ -93,6 +95,12 @@ export const BottomPanel: React.FC = () => {
         </div>
 
         <div className="bottom-panel-controls">
+          <IconButton
+            size="sm"
+            title={bottomPanelMaximized ? 'Restore Panel Size' : 'Maximize Panel'}
+            icon={bottomPanelMaximized ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
+            onClick={toggleBottomPanelMaximized}
+          />
           <IconButton
             size="sm"
             title="Close Panel (Ctrl+`)"

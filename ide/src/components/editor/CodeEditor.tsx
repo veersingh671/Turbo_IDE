@@ -28,9 +28,11 @@ import {
   Search,
   Square,
   StepForward,
+  Terminal,
   Upload,
   Wrench,
 } from 'lucide-react';
+import { notificationService } from '../../services/notificationService';
 import { useAppStore } from '../../stores/appStore';
 import { useProjectStore } from '../../stores/projectStore';
 import { usePanelStore } from '../../stores/panelStore';
@@ -165,35 +167,40 @@ export const CodeEditor: React.FC = () => {
       base: 'vs-dark',
       inherit: true,
       rules: [
-        { token: 'comment', foreground: '6b7280', fontStyle: 'italic' },
-        { token: 'keyword', foreground: 'c084fc' },
-        { token: 'type', foreground: '34d399' },
-        { token: 'identifier', foreground: 'f4f4f5' },
-        { token: 'string', foreground: '6ee7b7' },
-        { token: 'number', foreground: 'fdba74' },
-        { token: 'delimiter', foreground: 'a1a1aa' },
-        { token: 'tag', foreground: '34d399' },
-        { token: 'attribute.name', foreground: 'fcd34d' },
-        { token: 'attribute.value', foreground: '6ee7b7' },
+        { token: 'comment', foreground: '6a9955', fontStyle: 'italic' },
+        { token: 'keyword', foreground: '569cd6' },
+        { token: 'keyword.control', foreground: 'c586c0' },
+        { token: 'keyword.directive', foreground: 'c586c0' },
+        { token: 'type', foreground: '4ec9b0' },
+        { token: 'type.identifier', foreground: '4ec9b0' },
+        { token: 'identifier', foreground: 'd4d4d4' },
+        { token: 'string', foreground: 'ce9178' },
+        { token: 'string.escape', foreground: 'd7ba7d' },
+        { token: 'number', foreground: 'b5cea8' },
+        { token: 'delimiter', foreground: 'd4d4d4' },
+        { token: 'annotation', foreground: 'dcdcaa' },
+        { token: 'tag', foreground: '569cd6' },
+        { token: 'attribute.name', foreground: '9cdcfe' },
+        { token: 'attribute.value', foreground: 'ce9178' },
       ],
       colors: {
-        'editor.background': '#060608',
-        'editor.foreground': '#f4f4f5',
-        'editorLineNumber.foreground': '#52525b',
-        'editorLineNumber.activeForeground': '#34d399',
-        'editor.selectionBackground': '#10b98133',
-        'editor.inactiveSelectionBackground': '#10b9811a',
-        'editor.lineHighlightBackground': '#14141980',
-        'editorCursor.foreground': '#34d399',
-        'editorWhitespace.foreground': '#1a1a22',
-        'editorIndentGuide.background1': '#15151b',
-        'editorIndentGuide.activeBackground1': '#2d2d38',
-        'editorGutter.background': '#060608',
-        'editorWidget.background': '#050507',
-        'editorWidget.border': '#1f1f27',
-        'editorSuggestWidget.background': '#050507',
-        'editorSuggestWidget.selectedBackground': '#0d261d',
-        'editorSuggestWidget.highlightForeground': '#34d399',
+        'editor.background': '#030305',
+        'editor.foreground': '#d4d4d4',
+        'editorLineNumber.foreground': '#4a4a58',
+        'editorLineNumber.activeForeground': '#a78bfa',
+        'editor.selectionBackground': '#7c3aed40',
+        'editor.inactiveSelectionBackground': '#7c3aed20',
+        'editor.lineHighlightBackground': '#10101899',
+        'editorCursor.foreground': '#a78bfa',
+        'editorWhitespace.foreground': '#181822',
+        'editorIndentGuide.background1': '#12121a',
+        'editorIndentGuide.activeBackground1': '#2a2a38',
+        'editorGutter.background': '#030305',
+        'editorWidget.background': '#020203',
+        'editorWidget.border': '#171720',
+        'editorSuggestWidget.background': '#020203',
+        'editorSuggestWidget.selectedBackground': '#191229',
+        'editorSuggestWidget.highlightForeground': '#a78bfa',
       },
     });
 
@@ -445,6 +452,27 @@ export const CodeEditor: React.FC = () => {
               <Command size={15} />
               Commands
             </button>
+          </div>
+
+          <div className="welcome-cli-strip" aria-label="Turbo CLI Quick Commands">
+            <Terminal size={12.5} style={{ color: 'var(--accent-bright)', flexShrink: 0 }} />
+            <span className="welcome-cli-label">CLI:</span>
+            {['turbo .', 'turbo build', 'turbo ports', 'turbo upload'].map((cmd) => (
+              <button
+                key={cmd}
+                type="button"
+                className="welcome-cli-chip"
+                title={`Copy "${cmd}" & open Terminal`}
+                onClick={() => {
+                  navigator.clipboard?.writeText(cmd).catch(() => {});
+                  setActiveTab('terminal');
+                  setBottomPanelVisible(true);
+                  notificationService.info(`Copied "${cmd}" — paste or run inside Terminal`);
+                }}
+              >
+                <code>{cmd}</code>
+              </button>
+            ))}
           </div>
         </div>
 
@@ -781,7 +809,9 @@ export const CodeEditor: React.FC = () => {
         options={{
           fontSize: editorFontSize,
           lineHeight: editorLineHeight,
+          letterSpacing: 0.25,
           fontFamily: "'Cascadia Code', 'Cascadia Mono', Consolas, 'Courier New', monospace",
+          fontLigatures: true,
           minimap: { enabled: minimap },
           lineNumbers: lineNumbers ? 'on' : 'off',
           glyphMargin: true,

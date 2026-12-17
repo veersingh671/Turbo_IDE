@@ -134,7 +134,7 @@ export const StatusBar: React.FC = () => {
       </div>
 
       <div className="statusbar-group">
-        <span className="statusbar-item" title="Current Line & Column">
+        <span className="statusbar-item is-tabular" title="Current Line & Column">
           Ln {cursorPosition.lineNumber}, Col {cursorPosition.column}
         </span>
         <span className="statusbar-item" title="File Encoding">

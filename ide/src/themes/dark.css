@@ -2,37 +2,37 @@
 [data-theme="dark"] {
   color-scheme: dark;
 
-  /* Obsidian Mint — Pitch Black Canvas & Electric Emerald */
-  --bg-main: #060608;
-  --bg-sidebar: #050507;
+  /* Void Amethyst — Ultra-Dark OLED Canvas, Electric Amethyst & Champagne Gold */
+  --bg-main: #030305;
+  --bg-sidebar: #020203;
   --bg-activity: #000000;
-  --bg-panel: #050507;
-  --bg-titlebar: #030304;
-  --bg-editor-tab: #040405;
-  --bg-editor-active: #060608;
-  --bg-hover: #141419;
-  --bg-selected: #0d261d;
-  --bg-input: #0a0a0d;
+  --bg-panel: #020203;
+  --bg-titlebar: #010102;
+  --bg-editor-tab: #010102;
+  --bg-editor-active: #030305;
+  --bg-hover: #101016;
+  --bg-selected: #191229;
+  --bg-input: #08080c;
 
-  /* Crisp neutral hairline borders */
-  --border-primary: #1f1f27;
-  --border-secondary: #15151b;
-  --border-focus: #34d399;
+  /* Ultra-dark hairline borders */
+  --border-primary: #171720;
+  --border-secondary: #0f0f15;
+  --border-focus: #a78bfa;
 
   /* Typography */
-  --text-primary: #f4f4f5;
-  --text-secondary: #a1a1aa;
-  --text-muted: #71717a;
-  --text-disabled: #52525b;
-  --text-selected: #ecfdf5;
+  --text-primary: #f4f4f6;
+  --text-secondary: #a1a1b0;
+  --text-muted: #6c6c7d;
+  --text-disabled: #484856;
+  --text-selected: #f5f3ff;
 
-  /* Electric Emerald + Warm Amber Accents */
-  --accent-primary: #059669;
-  --accent-hover: #10b981;
-  --accent-active: #047857;
-  --accent-bright: #34d399;
+  /* Electric Amethyst + Champagne Gold Accents */
+  --accent-primary: #7c3aed;
+  --accent-hover: #8b5cf6;
+  --accent-active: #6d28d9;
+  --accent-bright: #a78bfa;
   --accent-secondary: #fbbf24;
-  --accent-glow: rgba(52, 211, 153, 0.24);
+  --accent-glow: rgba(167, 139, 250, 0.25);
 
   /* Semantic colors */
   --success: #34d399;
@@ -40,12 +40,12 @@
   --error: #fb7185;
   --info: #a78bfa;
 
-  /* Editor syntax — crisp non-blue contrast */
-  --syntax-keyword: #c084fc;
-  --syntax-function: #fcd34d;
-  --syntax-string: #6ee7b7;
-  --syntax-comment: #6b7280;
-  --syntax-variable: #f4f4f5;
-  --syntax-number: #fdba74;
-  --syntax-type: #34d399;
+  /* Editor syntax — classic VS Code Dark+ contrast */
+  --syntax-keyword: #569cd6;
+  --syntax-function: #dcdcaa;
+  --syntax-string: #ce9178;
+  --syntax-comment: #6a9955;
+  --syntax-variable: #9cdcfe;
+  --syntax-number: #b5cea8;
+  --syntax-type: #4ec9b0;
 }

@@ -1,31 +1,38 @@
 body, button, input, select, textarea {
-  font-family: 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  font-family: var(--font-ui, 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif);
   font-size: var(--ui-font-size, 14px);
   line-height: 1.45;
   color: var(--text-primary);
   -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
 }
 
 code, pre, .font-mono, .monaco-editor, .xterm {
-  font-family: 'Cascadia Code', 'Cascadia Mono', Consolas, 'Courier New', monospace !important;
+  font-family: var(--font-code, 'Cascadia Code', 'Cascadia Mono', Consolas, monospace) !important;
+  font-variant-ligatures: contextual;
+  font-feature-settings: "calt" 1, "liga" 1;
 }
 
 .text-title {
+  font-family: var(--font-display, 'Segoe UI Variable Display', sans-serif);
   font-size: var(--ui-font-size-xl, 19px);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.text-section {
+  font-family: var(--font-display, 'Segoe UI Variable Display', sans-serif);
+  font-size: var(--ui-font-size-lg, 16px);
   font-weight: 600;
   letter-spacing: -0.01em;
 }
 
-.text-section {
-  font-size: var(--ui-font-size-lg, 16px);
-  font-weight: 600;
-}
-
 .text-sidebar-heading {
+  font-family: var(--font-tech, 'Bahnschrift', sans-serif);
   font-size: 11.5px;
   font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 0.6px;
+  letter-spacing: 0.7px;
   color: var(--text-secondary);
 }
 

@@ -14,6 +14,7 @@ interface ProjectStore {
   fileTree: FileTreeItemData[];
   setProjectPath: (path: string, name?: string) => void;
   syncWorkspaceFromBackend: () => Promise<void>;
+  closeWorkspace: () => Promise<void>;
   loadDirectoryChildren: (dirPath: string) => Promise<void>;
   setBoardConfig: (config: Partial<BoardConfig>) => void;
   startBuild: () => Promise<void>;
@@ -123,7 +124,7 @@ function mergeDirectoryChildren(
 }
 
 export const useProjectStore = create<ProjectStore>((set, get) => ({
-  projectName: 'Turbo IDE',
+  projectName: 'Welcome',
   projectPath: '',
   boardConfig: DEFAULT_BOARD_CONFIG,
   fileTree: [],
@@ -154,7 +155,23 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
 
   syncWorkspaceFromBackend: async () => {
     const ide = (window as any).ideBackend;
-    if (ide?.getCurrentProjectPath) {
+    if (ide?.getWorkspaceInfo) {
+      try {
+        const info = await ide.getWorkspaceInfo();
+        if (!info?.hasWorkspace) {
+          set({ projectPath: '', projectName: 'Welcome', fileTree: [] });
+          return;
+        }
+        if (info.path) {
+          set({
+            projectPath: info.path,
+            projectName: info.name || info.path.split(/[/\\]/).pop() || 'Workspace',
+          });
+        }
+      } catch (err) {
+        console.error('Failed to read workspace info:', err);
+      }
+    } else if (ide?.getCurrentProjectPath) {
       try {
         const backendPath = await ide.getCurrentProjectPath();
         if (backendPath && typeof backendPath === 'string') {
@@ -168,6 +185,19 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
     await get().loadFileTree();
     await get().loadLibraries();
     await useEditorStore.getState().hydrateWorkspaceFiles();
+  },
+
+  closeWorkspace: async () => {
+    const ide = (window as any).ideBackend;
+    if (ide?.closeWorkspace) {
+      try {
+        await ide.closeWorkspace();
+      } catch {
+        // Ignore IPC close failures
+      }
+    }
+    useEditorStore.getState().closeAllFiles();
+    set({ projectPath: '', projectName: 'Welcome', fileTree: [] });
   },
 
   loadDirectoryChildren: async (dirPath: string) => {

@@ -55,13 +55,15 @@
     "files": [
       "dist/**/*",
       "electron/**/*",
+      "!electron/*.test.cjs",
       "public/**/*",
       "package.json"
     ],
     "asar": true,
     "npmRebuild": false,
     "asarUnpack": [
-      "electron/serialWorker.py"
+      "electron/serialWorker.py",
+      "node_modules/node-pty/**/*"
     ],
     "win": {
       "target": [

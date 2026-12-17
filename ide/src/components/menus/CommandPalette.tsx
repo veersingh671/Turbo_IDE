@@ -117,6 +117,20 @@ export const CommandPalette: React.FC = () => {
               color: 'var(--text-primary)',
             }}
           />
+          <span
+            style={{
+              fontSize: '10.5px',
+              fontWeight: 600,
+              color: 'var(--text-muted)',
+              backgroundColor: 'var(--bg-main)',
+              border: '1px solid var(--border-secondary)',
+              borderRadius: '999px',
+              padding: '2px 7px',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            {filteredCommands.length}
+          </span>
           <kbd
             style={{
               fontFamily: 'var(--font-ui)',
@@ -200,6 +214,22 @@ export const CommandPalette: React.FC = () => {
               );
             })
           )}
+        </div>
+
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            padding: '7px 14px',
+            borderTop: '1px solid var(--border-secondary)',
+            backgroundColor: 'var(--bg-sidebar)',
+            color: 'var(--text-muted)',
+            fontSize: '11px',
+          }}
+        >
+          <span>↑↓ Navigate · ↵ Execute · Esc Dismiss</span>
+          <span>Turbo Command Deck</span>
         </div>
       </div>
     </div>

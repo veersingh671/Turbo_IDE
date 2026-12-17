@@ -44,10 +44,12 @@
   --space-6: 24px;
 
   /* Font Families */
-  --font-ui: 'Segoe UI', -apple-system, BlinkMacSystemFont, Arial, sans-serif;
+  --font-ui: 'Segoe UI Variable Text', 'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-display: 'Segoe UI Variable Display', 'Bahnschrift', 'Segoe UI', sans-serif;
+  --font-tech: 'Bahnschrift', 'Segoe UI Variable Small', 'Segoe UI', sans-serif;
   --font-code: 'Cascadia Code', 'Cascadia Mono', Consolas, 'Courier New', monospace;
-  --shadow-panel: 0 18px 50px rgba(0, 0, 0, 0.24);
+  --shadow-panel: 0 18px 50px rgba(0, 0, 0, 0.42);
   --accent-bright: var(--accent-primary);
-  --accent-secondary: #34d399;
-  --accent-glow: rgba(34, 211, 238, 0.22);
+  --accent-secondary: #fbbf24;
+  --accent-glow: rgba(167, 139, 250, 0.25);
 }

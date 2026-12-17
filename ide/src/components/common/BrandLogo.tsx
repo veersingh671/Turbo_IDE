@@ -10,8 +10,8 @@ interface BrandLogoProps {
 
 /**
  * Turbo IDE Precision Emblem:
- * Matte obsidian housing with an electric emerald-to-gold rotary turbine
- * and live hardware telemetry pulse.
+ * Ultra-dark OLED obsidian housing with an electric amethyst-to-gold
+ * rotary turbine and live telemetry pulse.
  */
 export const TurboIdeLogo: React.FC<BrandLogoProps> = ({
   size = 24,
@@ -50,13 +50,13 @@ export const TurboIdeLogo: React.FC<BrandLogoProps> = ({
           <stop offset="100%" stopColor="#09090b" />
         </linearGradient>
         <linearGradient id={ringId} x1="10" y1="10" x2="54" y2="54" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#34d399" />
-          <stop offset="55%" stopColor="#10b981" />
+          <stop offset="0%" stopColor="#a78bfa" />
+          <stop offset="55%" stopColor="#7c3aed" />
           <stop offset="100%" stopColor="#fbbf24" />
         </linearGradient>
         <linearGradient id={coreId} x1="18" y1="16" x2="46" y2="48" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#6ee7b7" />
-          <stop offset="100%" stopColor="#059669" />
+          <stop offset="0%" stopColor="#c4b5fd" />
+          <stop offset="100%" stopColor="#7c3aed" />
         </linearGradient>
       </defs>
 
@@ -94,7 +94,7 @@ export const TurboIdeLogo: React.FC<BrandLogoProps> = ({
         cx="32"
         cy="32"
         r="5.5"
-        fill={isWatermark ? 'transparent' : '#09090b'}
+        fill={isWatermark ? 'transparent' : '#050507'}
         stroke={isWatermark ? 'currentColor' : '#fbbf24'}
         strokeWidth="2.4"
       />
@@ -102,7 +102,7 @@ export const TurboIdeLogo: React.FC<BrandLogoProps> = ({
         cx="32"
         cy="32"
         r="2"
-        fill={isWatermark ? 'currentColor' : '#fbbf24'}
+        fill={isWatermark ? 'currentColor' : '#a78bfa'}
       />
 
       {/* Live status LED */}
@@ -110,7 +110,7 @@ export const TurboIdeLogo: React.FC<BrandLogoProps> = ({
         cx="49.5"
         cy="14.5"
         r="2.6"
-        fill={isWatermark ? 'currentColor' : '#34d399'}
+        fill={isWatermark ? 'currentColor' : '#fbbf24'}
       />
     </svg>
   );

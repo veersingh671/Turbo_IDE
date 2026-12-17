@@ -20,7 +20,14 @@ export const EditorTab: React.FC<EditorTabProps> = ({ file, isActive }) => {
 
   return (
     <div
+      title={file.path}
       onClick={() => setActiveFile(file.path)}
+      onMouseDown={(e) => {
+        if (e.button === 1) {
+          e.preventDefault();
+          closeFile(file.path);
+        }
+      }}
       className={`editor-tab-item transition-fast ${isActive ? 'is-active' : ''} ${
         errorCount > 0 ? 'has-error' : warningCount > 0 ? 'has-warning' : ''
       }`}

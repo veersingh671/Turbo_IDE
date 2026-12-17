@@ -1,13 +1,7 @@
 /**
  * Turbo IDE Real-Time Interactive Terminal Backend Engine
- * Supports PowerShell, Command Prompt, Git Bash, and Turbo Shell.
- *
- * Features:
- * - Real, persistent interactive shell process per session (no ephemeral commands)
- * - Full system execution with live interactive stdio (supports agy, claude, copilot, python, git, etc.)
- * - Automatic PATH recovery from Windows Registry (HKCU + HKLM) ensuring newly installed CLI tools are always detected
- * - Seamless integration with node-pty (ConPTY) when available, with native persistent process fallback
- * - Full ANSI color, escape sequence, line editing, and history support
+ * Supports Windows PowerShell, PowerShell 7 (pwsh), Command Prompt (cmd.exe),
+ * Git Bash, WSL, and launching external Windows Terminal (wt.exe).
  */
 
 const { spawn, exec, execSync } = require('child_process');
@@ -21,6 +15,53 @@ try {
   pty = require('node-pty');
 } catch {
   pty = null;
+}
+
+function findFirstExisting(candidates) {
+  for (const candidate of candidates) {
+    if (!candidate) continue;
+    try {
+      if (fs.existsSync(candidate)) return candidate;
+    } catch {}
+  }
+  return null;
+}
+
+function getWindowsShellPaths() {
+  if (process.platform !== 'win32') {
+    return {
+      powershell: 'bash',
+      pwsh: 'pwsh',
+      cmd: 'sh',
+      bash: 'bash',
+      wsl: null,
+      wt: null,
+    };
+  }
+
+  const localAppData = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
+  const programFiles = process.env.ProgramFiles || 'C:\\Program Files';
+  const programFilesX86 = process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)';
+  const winDir = process.env.SystemRoot || 'C:\\Windows';
+
+  return {
+    powershell:
+      findFirstExisting([path.join(winDir, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')]) ||
+      'powershell.exe',
+    pwsh: findFirstExisting([
+      path.join(programFiles, 'PowerShell', '7', 'pwsh.exe'),
+      path.join(programFiles, 'PowerShell', '7-preview', 'pwsh.exe'),
+      path.join(localAppData, 'Microsoft', 'WindowsApps', 'pwsh.exe'),
+    ]),
+    cmd: findFirstExisting([path.join(winDir, 'System32', 'cmd.exe')]) || 'cmd.exe',
+    bash: findFirstExisting([
+      path.join(programFiles, 'Git', 'bin', 'bash.exe'),
+      path.join(programFiles, 'Git', 'usr', 'bin', 'bash.exe'),
+      path.join(programFilesX86, 'Git', 'bin', 'bash.exe'),
+    ]),
+    wsl: findFirstExisting([path.join(winDir, 'System32', 'wsl.exe')]),
+    wt: findFirstExisting([path.join(localAppData, 'Microsoft', 'WindowsApps', 'wt.exe')]),
+  };
 }
 
 /**
@@ -38,13 +79,13 @@ function buildEnvironment(cwd) {
   const ninjaDir = path.join(pioPackages, 'tool-ninja');
   const binDir = path.join(cwd || process.cwd(), 'bin');
   const rawWorkspaceBinDir = path.resolve(__dirname, '../../bin');
-  const workspaceBinDir = !rawWorkspaceBinDir.includes('app.asar') && fs.existsSync(rawWorkspaceBinDir)
-    ? rawWorkspaceBinDir
-    : null;
+  const workspaceBinDir =
+    !rawWorkspaceBinDir.includes('app.asar') && fs.existsSync(rawWorkspaceBinDir)
+      ? rawWorkspaceBinDir
+      : null;
   const gitCmd = 'C:\\Program Files\\Git\\cmd';
   const gitBin = 'C:\\Program Files\\Git\\bin';
 
-  // AI & Dev CLI Tool Directories
   const npmDir = path.join(home, 'AppData', 'Roaming', 'npm');
   const agyDir = path.join(home, 'AppData', 'Local', 'agy', 'bin');
   const copilotCliDir = path.join(
@@ -61,7 +102,6 @@ function buildEnvironment(cwd) {
   const antigravityIdeBin = path.join(home, 'AppData', 'Local', 'Programs', 'Antigravity IDE', 'bin');
   const pythonScripts = path.join(home, 'AppData', 'Local', 'Programs', 'Python');
 
-  // Detect Claude Code CLI from VS Code extensions directory if available
   let claudeBinDir = null;
   const vscodeExtDir = path.join(home, '.vscode', 'extensions');
   if (fs.existsSync(vscodeExtDir)) {
@@ -77,18 +117,23 @@ function buildEnvironment(cwd) {
     } catch {}
   }
 
-  // Pull fresh User & System PATH from Windows Registry (bypasses stale process.env)
   let regUserPath = '';
   let regSysPath = '';
   if (isWindows) {
     try {
-      const uOut = execSync('reg query "HKCU\\Environment" /v Path', { encoding: 'utf8', stdio: ['pipe', 'pipe', 'ignore'] });
+      const uOut = execSync('reg query "HKCU\\Environment" /v Path', {
+        encoding: 'utf8',
+        stdio: ['pipe', 'pipe', 'ignore'],
+      });
       const m = uOut.match(/Path\s+REG_\w+\s+(.*)/i);
       if (m) regUserPath = m[1].trim();
     } catch {}
 
     try {
-      const sOut = execSync('reg query "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment" /v Path', { encoding: 'utf8', stdio: ['pipe', 'pipe', 'ignore'] });
+      const sOut = execSync(
+        'reg query "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment" /v Path',
+        { encoding: 'utf8', stdio: ['pipe', 'pipe', 'ignore'] }
+      );
       const m = sOut.match(/Path\s+REG_\w+\s+(.*)/i);
       if (m) regSysPath = m[1].trim();
     } catch {}
@@ -134,30 +179,41 @@ function buildEnvironment(cwd) {
 
   const mergedPath = cleanPaths.join(sep);
 
-  return {
-    ...process.env,
-    PATH: mergedPath,
-    Path: mergedPath,
-    TERM: 'xterm-256color',
-    COLORTERM: 'truecolor',
-    FORCE_COLOR: '1',
-    PYTHONUNBUFFERED: '1',
-  };
+  // Sanitize env so every value is a plain string (required by ConPTY)
+  const sanitizedEnv = {};
+  for (const [k, v] of Object.entries(process.env)) {
+    if (typeof v === 'string') {
+      sanitizedEnv[k] = v;
+    }
+  }
+  if (isWindows) {
+    delete sanitizedEnv.PATH;
+    sanitizedEnv.Path = mergedPath;
+  } else {
+    sanitizedEnv.PATH = mergedPath;
+  }
+
+  sanitizedEnv.TERM = 'xterm-256color';
+  sanitizedEnv.COLORTERM = 'truecolor';
+  sanitizedEnv.FORCE_COLOR = '1';
+  sanitizedEnv.PYTHONUNBUFFERED = '1';
+  return sanitizedEnv;
 }
 
 class TerminalSession {
-  constructor(id, shellType, cwd, sendData, sendExit) {
+  constructor(id, shellType, cwd, sendData, sendExit, dims = {}) {
     this.id = id;
     this.shellType = shellType || 'powershell';
-    this.cwd = cwd && fs.existsSync(cwd) ? cwd : process.cwd();
+    this.cwd = cwd && fs.existsSync(cwd) ? cwd : os.homedir();
     this.sendData = sendData;
     this.sendExit = sendExit;
 
-    this.cols = 100;
-    this.rows = 28;
+    this.cols = Number(dims.cols) > 10 ? Number(dims.cols) : 100;
+    this.rows = Number(dims.rows) > 4 ? Number(dims.rows) : 28;
 
     this.ptyProcess = null;
     this.childProcess = null;
+    this.ptyActive = false;
     this.env = buildEnvironment(this.cwd);
 
     this.spawnShell();
@@ -165,30 +221,27 @@ class TerminalSession {
 
   spawnShell() {
     const isWindows = process.platform === 'win32';
-    let executable = 'powershell.exe';
+    const shells = getWindowsShellPaths();
+    let executable = shells.powershell;
     let args = [];
 
     if (this.shellType === 'cmd') {
-      executable = isWindows ? 'cmd.exe' : 'sh';
-      args = isWindows ? ['/k'] : [];
+      executable = shells.cmd;
+      args = isWindows ? ['/K'] : [];
+    } else if (this.shellType === 'pwsh') {
+      executable = shells.pwsh || shells.powershell;
+      args = isWindows ? ['-NoLogo', '-NoExit', '-ExecutionPolicy', 'Bypass'] : [];
     } else if (this.shellType === 'bash') {
-      const gitBash = 'C:\\Program Files\\Git\\bin\\bash.exe';
-      const gitBashUsr = 'C:\\Program Files\\Git\\usr\\bin\\bash.exe';
-      if (fs.existsSync(gitBash)) {
-        executable = gitBash;
-      } else if (fs.existsSync(gitBashUsr)) {
-        executable = gitBashUsr;
-      } else {
-        executable = 'bash.exe';
-      }
+      executable = shells.bash || (isWindows ? 'bash.exe' : 'bash');
       args = ['--login', '-i'];
+    } else if (this.shellType === 'wsl') {
+      executable = shells.wsl || 'wsl.exe';
+      args = ['--cd', this.cwd];
     } else {
-      // Default: PowerShell / Turbo Shell
-      executable = isWindows ? 'powershell.exe' : 'bash';
+      executable = shells.powershell;
       args = isWindows ? ['-NoLogo', '-NoExit', '-ExecutionPolicy', 'Bypass'] : [];
     }
 
-    // 1. If node-pty is available, spawn true ConPTY terminal
     if (pty) {
       try {
         this.ptyProcess = pty.spawn(executable, args, {
@@ -197,13 +250,16 @@ class TerminalSession {
           rows: this.rows,
           cwd: this.cwd,
           env: this.env,
+          ...(isWindows ? { useConpty: true } : {}),
         });
+        this.ptyActive = true;
 
         this.ptyProcess.onData((data) => {
           this.sendData(data);
         });
 
         this.ptyProcess.onExit(({ exitCode }) => {
+          this.ptyActive = false;
           this.sendExit(exitCode || 0);
         });
 
@@ -211,10 +267,10 @@ class TerminalSession {
       } catch (err) {
         console.warn('node-pty spawn failed, falling back to persistent process engine:', err);
         this.ptyProcess = null;
+        this.ptyActive = false;
       }
     }
 
-    // 2. Persistent Process Engine (Native Node.js / Electron fallback)
     try {
       this.childProcess = spawn(executable, args, {
         cwd: this.cwd,
@@ -253,7 +309,6 @@ class TerminalSession {
 
     if (this.childProcess && this.childProcess.stdin && !this.childProcess.stdin.destroyed) {
       try {
-        // cmd.exe requires CRLF for newline execution
         let payload = data;
         if (this.shellType === 'cmd' && payload === '\r') {
           payload = '\r\n';
@@ -263,24 +318,22 @@ class TerminalSession {
     }
   }
 
-  // Backwards compatibility alias for previous handleInput
   handleInput(data) {
     this.write(data);
   }
 
   exec(command) {
-    const eol = process.platform === 'win32' ? '\r\n' : '\n';
+    const eol = this.ptyProcess ? '\r' : process.platform === 'win32' ? '\r\n' : '\n';
     this.write(command + eol);
   }
 
-  // Backwards compatibility alias for previous executeCommand
   executeCommand(command) {
     this.exec(command);
   }
 
   resize(cols, rows) {
-    this.cols = cols || 80;
-    this.rows = rows || 24;
+    this.cols = Math.max(20, cols || 80);
+    this.rows = Math.max(4, rows || 24);
 
     if (this.ptyProcess) {
       try {
@@ -289,8 +342,12 @@ class TerminalSession {
       return;
     }
 
-    // For PowerShell in child_process mode, adjust window size if feasible
-    if (this.shellType === 'powershell' && this.childProcess && this.childProcess.stdin && !this.childProcess.stdin.destroyed) {
+    if (
+      (this.shellType === 'powershell' || this.shellType === 'pwsh') &&
+      this.childProcess &&
+      this.childProcess.stdin &&
+      !this.childProcess.stdin.destroyed
+    ) {
       try {
         this.childProcess.stdin.write(
           `try { $Host.UI.RawUI.WindowSize = New-Object Management.Automation.Host.Size(${Math.min(this.cols, 200)}, ${Math.min(this.rows, 80)}) } catch {}\r\n`
@@ -305,6 +362,7 @@ class TerminalSession {
         this.ptyProcess.kill();
       } catch {}
       this.ptyProcess = null;
+      this.ptyActive = false;
     }
 
     if (this.childProcess && this.childProcess.pid) {
@@ -321,12 +379,10 @@ class TerminalSession {
   }
 }
 
-// Global Terminal Sessions Map
 const sessions = new Map();
 
 function initTerminalService(ipcMain, getMainWindow, getWorkspacePath) {
-  // 1. Create Terminal Session
-  ipcMain.handle('terminal:create', async (event, { id, shellType, cwd }) => {
+  ipcMain.handle('terminal:create', async (event, { id, shellType, cwd, cols, rows }) => {
     const resolvedCwd = cwd || getWorkspacePath();
 
     if (sessions.has(id)) {
@@ -349,13 +405,19 @@ function initTerminalService(ipcMain, getMainWindow, getWorkspacePath) {
       sessions.delete(id);
     };
 
-    const session = new TerminalSession(id, shellType, resolvedCwd, sendData, sendExit);
+    const session = new TerminalSession(id, shellType, resolvedCwd, sendData, sendExit, { cols, rows });
     sessions.set(id, session);
 
-    return { success: true, id, shellType: session.shellType, cwd: session.cwd };
+    return {
+      success: true,
+      id,
+      shellType: session.shellType,
+      cwd: session.cwd,
+      ptyActive: session.ptyActive,
+      pid: session.ptyProcess?.pid || session.childProcess?.pid,
+    };
   });
 
-  // 2. Write Data / Keystrokes to Terminal
   ipcMain.handle('terminal:write', async (event, { id, data }) => {
     const session = sessions.get(id);
     if (session) {
@@ -365,7 +427,6 @@ function initTerminalService(ipcMain, getMainWindow, getWorkspacePath) {
     return { success: false, error: 'Session not found' };
   });
 
-  // 3. Execute Command String Directly (from UI buttons or shortcuts)
   ipcMain.handle('terminal:exec', async (event, { id, command }) => {
     const session = sessions.get(id);
     if (session) {
@@ -375,7 +436,6 @@ function initTerminalService(ipcMain, getMainWindow, getWorkspacePath) {
     return { success: false, error: 'Session not found' };
   });
 
-  // 4. Resize Terminal Dimensions
   ipcMain.handle('terminal:resize', async (event, { id, cols, rows }) => {
     const session = sessions.get(id);
     if (session) {
@@ -385,7 +445,6 @@ function initTerminalService(ipcMain, getMainWindow, getWorkspacePath) {
     return { success: false };
   });
 
-  // 5. Kill Terminal Session
   ipcMain.handle('terminal:kill', async (event, { id }) => {
     const session = sessions.get(id);
     if (session) {
@@ -396,36 +455,80 @@ function initTerminalService(ipcMain, getMainWindow, getWorkspacePath) {
     return { success: false };
   });
 
-  // 6. List Active Sessions
+  ipcMain.handle('terminal:openExternal', async (event, { cwd, shellType } = {}) => {
+    if (process.platform !== 'win32') {
+      return { success: false, error: 'External Windows Terminal is only available on Windows' };
+    }
+    const targetCwd = cwd && fs.existsSync(cwd) ? cwd : getWorkspacePath() || os.homedir();
+    const shells = getWindowsShellPaths();
+
+    try {
+      if (shells.wt) {
+        const wtArgs = ['-d', targetCwd];
+        if (shellType === 'cmd') wtArgs.push('cmd.exe');
+        else if (shellType === 'pwsh' && shells.pwsh) wtArgs.push(shells.pwsh);
+        else if (shellType === 'bash' && shells.bash) wtArgs.push(shells.bash, '--login', '-i');
+        else if (shellType === 'wsl' && shells.wsl) wtArgs.push(shells.wsl, '--cd', targetCwd);
+
+        const child = spawn(shells.wt, wtArgs, {
+          cwd: targetCwd,
+          env: buildEnvironment(targetCwd),
+          detached: true,
+          stdio: 'ignore',
+        });
+        child.unref();
+        return { success: true, launcher: 'wt.exe', cwd: targetCwd };
+      }
+
+      // Fallback to native console window if wt.exe is missing
+      const fallbackShell =
+        shellType === 'cmd'
+          ? shells.cmd
+          : shellType === 'pwsh' && shells.pwsh
+            ? shells.pwsh
+            : shells.powershell;
+      const child = spawn('cmd.exe', ['/c', 'start', '""', '/D', targetCwd, fallbackShell], {
+        cwd: targetCwd,
+        detached: true,
+        stdio: 'ignore',
+      });
+      child.unref();
+      return { success: true, launcher: path.basename(fallbackShell), cwd: targetCwd };
+    } catch (err) {
+      return { success: false, error: err.message };
+    }
+  });
+
   ipcMain.handle('terminal:listSessions', async () => {
     const list = [];
     for (const [id, s] of sessions.entries()) {
-      list.push({ id, shellType: s.shellType, cwd: s.cwd, pid: s.childProcess?.pid || s.ptyProcess?.pid });
+      list.push({
+        id,
+        shellType: s.shellType,
+        cwd: s.cwd,
+        ptyActive: s.ptyActive,
+        pid: s.childProcess?.pid || s.ptyProcess?.pid,
+      });
     }
     return { success: true, sessions: list };
   });
 
   ipcMain.handle('terminal:capabilities', async () => {
+    const shells = getWindowsShellPaths();
     return {
       success: true,
       ptyAvailable: Boolean(pty),
       platform: process.platform,
-      shellTypes: isWindowsShellAvailable()
+      windowsTerminalAvailable: Boolean(shells.wt),
+      shellTypes: {
+        powershell: Boolean(shells.powershell),
+        pwsh: Boolean(shells.pwsh),
+        cmd: Boolean(shells.cmd),
+        bash: Boolean(shells.bash),
+        wsl: Boolean(shells.wsl),
+      },
     };
   });
-}
-
-function isWindowsShellAvailable() {
-  if (process.platform !== 'win32') {
-    return { powershell: true, cmd: true, bash: true };
-  }
-  return {
-    powershell: fs.existsSync('C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe') ||
-      fs.existsSync('C:\\Windows\\System32\\PowerShell\\7\\pwsh.exe'),
-    cmd: fs.existsSync('C:\\Windows\\System32\\cmd.exe'),
-    bash: fs.existsSync('C:\\Program Files\\Git\\bin\\bash.exe') ||
-      fs.existsSync('C:\\Program Files\\Git\\usr\\bin\\bash.exe')
-  };
 }
 
 function cleanUpTerminals() {

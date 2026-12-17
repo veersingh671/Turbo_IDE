@@ -28,7 +28,7 @@ interface SettingsStore {
 
 export const useSettingsStore = create<SettingsStore>((set) => ({
   theme: (
-    localStorage.getItem('ide-theme-version') === '4'
+    localStorage.getItem('ide-theme-version') === '6'
       ? ((localStorage.getItem('ide-theme') || 'dark') as ThemeMode)
       : 'dark'
   ),
@@ -50,7 +50,7 @@ export const useSettingsStore = create<SettingsStore>((set) => ({
 
   setTheme: (theme) => {
     localStorage.setItem('ide-theme', theme);
-    localStorage.setItem('ide-theme-version', '4');
+    localStorage.setItem('ide-theme-version', '6');
     document.body.setAttribute('data-theme', theme);
     document.documentElement.setAttribute('data-theme', theme);
     set({ theme });

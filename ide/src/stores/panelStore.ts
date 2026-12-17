@@ -54,7 +54,7 @@ const emitSerialLines = (
 };
 
 export const usePanelStore = create<PanelStore>((set, get) => ({
-  activeTab: 'serial',
+  activeTab: 'terminal',
   outputLogs: [
     '[PlatformIO Core] Ready.',
   ],

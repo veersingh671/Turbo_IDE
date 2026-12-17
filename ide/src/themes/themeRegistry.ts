@@ -10,7 +10,7 @@ export interface ThemeDefinition {
 
 /** Single source of truth for the themes exposed in Preferences. */
 export const THEME_DEFINITIONS: ThemeDefinition[] = [
-  { id: 'dark', name: 'Obsidian Mint', note: 'Pitch black & electric mint', swatches: ['#060608', '#000000', '#34d399'], tone: 'dark' },
+  { id: 'dark', name: 'Void Amethyst', note: 'Ultra-dark OLED, amethyst & gold', swatches: ['#030305', '#000000', '#a78bfa'], tone: 'dark' },
   { id: 'light', name: 'Coastal Light', note: 'Airy high-clarity studio', swatches: ['#f8fafc', '#eef3f9', '#0891b2'], tone: 'light' },
   { id: 'forest', name: 'Forest', note: 'Calm emerald workspace', swatches: ['#17211b', '#101813', '#7bd88f'], tone: 'dark' },
   { id: 'monokai', name: 'Monokai', note: 'Vibrant syntax contrast', swatches: ['#272822', '#1e1f1c', '#a6e22e'], tone: 'dark' },

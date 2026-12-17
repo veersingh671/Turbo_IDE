@@ -2,7 +2,6 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   Bug,
   PanelBottom,
-  PanelRight,
   Sidebar as SidebarIcon,
   Minus,
   Square,
@@ -12,10 +11,8 @@ import {
   Upload,
   Loader2,
   Radio,
-  Activity,
   Terminal,
   Palette,
-  Cpu,
 } from 'lucide-react';
 import { DropdownMenu, MenuItemConfig } from '../menus/DropdownMenu';
 import { TurboIdeLogo } from '../common/BrandLogo';
@@ -37,8 +34,6 @@ export const TitleBar: React.FC = () => {
     bottomPanelVisible,
     toggleBottomPanel,
     setBottomPanelVisible,
-    hardwareHudVisible,
-    toggleHardwareHud,
     setCommandPaletteOpen,
     setAboutModalOpen,
     setSettingsModalOpen,
@@ -51,6 +46,7 @@ export const TitleBar: React.FC = () => {
 
   const {
     projectName,
+    projectPath,
     boardConfig,
     buildProgress,
     startBuild,
@@ -58,6 +54,7 @@ export const TitleBar: React.FC = () => {
     cleanBuild,
     restoreOriginalFirmware,
     openProjectFolder,
+    closeWorkspace,
   } = useProjectStore();
 
   const {
@@ -139,6 +136,13 @@ export const TitleBar: React.FC = () => {
         if (res && res.path) {
           notificationService.success(`Switched active project to ${res.name}`);
         }
+      },
+    },
+    {
+      label: 'Close Folder / Fresh Workspace',
+      action: async () => {
+        await closeWorkspace();
+        notificationService.info('Workspace closed — fresh Welcome UI ready');
       },
     },
     { isSeparator: true },
@@ -347,7 +351,7 @@ export const TitleBar: React.FC = () => {
         title="Open Command Palette (Ctrl+Shift+P)"
       >
         <Search size={13.5} className="command-center-icon" />
-        <span className="command-center-project">{projectName}</span>
+        <span className="command-center-project">{projectPath ? projectName : 'Fresh Workspace'}</span>
         {isBuilding || isUploading ? (
           <span className="command-center-env is-active">
             {buildProgress.percentage}% · {isUploading ? 'Flashing' : 'Building'}
@@ -424,22 +428,7 @@ export const TitleBar: React.FC = () => {
           </button>
         </div>
 
-        {/* Target Board & Port Chip */}
-        <button
-          type="button"
-          className="board-chip"
-          onClick={() => {
-            setActiveView('boards');
-            setSidebarVisible(true);
-          }}
-          title={`Board: ${boardConfig.board} on ${boardConfig.port || 'Auto'} (Click to configure)`}
-        >
-          <span className={`board-chip-dot ${connection.isConnected ? 'is-live' : ''}`} />
-          <span className="board-chip-name">{boardConfig.board.split(' ')[0]}</span>
-          <span className="board-chip-port">{boardConfig.port || 'Auto'}</span>
-        </button>
-
-        {/* Segmented Telemetry & Terminal Dock */}
+        {/* Quick Terminal & Serial Dock (Board & RTOS live in StatusBar / ActivityBar) */}
         <div className="titlebar-tools-dock" role="group" aria-label="Quick Panels">
           <button
             type="button"
@@ -447,7 +436,7 @@ export const TitleBar: React.FC = () => {
               setActiveTab('terminal');
               setBottomPanelVisible(true);
             }}
-            title="Terminal (Ctrl+`)"
+            title="Windows Terminal (Ctrl+`)"
             className={`titlebar-dock-btn ${bottomPanelVisible && activeTab === 'terminal' ? 'is-active' : ''}`}
           >
             <Terminal size={13.5} />
@@ -459,35 +448,16 @@ export const TitleBar: React.FC = () => {
               setActiveTab('serial');
               setBottomPanelVisible(true);
             }}
-            title="Serial Monitor"
+            title={
+              connection.isConnected
+                ? `Serial Monitor connected on ${connection.port || 'port'}`
+                : 'Serial Monitor'
+            }
             className={`titlebar-dock-btn ${bottomPanelVisible && activeTab === 'serial' ? 'is-active' : ''}`}
           >
+            {connection.isConnected && <span className="board-chip-dot is-live" />}
             <Radio size={13.5} />
             <span>Serial</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setActiveTab('plotter');
-              setBottomPanelVisible(true);
-            }}
-            title="Real-time Serial Plotter"
-            className={`titlebar-dock-btn ${bottomPanelVisible && activeTab === 'plotter' ? 'is-active' : ''}`}
-          >
-            <Activity size={13.5} />
-            <span>Plot</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setActiveView('rtos');
-              setSidebarVisible(true);
-            }}
-            title="FreeRTOS Dual-Core Studio"
-            className="titlebar-dock-btn"
-          >
-            <Cpu size={13.5} />
-            <span>RTOS</span>
           </button>
         </div>
 
@@ -506,7 +476,7 @@ export const TitleBar: React.FC = () => {
                 style={{ background: currentThemeDef.swatches[2] }}
               />
               <Palette size={13} style={{ color: 'var(--accent-bright)' }} />
-              <span>{currentThemeDef.name}</span>
+              <span className="titlebar-vibe-label">{currentThemeDef.name}</span>
             </button>
 
             {vibeMenuOpen && (
@@ -563,14 +533,6 @@ export const TitleBar: React.FC = () => {
             className={`titlebar-icon-btn ${bottomPanelVisible ? 'is-active' : ''}`}
           >
             <PanelBottom size={15} />
-          </button>
-          <button
-            type="button"
-            onClick={toggleHardwareHud}
-            title="Toggle Silicon Telemetry HUD"
-            className={`titlebar-icon-btn ${hardwareHudVisible ? 'is-active' : ''}`}
-          >
-            <PanelRight size={15} />
           </button>
         </div>
 

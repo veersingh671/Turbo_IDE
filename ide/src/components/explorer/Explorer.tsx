@@ -13,6 +13,7 @@ import {
   GitCommitHorizontal,
   Hash,
   RefreshCw,
+  Rocket,
   SaveAll,
   Trash2,
   X,
@@ -32,6 +33,7 @@ import { SketchSection } from './SketchSection';
 import { useProjectStore } from '../../stores/projectStore';
 import { useEditorStore } from '../../stores/editorStore';
 import { useGitStore } from '../../stores/gitStore';
+import { useAppStore } from '../../stores/appStore';
 import { notificationService } from '../../services/notificationService';
 import { SidebarViewHeader } from '../common/SidebarViewHeader';
 
@@ -124,6 +126,7 @@ export const Explorer: React.FC = () => {
     projectPath,
     projectName,
   } = useProjectStore();
+  const { setNewProjectModalOpen } = useAppStore();
   const {
     openFiles,
     activeFilePath,
@@ -763,14 +766,24 @@ export const Explorer: React.FC = () => {
                     : 'No folder loaded in workspace.'}
                 </p>
                 {!filterQuery && (
-                  <button
-                    type="button"
-                    className="explorer-empty-btn"
-                    onClick={() => void openProjectFolder()}
-                  >
-                    <FolderOpen size={14} />
-                    <span>Open Folder</span>
-                  </button>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', width: '100%' }}>
+                    <button
+                      type="button"
+                      className="explorer-empty-btn"
+                      onClick={() => setNewProjectModalOpen(true)}
+                    >
+                      <Rocket size={14} />
+                      <span>New Project</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="explorer-empty-btn"
+                      onClick={() => void openProjectFolder()}
+                    >
+                      <FolderOpen size={14} />
+                      <span>Open Folder</span>
+                    </button>
+                  </div>
                 )}
               </div>
             )}

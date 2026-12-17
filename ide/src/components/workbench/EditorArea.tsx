@@ -99,10 +99,15 @@ export const EditorArea: React.FC = () => {
               <React.Fragment key={`${part}-${index}`}>
                 {index > 0 && <ChevronRight size={12} strokeWidth={1.6} style={{ opacity: 0.55 }} />}
                 {index === parts.length - 1 ? (
-                  <span className="editor-breadcrumb-file">
+                  <button
+                    type="button"
+                    className="editor-breadcrumb-file"
+                    title="Click to copy file path"
+                    onClick={() => navigator.clipboard?.writeText(activeFilePath || '')}
+                  >
                     <FileLanguageIcon fileName={part} size={13.5} />
                     {part}
-                  </span>
+                  </button>
                 ) : (
                   <span className="editor-breadcrumb-dir">{part}</span>
                 )}

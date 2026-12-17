@@ -5,6 +5,8 @@ contextBridge.exposeInMainWorld('ideBackend', {
   openFile: () => ipcRenderer.invoke('project:openFile'),
   createProject: (params) => ipcRenderer.invoke('project:create', params),
   getCurrentProjectPath: () => ipcRenderer.invoke('project:getCurrentPath'),
+  getWorkspaceInfo: () => ipcRenderer.invoke('project:getWorkspaceInfo'),
+  closeWorkspace: () => ipcRenderer.invoke('project:closeWorkspace'),
   setProjectPath: (path) => ipcRenderer.invoke('project:setPath', path),
   setBoardConfig: (config) => ipcRenderer.invoke('project:setBoard', config),
   onCliOpenTarget: (callback) => {
@@ -122,6 +124,7 @@ contextBridge.exposeInMainWorld('ideBackend', {
     exec: (id, command) => ipcRenderer.invoke('terminal:exec', { id, command }),
     resize: (id, cols, rows) => ipcRenderer.invoke('terminal:resize', { id, cols, rows }),
     kill: (id) => ipcRenderer.invoke('terminal:kill', { id }),
+    openExternal: (options) => ipcRenderer.invoke('terminal:openExternal', options),
     listSessions: () => ipcRenderer.invoke('terminal:listSessions'),
     getCapabilities: () => ipcRenderer.invoke('terminal:capabilities'),
     onData: (id, callback) => {

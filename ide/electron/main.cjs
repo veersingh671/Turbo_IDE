@@ -26,13 +26,48 @@ function getWorkspaceStateFile() {
   return path.join(app.getPath('userData'), 'workspace.json');
 }
 
+function getDefaultWorkspaceRoot() {
+  try {
+    const homeDir = process.env.USERPROFILE || require('os').homedir();
+    const defaultDir = path.join(homeDir, 'Turbo IDE Workspace');
+    fs.mkdirSync(defaultDir, { recursive: true });
+    return defaultDir;
+  } catch {
+    return require('os').homedir();
+  }
+}
+
+function getCurrentExeStamp() {
+  try {
+    return Math.round(fs.statSync(process.execPath).mtimeMs);
+  } catch {
+    return 0;
+  }
+}
+
 function saveLastWorkspacePath(dirPath) {
   if (!dirPath || !isPackagedRuntime()) return;
   try {
     fs.mkdirSync(app.getPath('userData'), { recursive: true });
-    fs.writeFileSync(getWorkspaceStateFile(), JSON.stringify({ lastWorkspacePath: dirPath }, null, 2), 'utf8');
+    fs.writeFileSync(
+      getWorkspaceStateFile(),
+      JSON.stringify({ lastWorkspacePath: dirPath, exeStamp: getCurrentExeStamp() }, null, 2),
+      'utf8'
+    );
   } catch {
     // Ignore persistence errors
+  }
+}
+
+function clearLastWorkspacePath() {
+  if (!isPackagedRuntime()) return;
+  try {
+    const stateFile = getWorkspaceStateFile();
+    if (fs.existsSync(stateFile)) {
+      fs.unlinkSync(stateFile);
+    }
+  } catch {
+    // Ignore cleanup errors
   }
 }
 
@@ -48,12 +83,14 @@ function findCliTargetFromArgs(argv) {
   return null;
 }
 
-function resolveInitialWorkspacePath() {
+function resolveInitialWorkspaceState() {
+  const defaultRoot = getDefaultWorkspaceRoot();
   const cliArg = findCliTargetFromArgs(process.argv);
   if (cliArg) {
     const resolvedCli = path.resolve(cliArg);
     if (fs.existsSync(resolvedCli)) {
-      return fs.statSync(resolvedCli).isDirectory() ? resolvedCli : path.dirname(resolvedCli);
+      const cliDir = fs.statSync(resolvedCli).isDirectory() ? resolvedCli : path.dirname(resolvedCli);
+      return { workspacePath: cliDir, hasWorkspace: true };
     }
   }
 
@@ -62,26 +99,28 @@ function resolveInitialWorkspacePath() {
       const stateFile = getWorkspaceStateFile();
       if (fs.existsSync(stateFile)) {
         const parsed = JSON.parse(fs.readFileSync(stateFile, 'utf8'));
-        if (parsed?.lastWorkspacePath && fs.existsSync(parsed.lastWorkspacePath)) {
-          return parsed.lastWorkspacePath;
+        const saved = parsed?.lastWorkspacePath;
+        const sameBinaryInstall = parsed?.exeStamp && parsed.exeStamp === getCurrentExeStamp();
+        if (
+          sameBinaryInstall &&
+          saved &&
+          fs.existsSync(saved) &&
+          path.resolve(saved) !== path.resolve(defaultRoot)
+        ) {
+          return { workspacePath: saved, hasWorkspace: true };
         }
       }
     } catch {
-      // Fall back to clean workspace folder
+      // Fall back to fresh welcome workspace
     }
   }
 
-  try {
-    const homeDir = process.env.USERPROFILE || require('os').homedir();
-    const defaultDir = path.join(homeDir, 'Turbo IDE Workspace');
-    fs.mkdirSync(defaultDir, { recursive: true });
-    return defaultDir;
-  } catch {
-    return require('os').homedir();
-  }
+  return { workspacePath: defaultRoot, hasWorkspace: false };
 }
 
-let currentWorkspacePath = resolveInitialWorkspacePath();
+const initialWorkspaceState = resolveInitialWorkspaceState();
+let currentWorkspacePath = initialWorkspaceState.workspacePath;
+let hasActiveWorkspace = initialWorkspaceState.hasWorkspace;
 
 function resolvePlatformIOExecutable() {
   const userProfile = process.env.USERPROFILE || process.env.HOME || '';
@@ -220,6 +259,7 @@ function openCliTarget(targetArg) {
 
   if (target.isDirectory) {
     currentWorkspacePath = target.path;
+    hasActiveWorkspace = true;
     saveLastWorkspacePath(currentWorkspacePath);
   }
 
@@ -466,6 +506,7 @@ ipcMain.handle('project:open', async () => {
   });
   if (result.canceled || result.filePaths.length === 0) return null;
   currentWorkspacePath = result.filePaths[0];
+  hasActiveWorkspace = true;
   saveLastWorkspacePath(currentWorkspacePath);
   return {
     success: true,
@@ -533,6 +574,7 @@ ipcMain.handle('project:create', async (event, { name, board, framework, templat
     fs.writeFileSync(path.join(targetDir, 'platformio.ini'), ini, 'utf8');
 
     currentWorkspacePath = targetDir;
+    hasActiveWorkspace = true;
     saveLastWorkspacePath(currentWorkspacePath);
     return {
       success: true,
@@ -549,6 +591,9 @@ ipcMain.handle('project:create', async (event, { name, board, framework, templat
 // File System Workspace IPC Handlers
 ipcMain.handle('fs:readTree', async (event, customPath) => {
   try {
+    if (!customPath && !hasActiveWorkspace) {
+      return { success: true, tree: [], rootPath: '', rootName: 'Welcome' };
+    }
     const target = customPath && fs.existsSync(customPath) ? customPath : currentWorkspacePath;
     if (!fs.existsSync(target)) {
       return { success: false, error: 'Directory does not exist' };
@@ -668,9 +713,26 @@ ipcMain.handle('project:getCurrentPath', async () => {
   return currentWorkspacePath;
 });
 
+ipcMain.handle('project:getWorkspaceInfo', async () => {
+  return {
+    hasWorkspace: hasActiveWorkspace,
+    path: hasActiveWorkspace ? currentWorkspacePath : '',
+    name: hasActiveWorkspace ? path.basename(currentWorkspacePath) : 'Welcome',
+    defaultBasePath: getDefaultWorkspaceRoot(),
+  };
+});
+
+ipcMain.handle('project:closeWorkspace', async () => {
+  hasActiveWorkspace = false;
+  currentWorkspacePath = getDefaultWorkspaceRoot();
+  clearLastWorkspacePath();
+  return { success: true };
+});
+
 ipcMain.handle('project:setPath', async (event, dirPath) => {
   if (dirPath && fs.existsSync(dirPath)) {
     currentWorkspacePath = dirPath;
+    hasActiveWorkspace = true;
     saveLastWorkspacePath(currentWorkspacePath);
     return { success: true, path: currentWorkspacePath };
   }
@@ -1004,6 +1066,7 @@ ipcMain.handle('project:convertIno', async (event, {
 
     if (asNewProject && conversionResult.projectDir) {
       currentWorkspacePath = conversionResult.projectDir;
+      hasActiveWorkspace = true;
       saveLastWorkspacePath(currentWorkspacePath);
     }
 
@@ -1578,6 +1641,7 @@ ipcMain.handle('git:clone', async (event, { url, destinationPath }) => {
 
   // Switch workspace to the newly cloned project
   currentWorkspacePath = targetDir;
+  hasActiveWorkspace = true;
   saveLastWorkspacePath(currentWorkspacePath);
   return { success: true, targetDir, repoName };
 });

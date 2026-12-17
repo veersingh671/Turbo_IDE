@@ -1,12 +1,29 @@
 import React from 'react';
 import { useEditorStore } from '../../stores/editorStore';
 import { EditorTab } from './EditorTab';
-import { MoreHorizontal, SplitSquareVertical } from 'lucide-react';
+import { Copy, FilePlus2, Save, X, XCircle } from 'lucide-react';
 import { IconButton } from '../common/IconButton';
 import { notificationService } from '../../services/notificationService';
 
 export const EditorTabs: React.FC = () => {
-  const { openFiles, activeFilePath, closeAllFiles } = useEditorStore();
+  const {
+    openFiles,
+    activeFilePath,
+    saveAll,
+    createNewFileTab,
+    closeOtherFiles,
+    closeAllFiles,
+  } = useEditorStore();
+
+  const dirtyCount = openFiles.filter((f) => f.isDirty).length;
+
+  const handleCopyPath = () => {
+    if (!activeFilePath) return;
+    navigator.clipboard?.writeText(activeFilePath).then(
+      () => notificationService.info(`Copied path: ${activeFilePath}`),
+      () => notificationService.error('Could not copy file path')
+    );
+  };
 
   return (
     <div className="editor-tabs-bar">
@@ -18,22 +35,58 @@ export const EditorTabs: React.FC = () => {
             isActive={file.path === activeFilePath}
           />
         ))}
+        <button
+          type="button"
+          className="editor-tab-new-btn"
+          title="New File (Ctrl+N)"
+          onClick={() => void createNewFileTab()}
+        >
+          <FilePlus2 size={13.5} />
+        </button>
       </div>
 
-      <div className="editor-tabs-actions">
-        <IconButton
-          size="sm"
-          title="Split Editor Right"
-          icon={<SplitSquareVertical size={14} />}
-          onClick={() => notificationService.info('Editor split')}
-        />
-        <IconButton
-          size="sm"
-          title="Close All Tabs"
-          icon={<MoreHorizontal size={14} />}
-          onClick={closeAllFiles}
-        />
-      </div>
+      {openFiles.length > 0 && (
+        <div className="editor-tabs-actions">
+          {dirtyCount > 0 && (
+            <button
+              type="button"
+              className="editor-tabs-save-pill"
+              title={`Save ${dirtyCount} unsaved file${dirtyCount > 1 ? 's' : ''} (Ctrl+Shift+S)`}
+              onClick={() => {
+                void saveAll();
+                notificationService.success(
+                  `Saved ${dirtyCount} file${dirtyCount > 1 ? 's' : ''}`
+                );
+              }}
+            >
+              <Save size={12.5} />
+              <span>Save {dirtyCount > 1 ? `(${dirtyCount})` : ''}</span>
+            </button>
+          )}
+          {activeFilePath && (
+            <IconButton
+              size="sm"
+              title="Copy Active File Path"
+              icon={<Copy size={13.5} />}
+              onClick={handleCopyPath}
+            />
+          )}
+          {openFiles.length > 1 && activeFilePath && (
+            <IconButton
+              size="sm"
+              title="Close Other Tabs"
+              icon={<XCircle size={13.5} />}
+              onClick={() => closeOtherFiles(activeFilePath)}
+            />
+          )}
+          <IconButton
+            size="sm"
+            title="Close All Tabs"
+            icon={<X size={14} />}
+            onClick={closeAllFiles}
+          />
+        </div>
+      )}
     </div>
   );
 };
