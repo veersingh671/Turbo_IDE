@@ -27,10 +27,10 @@ html, body, #root {
   background: #666666;
 }
 
-/* Custom scrollbars matching VS Code */
+/* Sleek rounded scrollbars */
 ::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
+  width: 7px;
+  height: 7px;
 }
 
 ::-webkit-scrollbar-track {
@@ -38,11 +38,12 @@ html, body, #root {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(121, 121, 121, 0.4);
+  background: color-mix(in srgb, var(--text-muted) 32%, transparent);
+  border-radius: 999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(100, 100, 100, 0.7);
+  background: color-mix(in srgb, var(--accent-bright) 55%, transparent);
 }
 
 /* Modern workbench surface details */

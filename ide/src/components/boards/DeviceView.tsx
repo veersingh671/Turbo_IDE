@@ -49,8 +49,10 @@ export const DeviceView: React.FC = () => {
               aria-disabled={isConnecting}
               style={{
                 padding: '10px',
-                backgroundColor: isTarget ? 'rgba(0, 122, 204, 0.15)' : 'var(--bg-main)',
-                border: isTarget ? '1px solid var(--accent-primary)' : '1px solid var(--border-secondary)',
+                backgroundColor: isTarget
+                  ? 'color-mix(in srgb, var(--accent-bright) 12%, var(--bg-main))'
+                  : 'var(--bg-main)',
+                border: isTarget ? '1px solid var(--accent-bright)' : '1px solid var(--border-secondary)',
                 borderRadius: 'var(--radius-small)',
                 cursor: isConnecting ? 'wait' : 'pointer',
                 opacity: isConnecting ? 0.65 : 1,

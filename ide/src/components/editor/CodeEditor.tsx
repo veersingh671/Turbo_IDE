@@ -5,28 +5,50 @@ import { useEditorStore } from '../../stores/editorStore';
 import { useSettingsStore } from '../../stores/settingsStore';
 import { useDebugStore } from '../../stores/debugStore';
 import { normalizeDebugPath } from '../../services/firmwareDebugEngine';
+import { doesProblemMatchFile } from '../../utils/buildFailureExplainer';
 import {
   ArrowDown,
   ArrowUp,
+  Activity,
+  Blocks,
+  Bug,
+  CircuitBoard,
+  Command,
+  Cpu,
+  FileCode2,
+  FilePlus2,
   FolderOpen,
+  GitBranch,
+  Library,
   Pause,
   Play,
+  Radio,
   Rocket,
   RotateCcw,
+  Search,
   Square,
   StepForward,
-  TerminalSquare,
+  Upload,
   Wrench,
 } from 'lucide-react';
 import { useAppStore } from '../../stores/appStore';
 import { useProjectStore } from '../../stores/projectStore';
+import { usePanelStore } from '../../stores/panelStore';
+import { useDeviceStore } from '../../stores/deviceStore';
+import { useGitStore } from '../../stores/gitStore';
 import { TurboIdeLogo } from '../common/BrandLogo';
 
 const getMonacoTheme = (theme: string) =>
-  theme === 'light' || theme === 'solarized' ? 'light' : theme === 'darcula' ? 'darcula' : 'vs-dark';
+  theme === 'light' || theme === 'solarized'
+    ? 'light'
+    : theme === 'darcula'
+      ? 'darcula'
+      : theme === 'dark'
+        ? 'turbo-dark'
+        : 'vs-dark';
 
 export const CodeEditor: React.FC = () => {
-  const { openFiles, activeFilePath, updateFileContent, setCursorPosition } = useEditorStore();
+  const { openFiles, activeFilePath, problems, updateFileContent, setCursorPosition } = useEditorStore();
   const { theme, editorFontSize, editorLineHeight, minimap, lineNumbers, wordWrap, tabSize } = useSettingsStore();
   const {
     breakpoints,
@@ -45,15 +67,135 @@ export const CodeEditor: React.FC = () => {
   const editorRef = useRef<any>(null);
   const monacoRef = useRef<any>(null);
   const decorationIdsRef = useRef<string[]>([]);
+  const problemDecorationIdsRef = useRef<string[]>([]);
+  const pendingRevealRef = useRef<{ line: number; column?: number } | null>(null);
   const activeFilePathRef = useRef<string | null>(activeFilePath);
   activeFilePathRef.current = activeFilePath;
 
-  const { setNewProjectModalOpen } = useAppStore();
-  const { openProjectFolder } = useProjectStore();
+  const {
+    setNewProjectModalOpen,
+    setInoConverterModalOpen,
+    setCommandPaletteOpen,
+    setActiveView,
+    setSidebarVisible,
+    setBottomPanelVisible,
+  } = useAppStore();
+  const { openProjectFolder, projectPath, boardConfig, buildProgress, startBuild, startUpload } = useProjectStore();
+  const { createNewFileTab } = useEditorStore();
+  const { setActiveTab } = usePanelStore();
+  const connection = useDeviceStore((state) => state.connection);
+  const branch = useGitStore((state) => state.branch);
+
+  const syncProblemMarkersAndHighlights = (
+    editorInstance: any,
+    monacoInstance: any,
+    targetFilePath: string | null,
+    problemList: typeof problems,
+    workspaceRoot: string
+  ) => {
+    if (!editorInstance || !monacoInstance) return;
+    const model = editorInstance.getModel();
+    if (!model) return;
+
+    if (!targetFilePath) {
+      monacoInstance.editor.setModelMarkers(model, 'turbo-compiler', []);
+      problemDecorationIdsRef.current = editorInstance.deltaDecorations(problemDecorationIdsRef.current, []);
+      return;
+    }
+
+    const lineCount = model.getLineCount();
+    const matchingProblems = problemList.filter((p) =>
+      doesProblemMatchFile(p.file, targetFilePath, workspaceRoot)
+    );
+
+    const markers = matchingProblems.map((prob) => {
+      const clampedLine = Math.min(Math.max(1, prob.line || 1), lineCount);
+      const maxCol = model.getLineMaxColumn(clampedLine);
+      const startCol = Math.min(Math.max(1, prob.column || 1), maxCol);
+      const endCol = startCol < maxCol ? maxCol : Math.min(maxCol, startCol + 1);
+      return {
+        severity:
+          prob.severity === 'error'
+            ? monacoInstance.MarkerSeverity.Error
+            : prob.severity === 'warning'
+              ? monacoInstance.MarkerSeverity.Warning
+              : monacoInstance.MarkerSeverity.Info,
+        message: prob.message,
+        source: prob.source || 'Compiler',
+        startLineNumber: clampedLine,
+        startColumn: startCol,
+        endLineNumber: clampedLine,
+        endColumn: endCol,
+      };
+    });
+
+    monacoInstance.editor.setModelMarkers(model, 'turbo-compiler', markers);
+
+    const decorations = matchingProblems.map((prob) => {
+      const clampedLine = Math.min(Math.max(1, prob.line || 1), lineCount);
+      const isError = prob.severity === 'error';
+      const label = isError ? 'Error' : prob.severity === 'warning' ? 'Warning' : 'Info';
+      return {
+        range: new monacoInstance.Range(clampedLine, 1, clampedLine, 1),
+        options: {
+          isWholeLine: true,
+          className: isError ? 'compiler-error-line' : 'compiler-warning-line',
+          glyphMarginClassName: isError ? 'compiler-error-glyph' : 'compiler-warning-glyph',
+          glyphMarginHoverMessage: { value: `**Compiler ${label}** (Line ${clampedLine}): ${prob.message}` },
+          hoverMessage: { value: `**Compiler ${label}:** ${prob.message}` },
+          overviewRuler: {
+            color: isError ? '#f14c4c' : '#cca700',
+            position: monacoInstance.editor.OverviewRulerLane.Full,
+          },
+        },
+      };
+    });
+
+    problemDecorationIdsRef.current = editorInstance.deltaDecorations(
+      problemDecorationIdsRef.current,
+      decorations
+    );
+  };
 
   const handleEditorDidMount: OnMount = (editor, monaco) => {
     editorRef.current = editor;
     monacoRef.current = monaco;
+
+    monaco.editor.defineTheme('turbo-dark', {
+      base: 'vs-dark',
+      inherit: true,
+      rules: [
+        { token: 'comment', foreground: '6b7280', fontStyle: 'italic' },
+        { token: 'keyword', foreground: 'c084fc' },
+        { token: 'type', foreground: '34d399' },
+        { token: 'identifier', foreground: 'f4f4f5' },
+        { token: 'string', foreground: '6ee7b7' },
+        { token: 'number', foreground: 'fdba74' },
+        { token: 'delimiter', foreground: 'a1a1aa' },
+        { token: 'tag', foreground: '34d399' },
+        { token: 'attribute.name', foreground: 'fcd34d' },
+        { token: 'attribute.value', foreground: '6ee7b7' },
+      ],
+      colors: {
+        'editor.background': '#060608',
+        'editor.foreground': '#f4f4f5',
+        'editorLineNumber.foreground': '#52525b',
+        'editorLineNumber.activeForeground': '#34d399',
+        'editor.selectionBackground': '#10b98133',
+        'editor.inactiveSelectionBackground': '#10b9811a',
+        'editor.lineHighlightBackground': '#14141980',
+        'editorCursor.foreground': '#34d399',
+        'editorWhitespace.foreground': '#1a1a22',
+        'editorIndentGuide.background1': '#15151b',
+        'editorIndentGuide.activeBackground1': '#2d2d38',
+        'editorGutter.background': '#060608',
+        'editorWidget.background': '#050507',
+        'editorWidget.border': '#1f1f27',
+        'editorSuggestWidget.background': '#050507',
+        'editorSuggestWidget.selectedBackground': '#0d261d',
+        'editorSuggestWidget.highlightForeground': '#34d399',
+      },
+    });
 
     monaco.editor.defineTheme('darcula', {
       base: 'vs-dark',
@@ -112,6 +254,25 @@ export const CodeEditor: React.FC = () => {
         useDebugStore.getState().toggleBreakpoint(currentPath, line);
       }
     });
+
+    const storeState = useEditorStore.getState();
+    syncProblemMarkersAndHighlights(
+      editor,
+      monaco,
+      storeState.activeFilePath,
+      storeState.problems,
+      useProjectStore.getState().projectPath
+    );
+
+    if (pendingRevealRef.current) {
+      const { line, column } = pendingRevealRef.current;
+      pendingRevealRef.current = null;
+      const lineCount = editor.getModel()?.getLineCount() || line;
+      const safeLine = Math.min(Math.max(1, line), lineCount);
+      editor.revealLineInCenter(safeLine);
+      editor.setPosition({ lineNumber: safeLine, column: Math.max(1, column || 1) });
+      editor.focus();
+    }
   };
 
   useEffect(() => {
@@ -121,11 +282,18 @@ export const CodeEditor: React.FC = () => {
 
   useEffect(() => {
     const onRevealLine = (event: Event) => {
-      const detail = (event as CustomEvent<{ line?: number }>).detail;
+      const detail = (event as CustomEvent<{ line?: number; column?: number }>).detail;
       const line = detail?.line;
-      if (!line || !editorRef.current) return;
-      editorRef.current.revealLineInCenter(line);
-      editorRef.current.setPosition({ lineNumber: line, column: 1 });
+      const column = detail?.column || 1;
+      if (!line) return;
+      if (!editorRef.current) {
+        pendingRevealRef.current = { line, column };
+        return;
+      }
+      const lineCount = editorRef.current.getModel()?.getLineCount() || line;
+      const safeLine = Math.min(Math.max(1, line), lineCount);
+      editorRef.current.revealLineInCenter(safeLine);
+      editorRef.current.setPosition({ lineNumber: safeLine, column: Math.max(1, column) });
       editorRef.current.focus();
     };
     const onEditorAction = (event: Event) => {
@@ -225,84 +393,265 @@ export const CodeEditor: React.FC = () => {
     decorationIdsRef.current = editor.deltaDecorations(decorationIdsRef.current, newDecorations);
   }, [breakpoints, activeLocation, debugStatus, activeFilePath, activeFile?.content]);
 
+  useEffect(() => {
+    syncProblemMarkersAndHighlights(editorRef.current, monacoRef.current, activeFilePath, problems, projectPath);
+  }, [problems, activeFilePath, activeFile?.content, projectPath]);
+
   if (!activeFile) {
+    const errorCount = problems.filter((p) => p.severity === 'error').length;
+
     return (
-      <div
-        className="welcome-screen"
-        style={{
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-          justifyContent: 'center',
-          height: '100%',
-          backgroundColor: 'var(--bg-main)',
-          color: 'var(--text-muted)',
-          gap: '22px',
-        }}
-      >
-        <div
-          className="welcome-mark"
-          style={{
-            width: '86px',
-            height: '86px',
-            borderRadius: '20px',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            backgroundColor: 'var(--bg-panel)',
-            border: '1px solid var(--border-primary)',
-          }}
-        >
-          <TurboIdeLogo size={56} />
-        </div>
-        <div className="welcome-copy" style={{ textAlign: 'center' }}>
-          <div style={{ fontSize: '26px', fontWeight: 700, color: 'var(--text-primary)', marginBottom: '8px', letterSpacing: '-0.02em' }}>
-            Build something real.
+      <div className="welcome-screen">
+        <div className="welcome-hero">
+          <div className="welcome-mark">
+            <TurboIdeLogo size={52} />
           </div>
-          <div style={{ fontSize: '14px', color: 'var(--text-secondary)' }}>
-            Your embedded workspace is ready when you are.
+          <div className="welcome-kicker">TURBO IDE · HARDWARE COMMAND DECK</div>
+          <h2 className="welcome-title">Build. Flash. Observe.</h2>
+          <p className="welcome-subtitle">
+            Every embedded workflow—code, compile, flash, serial telemetry, and RTOS inspection—organized in one click.
+          </p>
+
+          <div className="welcome-actions">
+            <button
+              type="button"
+              onClick={() => setNewProjectModalOpen(true)}
+              className="welcome-primary-action"
+            >
+              <Rocket size={15} />
+              New Project
+            </button>
+            <button
+              type="button"
+              onClick={openProjectFolder}
+              className="welcome-secondary-action"
+            >
+              <FolderOpen size={15} />
+              Open Folder
+            </button>
+            <button
+              type="button"
+              onClick={() => setInoConverterModalOpen(true)}
+              className="welcome-secondary-action"
+            >
+              <FileCode2 size={15} />
+              Import .ino
+            </button>
+            <button
+              type="button"
+              onClick={() => setCommandPaletteOpen(true)}
+              className="welcome-secondary-action"
+            >
+              <Command size={15} />
+              Commands
+            </button>
           </div>
         </div>
-        <div className="welcome-actions" style={{ display: 'flex', gap: '12px' }}>
+
+        {/* Live Hardware Telemetry Strip */}
+        <div className="welcome-telemetry-row">
           <button
-            onClick={() => setNewProjectModalOpen(true)}
-            className="welcome-primary-action"
-            style={{
-              padding: '9px 18px',
-              borderRadius: '8px',
-              background: 'var(--accent-primary)',
-              color: '#fff',
-              fontSize: '13.5px',
-              fontWeight: 600,
+            type="button"
+            className="welcome-stat-tile"
+            onClick={() => {
+              setActiveView('boards');
+              setSidebarVisible(true);
             }}
           >
-            <Rocket size={16} />
-            New Project
+            <span className="welcome-stat-label">TARGET MCU</span>
+            <strong className="welcome-stat-value">{boardConfig.board}</strong>
+            <span className="welcome-stat-sub">env: {boardConfig.environment}</span>
           </button>
+
           <button
-            onClick={openProjectFolder}
-            className="welcome-secondary-action"
-            style={{
-              padding: '9px 18px',
-              borderRadius: '8px',
-              background: 'var(--bg-hover)',
-              color: 'var(--text-primary)',
-              border: '1px solid var(--border-primary)',
-              fontSize: '13.5px',
-              fontWeight: 600,
+            type="button"
+            className="welcome-stat-tile"
+            onClick={() => {
+              setActiveTab('serial');
+              setBottomPanelVisible(true);
             }}
           >
-            <FolderOpen size={16} />
-            Open Folder
+            <span className="welcome-stat-label">SERIAL LINK</span>
+            <strong className="welcome-stat-value">
+              <span className={`welcome-live-dot ${connection.isConnected ? 'is-live' : ''}`} />
+              {connection.port || 'No Port'}
+            </strong>
+            <span className="welcome-stat-sub">
+              {connection.isConnected ? `${connection.baudRate} bps active` : 'Click to connect'}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            className="welcome-stat-tile"
+            onClick={() => {
+              setActiveTab(errorCount > 0 ? 'problems' : 'build');
+              setBottomPanelVisible(true);
+            }}
+          >
+            <span className="welcome-stat-label">DIAGNOSTICS</span>
+            <strong className="welcome-stat-value">
+              {errorCount > 0 ? `${errorCount} Build Error${errorCount > 1 ? 's' : ''}` : buildProgress.status.toUpperCase()}
+            </strong>
+            <span className="welcome-stat-sub">branch: {branch}</span>
           </button>
         </div>
-        <div className="welcome-shortcuts">
-          <span>
-            <Wrench size={14} /> Verify &amp; upload firmware
-          </span>
-          <span>
-            <TerminalSquare size={14} /> Monitor serial output
-          </span>
+
+        {/* 3-Pillar Structured Feature Hub */}
+        <div className="welcome-pillars">
+          <div className="welcome-pillar-card">
+            <div className="welcome-pillar-head">
+              <span className="welcome-pillar-dot is-mint" />
+              <span>01 · Code &amp; Workspace</span>
+            </div>
+            <div className="welcome-pillar-actions">
+              <button type="button" className="welcome-action-row" onClick={() => void createNewFileTab()}>
+                <FilePlus2 size={14} />
+                <span>New C++ Source File</span>
+              </button>
+              <button
+                type="button"
+                className="welcome-action-row"
+                onClick={() => {
+                  setActiveView('search');
+                  setSidebarVisible(true);
+                }}
+              >
+                <Search size={14} />
+                <span>Search Across Project</span>
+              </button>
+              <button
+                type="button"
+                className="welcome-action-row"
+                onClick={() => {
+                  setActiveView('git');
+                  setSidebarVisible(true);
+                }}
+              >
+                <GitBranch size={14} />
+                <span>Source Control &amp; Git</span>
+              </button>
+              <button
+                type="button"
+                className="welcome-action-row"
+                onClick={() => {
+                  setActiveView('extensions');
+                  setSidebarVisible(true);
+                }}
+              >
+                <Blocks size={14} />
+                <span>Extensions &amp; Addons</span>
+              </button>
+            </div>
+          </div>
+
+          <div className="welcome-pillar-card">
+            <div className="welcome-pillar-head">
+              <span className="welcome-pillar-dot is-amber" />
+              <span>02 · Build &amp; Flash</span>
+            </div>
+            <div className="welcome-pillar-actions">
+              <button
+                type="button"
+                className="welcome-action-row"
+                onClick={() => {
+                  setActiveTab('build');
+                  setBottomPanelVisible(true);
+                  void startBuild();
+                }}
+              >
+                <Wrench size={14} />
+                <span>Verify / Compile Firmware</span>
+              </button>
+              <button
+                type="button"
+                className="welcome-action-row"
+                onClick={() => {
+                  setActiveTab('build');
+                  setBottomPanelVisible(true);
+                  void startUpload();
+                }}
+              >
+                <Upload size={14} />
+                <span>Flash Firmware to Board</span>
+              </button>
+              <button
+                type="button"
+                className="welcome-action-row"
+                onClick={() => {
+                  setActiveView('boards');
+                  setSidebarVisible(true);
+                }}
+              >
+                <CircuitBoard size={14} />
+                <span>Board &amp; Port Manager</span>
+              </button>
+              <button
+                type="button"
+                className="welcome-action-row"
+                onClick={() => {
+                  setActiveView('debug');
+                  setSidebarVisible(true);
+                }}
+              >
+                <Bug size={14} />
+                <span>Hardware GDB Debugger</span>
+              </button>
+            </div>
+          </div>
+
+          <div className="welcome-pillar-card">
+            <div className="welcome-pillar-head">
+              <span className="welcome-pillar-dot is-violet" />
+              <span>03 · Live Lab &amp; OS</span>
+            </div>
+            <div className="welcome-pillar-actions">
+              <button
+                type="button"
+                className="welcome-action-row"
+                onClick={() => {
+                  setActiveTab('serial');
+                  setBottomPanelVisible(true);
+                }}
+              >
+                <Radio size={14} />
+                <span>Serial Monitor Console</span>
+              </button>
+              <button
+                type="button"
+                className="welcome-action-row"
+                onClick={() => {
+                  setActiveTab('plotter');
+                  setBottomPanelVisible(true);
+                }}
+              >
+                <Activity size={14} />
+                <span>Real-Time Serial Plotter</span>
+              </button>
+              <button
+                type="button"
+                className="welcome-action-row"
+                onClick={() => {
+                  setActiveView('libraries');
+                  setSidebarVisible(true);
+                }}
+              >
+                <Library size={14} />
+                <span>Library Package Manager</span>
+              </button>
+              <button
+                type="button"
+                className="welcome-action-row"
+                onClick={() => {
+                  setActiveView('rtos');
+                  setSidebarVisible(true);
+                }}
+              >
+                <Cpu size={14} />
+                <span>FreeRTOS Dual-Core Studio</span>
+              </button>
+            </div>
+          </div>
         </div>
       </div>
     );

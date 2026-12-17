@@ -43,17 +43,18 @@ export const AboutDialog: React.FC = () => {
       >
         <div
           style={{
-            width: '64px',
-            height: '64px',
-            borderRadius: '16px',
-            backgroundColor: 'rgba(79, 156, 249, 0.12)',
-            border: '1px solid rgba(79, 156, 249, 0.25)',
+            width: '72px',
+            height: '72px',
+            borderRadius: '20px',
+            background: 'linear-gradient(145deg, color-mix(in srgb, var(--accent-bright) 18%, var(--bg-panel)), var(--bg-main))',
+            border: '1px solid color-mix(in srgb, var(--accent-bright) 38%, transparent)',
+            boxShadow: '0 10px 30px var(--accent-glow)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
           }}
         >
-          <TurboIdeLogo size={50} />
+          <TurboIdeLogo size={54} />
         </div>
 
         <h3 style={{ fontSize: '20px', fontWeight: 700, color: 'var(--text-primary)' }}>

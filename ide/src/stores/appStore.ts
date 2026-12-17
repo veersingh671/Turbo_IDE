@@ -5,6 +5,7 @@ interface AppStore {
   activeView: ActivityView;
   sidebarVisible: boolean;
   bottomPanelVisible: boolean;
+  hardwareHudVisible: boolean;
   commandPaletteOpen: boolean;
   newProjectModalOpen: boolean;
   gitModalOpen: boolean;
@@ -18,6 +19,8 @@ interface AppStore {
   setSidebarVisible: (visible: boolean) => void;
   toggleBottomPanel: () => void;
   setBottomPanelVisible: (visible: boolean) => void;
+  toggleHardwareHud: () => void;
+  setHardwareHudVisible: (visible: boolean) => void;
   setCommandPaletteOpen: (open: boolean) => void;
   setNewProjectModalOpen: (open: boolean) => void;
   setGitModalOpen: (open: boolean, mode?: 'clone' | 'connect') => void;
@@ -30,6 +33,7 @@ export const useAppStore = create<AppStore>((set) => ({
   activeView: 'explorer',
   sidebarVisible: true,
   bottomPanelVisible: true,
+  hardwareHudVisible: true,
   commandPaletteOpen: false,
   newProjectModalOpen: false,
   gitModalOpen: false,
@@ -52,6 +56,8 @@ export const useAppStore = create<AppStore>((set) => ({
   setSidebarVisible: (visible) => set({ sidebarVisible: visible }),
   toggleBottomPanel: () => set((state) => ({ bottomPanelVisible: !state.bottomPanelVisible })),
   setBottomPanelVisible: (visible) => set({ bottomPanelVisible: visible }),
+  toggleHardwareHud: () => set((state) => ({ hardwareHudVisible: !state.hardwareHudVisible })),
+  setHardwareHudVisible: (visible) => set({ hardwareHudVisible: visible }),
   setCommandPaletteOpen: (open) => set({ commandPaletteOpen: open }),
   setNewProjectModalOpen: (open) => set({ newProjectModalOpen: open }),
   setGitModalOpen: (open, mode = 'clone') => set({ gitModalOpen: open, gitModalMode: mode }),

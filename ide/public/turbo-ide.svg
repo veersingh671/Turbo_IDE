@@ -1,7 +1,27 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Turbo IDE">
-  <rect width="64" height="64" rx="14" fill="#17191C"/>
-  <path d="M32 8 52 19.5v25L32 56 12 44.5v-25L32 8Z" fill="none" stroke="#4F9CF9" stroke-width="4"/>
-  <path d="M21 32h22M32 21v22" fill="none" stroke="#FFC66D" stroke-width="4" stroke-linecap="round"/>
-  <circle cx="32" cy="32" r="7" fill="#17191C" stroke="#73DCA3" stroke-width="3"/>
-  <circle cx="32" cy="32" r="2" fill="#73DCA3"/>
+  <defs>
+    <linearGradient id="shell" x1="4" y1="4" x2="60" y2="60" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1b1b21"/>
+      <stop offset="100%" stop-color="#09090b"/>
+    </linearGradient>
+    <linearGradient id="ring" x1="10" y1="10" x2="54" y2="54" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#34d399"/>
+      <stop offset="55%" stop-color="#10b981"/>
+      <stop offset="100%" stop-color="#fbbf24"/>
+    </linearGradient>
+    <linearGradient id="core" x1="18" y1="16" x2="46" y2="48" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#6ee7b7"/>
+      <stop offset="100%" stop-color="#059669"/>
+    </linearGradient>
+  </defs>
+  <path d="M16 3h26l19 19v26a13 13 0 0 1-13 13H16A13 13 0 0 1 3 48V16A13 13 0 0 1 16 3Z" fill="url(#shell)" stroke="#2a2a33" stroke-width="1.75"/>
+  <circle cx="32" cy="32" r="20" fill="none" stroke="url(#ring)" stroke-width="2.4" stroke-dasharray="90 16" stroke-linecap="round" transform="rotate(-35 32 32)"/>
+  <g fill="url(#core)">
+    <path d="M32 15c5.8 0 10.6 4.2 10.8 9.2-3.4-1.8-7.4-1.4-10.8 1.5V15Z"/>
+    <path d="M46.7 40.5c-2.9 5-8.9 7.1-13.4 4.8 3.2-2.1 4.9-5.7 4.1-10l9.3 5.2Z"/>
+    <path d="M17.3 40.5 26.6 35.3c-.8 4.3.9 7.9 4.1 10-4.5 2.3-10.5.2-13.4-4.8Z"/>
+  </g>
+  <circle cx="32" cy="32" r="5.5" fill="#09090b" stroke="#fbbf24" stroke-width="2.4"/>
+  <circle cx="32" cy="32" r="2" fill="#fbbf24"/>
+  <circle cx="49.5" cy="14.5" r="2.6" fill="#34d399"/>
 </svg>

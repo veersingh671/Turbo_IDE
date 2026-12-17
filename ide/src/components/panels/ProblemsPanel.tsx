@@ -1,9 +1,11 @@
 import React from 'react';
 import { useEditorStore } from '../../stores/editorStore';
+import { useProjectStore } from '../../stores/projectStore';
 import { AlertCircle, AlertTriangle, Info, CheckCircle2 } from 'lucide-react';
 
 export const ProblemsPanel: React.FC = () => {
   const { problems, openFileFromDisk } = useEditorStore();
+  const { projectPath } = useProjectStore();
 
   const getSeverityIcon = (severity: 'error' | 'warning' | 'info') => {
     switch (severity) {
@@ -41,9 +43,11 @@ export const ProblemsPanel: React.FC = () => {
         <div
           key={prob.id}
           onClick={() => {
-            void openFileFromDisk(prob.file).then(() => {
+            void openFileFromDisk(prob.file, { workspacePath: projectPath }).then(() => {
               window.setTimeout(() => {
-                window.dispatchEvent(new CustomEvent('editor:reveal-line', { detail: { line: prob.line } }));
+                window.dispatchEvent(
+                  new CustomEvent('editor:reveal-line', { detail: { line: prob.line, column: prob.column } })
+                );
               }, 40);
             });
           }}

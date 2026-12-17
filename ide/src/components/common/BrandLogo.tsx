@@ -1,16 +1,17 @@
-import React from 'react';
+import React, { useId } from 'react';
 
 interface BrandLogoProps {
   size?: number;
-  variant?: 'default' | 'watermark';
+  variant?: 'default' | 'mark' | 'watermark';
   className?: string;
   style?: React.CSSProperties;
   title?: string;
 }
 
 /**
- * Replicates the Turbo IDE emblem (public/turbo-ide.svg) as a crisp,
- * resolution-independent React SVG component for Electron and web builds.
+ * Turbo IDE Precision Emblem:
+ * Matte obsidian housing with an electric emerald-to-gold rotary turbine
+ * and live hardware telemetry pulse.
  */
 export const TurboIdeLogo: React.FC<BrandLogoProps> = ({
   size = 24,
@@ -19,7 +20,12 @@ export const TurboIdeLogo: React.FC<BrandLogoProps> = ({
   style,
   title = 'Turbo IDE',
 }) => {
+  const uid = useId().replace(/:/g, '');
+  const shellId = `turbo-shell-${uid}`;
+  const ringId = `turbo-ring-${uid}`;
+  const coreId = `turbo-core-${uid}`;
   const isWatermark = variant === 'watermark';
+  const isMark = variant === 'mark';
 
   return (
     <svg
@@ -33,46 +39,78 @@ export const TurboIdeLogo: React.FC<BrandLogoProps> = ({
       style={{
         flexShrink: 0,
         display: 'block',
-        opacity: isWatermark ? 0.22 : 1,
+        opacity: isWatermark ? 0.2 : 1,
         ...style,
       }}
     >
       <title>{title}</title>
-      <rect
-        width="64"
-        height="64"
-        rx="14"
-        fill={isWatermark ? 'transparent' : '#17191C'}
-        stroke={isWatermark ? 'currentColor' : 'none'}
-        strokeWidth={isWatermark ? 2 : 0}
-      />
-      <path
-        d="M32 8 52 19.5v25L32 56 12 44.5v-25L32 8Z"
+      <defs>
+        <linearGradient id={shellId} x1="4" y1="4" x2="60" y2="60" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#1b1b21" />
+          <stop offset="100%" stopColor="#09090b" />
+        </linearGradient>
+        <linearGradient id={ringId} x1="10" y1="10" x2="54" y2="54" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#34d399" />
+          <stop offset="55%" stopColor="#10b981" />
+          <stop offset="100%" stopColor="#fbbf24" />
+        </linearGradient>
+        <linearGradient id={coreId} x1="18" y1="16" x2="46" y2="48" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#6ee7b7" />
+          <stop offset="100%" stopColor="#059669" />
+        </linearGradient>
+      </defs>
+
+      {!isMark && (
+        <path
+          d="M16 3h26l19 19v26a13 13 0 0 1-13 13H16A13 13 0 0 1 3 48V16A13 13 0 0 1 16 3Z"
+          fill={isWatermark ? 'transparent' : `url(#${shellId})`}
+          stroke={isWatermark ? 'currentColor' : '#2a2a33'}
+          strokeWidth="1.75"
+        />
+      )}
+
+      {/* Precision calibration arc */}
+      <circle
+        cx="32"
+        cy="32"
+        r="20"
         fill="none"
-        stroke={isWatermark ? 'currentColor' : '#4F9CF9'}
-        strokeWidth="4"
-        strokeLinejoin="round"
-      />
-      <path
-        d="M21 32h22M32 21v22"
-        fill="none"
-        stroke={isWatermark ? 'currentColor' : '#FFC66D'}
-        strokeWidth="4"
+        stroke={isWatermark ? 'currentColor' : `url(#${ringId})`}
+        strokeWidth="2.4"
+        strokeDasharray="90 16"
         strokeLinecap="round"
+        transform="rotate(-35 32 32)"
+      />
+
+      {/* 3-vane rotary turbine core */}
+      <g fill={isWatermark ? 'currentColor' : `url(#${coreId})`}>
+        <path d="M32 15c5.8 0 10.6 4.2 10.8 9.2-3.4-1.8-7.4-1.4-10.8 1.5V15Z" />
+        <path d="M46.7 40.5c-2.9 5-8.9 7.1-13.4 4.8 3.2-2.1 4.9-5.7 4.1-10l9.3 5.2Z" />
+        <path d="M17.3 40.5 26.6 35.3c-.8 4.3.9 7.9 4.1 10-4.5 2.3-10.5.2-13.4-4.8Z" />
+      </g>
+
+      {/* Center axis hub */}
+      <circle
+        cx="32"
+        cy="32"
+        r="5.5"
+        fill={isWatermark ? 'transparent' : '#09090b'}
+        stroke={isWatermark ? 'currentColor' : '#fbbf24'}
+        strokeWidth="2.4"
       />
       <circle
         cx="32"
         cy="32"
-        r="7"
-        fill={isWatermark ? 'var(--bg-main, #17191C)' : '#17191C'}
-        stroke={isWatermark ? 'currentColor' : '#73DCA3'}
-        strokeWidth="3"
+        r="2"
+        fill={isWatermark ? 'currentColor' : '#fbbf24'}
       />
+
+      {/* Live status LED */}
       <circle
-        cx="32"
-        cy="32"
-        r="2.2"
-        fill={isWatermark ? 'currentColor' : '#73DCA3'}
+        cx="49.5"
+        cy="14.5"
+        r="2.6"
+        fill={isWatermark ? 'currentColor' : '#34d399'}
       />
     </svg>
   );

@@ -2,6 +2,8 @@ import React from 'react';
 import { X, Circle } from 'lucide-react';
 import { EditorFile } from '../../types/editor';
 import { useEditorStore } from '../../stores/editorStore';
+import { useProjectStore } from '../../stores/projectStore';
+import { doesProblemMatchFile } from '../../utils/buildFailureExplainer';
 import { FileLanguageIcon } from '../explorer/FileLanguageIcon';
 
 interface EditorTabProps {
@@ -10,56 +12,52 @@ interface EditorTabProps {
 }
 
 export const EditorTab: React.FC<EditorTabProps> = ({ file, isActive }) => {
-  const { setActiveFile, closeFile } = useEditorStore();
+  const { setActiveFile, closeFile, problems } = useEditorStore();
+  const { projectPath } = useProjectStore();
+  const fileProblems = problems.filter((p) => doesProblemMatchFile(p.file, file.path, projectPath));
+  const errorCount = fileProblems.filter((p) => p.severity === 'error').length;
+  const warningCount = fileProblems.filter((p) => p.severity === 'warning').length;
 
   return (
     <div
       onClick={() => setActiveFile(file.path)}
-      style={{
-        display: 'flex',
-        alignItems: 'center',
-        gap: '8px',
-        padding: '0 14px',
-        height: 'var(--editor-tabs-height)',
-        backgroundColor: isActive ? 'var(--bg-editor-active)' : 'var(--bg-editor-tab)',
-        color: isActive ? 'var(--text-primary)' : 'var(--text-secondary)',
-        borderRight: '1px solid var(--border-secondary)',
-        borderTop: 'none',
-        boxShadow: isActive ? 'inset 0 -2px 0 var(--accent-primary)' : 'none',
-        cursor: 'pointer',
-        fontSize: '13.5px',
-        userSelect: 'none',
-        flexShrink: 0,
-      }}
-      className="transition-fast"
+      className={`editor-tab-item transition-fast ${isActive ? 'is-active' : ''} ${
+        errorCount > 0 ? 'has-error' : warningCount > 0 ? 'has-warning' : ''
+      }`}
     >
-      <FileLanguageIcon fileName={file.name} size={15} />
-      <span>{file.name}</span>
+      <FileLanguageIcon fileName={file.name} size={14.5} />
+      <span className="editor-tab-name">{file.name}</span>
+      {errorCount > 0 ? (
+        <span
+          title={`${errorCount} compiler error${errorCount > 1 ? 's' : ''}`}
+          className="editor-tab-badge is-error"
+        >
+          {errorCount}
+        </span>
+      ) : warningCount > 0 ? (
+        <span
+          title={`${warningCount} warning${warningCount > 1 ? 's' : ''}`}
+          className="editor-tab-badge is-warning"
+        >
+          {warningCount}
+        </span>
+      ) : null}
 
-      {/* Dirty dot or Close button */}
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          width: '18px',
-          height: '18px',
-          borderRadius: '3px',
-          marginLeft: '4px',
-        }}
+      <button
+        type="button"
+        aria-label={`Close ${file.name}`}
+        className="editor-tab-close"
         onClick={(e) => {
           e.stopPropagation();
           closeFile(file.path);
         }}
-        onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = 'var(--bg-hover)')}
-        onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = 'transparent')}
       >
         {file.isDirty ? (
-          <Circle size={8} fill="var(--text-primary)" color="var(--text-primary)" />
+          <Circle size={8} fill="var(--accent-bright)" color="var(--accent-bright)" />
         ) : (
-          <X size={13} color="var(--text-muted)" />
+          <X size={13} />
         )}
-      </div>
+      </button>
     </div>
   );
 };

@@ -9,27 +9,8 @@ export const EditorTabs: React.FC = () => {
   const { openFiles, activeFilePath, closeAllFiles } = useEditorStore();
 
   return (
-    <div
-      style={{
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        height: 'var(--editor-tabs-height)',
-        backgroundColor: 'var(--bg-editor-tab)',
-        borderBottom: '1px solid var(--border-secondary)',
-        overflow: 'hidden',
-      }}
-    >
-      {/* Scrollable list of open file tabs */}
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          overflowX: 'auto',
-          height: '100%',
-          flex: 1,
-        }}
-      >
+    <div className="editor-tabs-bar">
+      <div className="editor-tabs-scroll">
         {openFiles.map((file) => (
           <EditorTab
             key={file.path}
@@ -39,8 +20,7 @@ export const EditorTabs: React.FC = () => {
         ))}
       </div>
 
-      {/* Tab controls */}
-      <div style={{ display: 'flex', alignItems: 'center', padding: '0 6px', gap: '2px' }}>
+      <div className="editor-tabs-actions">
         <IconButton
           size="sm"
           title="Split Editor Right"

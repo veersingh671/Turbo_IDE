@@ -5,6 +5,7 @@ import { ActivityBar } from './ActivityBar';
 import { SideBar } from './SideBar';
 import { EditorArea } from './EditorArea';
 import { BottomPanel } from './BottomPanel';
+import { HardwareRail } from './HardwareRail';
 import { StatusBar } from './StatusBar';
 import { useAppStore } from '../../stores/appStore';
 import { CommandPalette } from '../menus/CommandPalette';
@@ -16,79 +17,55 @@ import { GitHubConnectDialog } from '../dialogs/GitHubConnectDialog';
 import { InoConverterDialog } from '../dialogs/InoConverterDialog';
 
 export const Workbench: React.FC = () => {
-  const { sidebarVisible, bottomPanelVisible } = useAppStore();
+  const { sidebarVisible, bottomPanelVisible, hardwareHudVisible } = useAppStore();
 
   return (
-    <div
-      className="workbench-shell"
-      style={{
-        display: 'flex',
-        flexDirection: 'column',
-        width: '100vw',
-        height: '100vh',
-        backgroundColor: 'var(--bg-main)',
-        overflow: 'hidden',
-      }}
-    >
-      {/* 1. Title Bar */}
+    <div className="workbench-shell">
       <TitleBar />
 
-      {/* 2. Main Workbench Area */}
-      <div className="workbench-main" style={{ display: 'flex', flex: 1, minHeight: 0, position: 'relative' }}>
-        {/* Activity Bar (fixed 48px) */}
+      <div className="workbench-main">
         <ActivityBar />
 
-        {/* Resizable Sidebar & Editor/Panel Area */}
         <PanelGroup direction="horizontal" style={{ flex: 1, minWidth: 0 }}>
           {sidebarVisible && (
             <>
-              <Panel defaultSize={24} minSize={18} maxSize={42}>
+              <Panel defaultSize={22} minSize={16} maxSize={38}>
                 <SideBar />
               </Panel>
-              <PanelResizeHandle
-                style={{
-                  width: '2px',
-                  backgroundColor: 'var(--border-secondary)',
-                  cursor: 'col-resize',
-                  transition: 'background-color 150ms ease',
-                }}
-              />
+              <PanelResizeHandle className="workbench-resize-col" />
             </>
           )}
 
-          {/* Central Area: Editor (top) and Bottom Panel (bottom) */}
-          <Panel minSize={30}>
+          <Panel minSize={32}>
             <PanelGroup direction="vertical">
-              {/* Editor Tabs & Monaco Editor */}
               <Panel minSize={25}>
                 <EditorArea />
               </Panel>
 
-              {/* Bottom Multi-Tab Panel */}
               {bottomPanelVisible && (
                 <>
-                  <PanelResizeHandle
-                    style={{
-                      height: '2px',
-                      backgroundColor: 'var(--border-secondary)',
-                      cursor: 'row-resize',
-                      transition: 'background-color 150ms ease',
-                    }}
-                  />
-                  <Panel defaultSize={35} minSize={15} maxSize={70}>
+                  <PanelResizeHandle className="workbench-resize-row" />
+                  <Panel defaultSize={34} minSize={15} maxSize={70}>
                     <BottomPanel />
                   </Panel>
                 </>
               )}
             </PanelGroup>
           </Panel>
+
+          {hardwareHudVisible && (
+            <>
+              <PanelResizeHandle className="workbench-resize-col hud-resize-handle" />
+              <Panel defaultSize={21} minSize={16} maxSize={32} className="hardware-hud-panel">
+                <HardwareRail />
+              </Panel>
+            </>
+          )}
         </PanelGroup>
       </div>
 
-      {/* 3. Status Bar */}
       <StatusBar />
 
-      {/* Modals & Overlays */}
       <CommandPalette />
       <ToastContainer />
       <NewProjectDialog />

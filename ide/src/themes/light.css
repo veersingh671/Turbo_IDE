@@ -1,46 +1,48 @@
 [data-theme="light"] {
-  /* Main backgrounds */
-  --bg-main: #F7F8FA;
-  --bg-sidebar: #EEF1F5;
-  --bg-activity: #E7EBF0;
-  --bg-panel: #F2F4F7;
-  --bg-titlebar: #EEF1F5;
-  --bg-editor-tab: #E4E8ED;
-  --bg-editor-active: #F7F8FA;
-  --bg-hover: #E1E6EC;
-  --bg-selected: #C9DFF4;
-  --bg-input: #FFFFFF;
+  /* Main backgrounds - Crisp Coastal Paper */
+  --bg-main: #f8fafc;
+  --bg-sidebar: #f1f5f9;
+  --bg-activity: #e9eef5;
+  --bg-panel: #f4f7fb;
+  --bg-titlebar: #eef3f9;
+  --bg-editor-tab: #e7edf5;
+  --bg-editor-active: #f8fafc;
+  --bg-hover: #e2e9f2;
+  --bg-selected: #d2eef5;
+  --bg-input: #ffffff;
 
   /* Borders */
-  --border-primary: #C7CED8;
-  --border-secondary: #D7DDE5;
-  --border-focus: #0067B8;
+  --border-primary: #cbd5e1;
+  --border-secondary: #dce3ec;
+  --border-focus: #0891b2;
 
   /* Typography */
-  --text-primary: #1F2937;
-  --text-secondary: #4B5563;
-  --text-muted: #687385;
-  --text-disabled: #9AA4B2;
-  --text-selected: #153B5C;
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --text-muted: #64748b;
+  --text-disabled: #94a3b8;
+  --text-selected: #0c4a6e;
 
   /* Accent */
-  --accent-primary: #0067B8;
-  --accent-hover: #005A9E;
-  --accent-active: #004578;
+  --accent-primary: #0891b2;
+  --accent-hover: #06b6d4;
+  --accent-active: #0e7490;
+  --accent-bright: #06b6d4;
+  --accent-secondary: #059669;
+  --accent-glow: rgba(8, 145, 178, 0.18);
 
   /* Semantic colors */
-  --success: #388E3C;
-  --warning: #B78103;
-  --error: #D32F2F;
-  --info: #1976D2;
+  --success: #059669;
+  --warning: #d97706;
+  --error: #e11d48;
+  --info: #0284c7;
 
   /* Editor syntax */
-  --syntax-keyword: #0000FF;
-  --syntax-function: #795E26;
-  --syntax-string: #A31515;
-  --syntax-comment: #008000;
-  --syntax-variable: #001080;
-  --syntax-number: #098658;
-  --syntax-type: #267F99;
-  --accent-glow: rgba(0, 103, 184, 0.18);
+  --syntax-keyword: #0369a1;
+  --syntax-function: #b45309;
+  --syntax-string: #047857;
+  --syntax-comment: #64748b;
+  --syntax-variable: #0f172a;
+  --syntax-number: #0d9488;
+  --syntax-type: #0891b2;
 }

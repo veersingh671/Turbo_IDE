@@ -1,22 +1,21 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
-  Cpu,
-  Hammer,
-  Upload,
   Bug,
   PanelBottom,
+  PanelRight,
   Sidebar as SidebarIcon,
   Minus,
   Square,
   X,
   Search,
   Check,
-  ArrowRight,
+  Upload,
   Loader2,
-  ChevronDown,
   Radio,
   Activity,
   Terminal,
+  Palette,
+  Cpu,
 } from 'lucide-react';
 import { DropdownMenu, MenuItemConfig } from '../menus/DropdownMenu';
 import { TurboIdeLogo } from '../common/BrandLogo';
@@ -28,6 +27,7 @@ import { useSettingsStore } from '../../stores/settingsStore';
 import { useGitStore } from '../../stores/gitStore';
 import { useDeviceStore } from '../../stores/deviceStore';
 import { useDebugStore } from '../../stores/debugStore';
+import { THEME_DEFINITIONS } from '../../themes/themeRegistry';
 import { notificationService } from '../../services/notificationService';
 
 export const TitleBar: React.FC = () => {
@@ -37,6 +37,8 @@ export const TitleBar: React.FC = () => {
     bottomPanelVisible,
     toggleBottomPanel,
     setBottomPanelVisible,
+    hardwareHudVisible,
+    toggleHardwareHud,
     setCommandPaletteOpen,
     setAboutModalOpen,
     setSettingsModalOpen,
@@ -66,13 +68,30 @@ export const TitleBar: React.FC = () => {
     saveAll,
     createNewFileTab,
   } = useEditorStore();
+
   const isBuilding = buildProgress.status === 'building';
   const isUploading = buildProgress.status === 'uploading';
-  const { remoteUrl, branch, push, pull, fetch, commit } = useGitStore();
+  const { remoteUrl, branch, push, pull, fetch } = useGitStore();
   const resetBoard = useDeviceStore((state) => state.resetBoard);
+  const connection = useDeviceStore((state) => state.connection);
   const { status: debugStatus, startDebugging, stopDebugging } = useDebugStore();
-  const { setActiveTab } = usePanelStore();
-  const { theme } = useSettingsStore();
+  const { activeTab, setActiveTab } = usePanelStore();
+  const { theme, setTheme } = useSettingsStore();
+  const [vibeMenuOpen, setVibeMenuOpen] = useState(false);
+  const vibeMenuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!vibeMenuOpen) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (vibeMenuRef.current && !vibeMenuRef.current.contains(e.target as Node)) {
+        setVibeMenuOpen(false);
+      }
+    };
+    window.addEventListener('mousedown', onPointerDown);
+    return () => window.removeEventListener('mousedown', onPointerDown);
+  }, [vibeMenuOpen]);
+
+  const currentThemeDef = THEME_DEFINITIONS.find((t) => t.id === theme) || THEME_DEFINITIONS[0];
 
   const fileMenuItems: MenuItemConfig[] = [
     {
@@ -188,9 +207,11 @@ export const TitleBar: React.FC = () => {
     { label: 'Decrease Font Size', shortcut: 'Ctrl+-', action: () => window.dispatchEvent(new KeyboardEvent('keydown', { key: '-', ctrlKey: true })) },
     { label: 'Reset Font Size', shortcut: 'Ctrl+0', action: () => window.dispatchEvent(new KeyboardEvent('keydown', { key: '0', ctrlKey: true })) },
     { isSeparator: true },
-    { label: 'Serial Monitor', action: () => { setActiveTab('serial'); if (!bottomPanelVisible) toggleBottomPanel(); } },
-    { label: 'Serial Plotter', action: () => { setActiveTab('plotter'); if (!bottomPanelVisible) toggleBottomPanel(); } },
-    { label: 'Build Monitor', action: () => { setActiveTab('build'); if (!bottomPanelVisible) toggleBottomPanel(); } },
+    { label: 'Terminal', action: () => { setActiveTab('terminal'); setBottomPanelVisible(true); } },
+    { label: 'Serial Monitor', action: () => { setActiveTab('serial'); setBottomPanelVisible(true); } },
+    { label: 'Serial Plotter', action: () => { setActiveTab('plotter'); setBottomPanelVisible(true); } },
+    { label: 'Build Monitor', action: () => { setActiveTab('build'); setBottomPanelVisible(true); } },
+    { label: 'Problems Panel', action: () => { setActiveTab('problems'); setBottomPanelVisible(true); } },
   ];
 
   const gitMenuItems: MenuItemConfig[] = [
@@ -203,27 +224,12 @@ export const TitleBar: React.FC = () => {
       },
     },
     { isSeparator: true },
-    {
-      label: 'Connect to GitHub Link...',
-      action: () => setGitModalOpen(true, 'connect'),
-    },
-    {
-      label: 'Clone Repository from GitHub...',
-      action: () => setGitModalOpen(true, 'clone'),
-    },
+    { label: 'Connect to GitHub Link...', action: () => setGitModalOpen(true, 'connect') },
+    { label: 'Clone Repository from GitHub...', action: () => setGitModalOpen(true, 'clone') },
     { isSeparator: true },
-    {
-      label: `Push to Origin (${branch})`,
-      action: push,
-    },
-    {
-      label: `Pull from Origin (${branch})`,
-      action: pull,
-    },
-    {
-      label: 'Fetch from All Remotes',
-      action: fetch,
-    },
+    { label: `Push to Origin (${branch})`, action: push },
+    { label: `Pull from Origin (${branch})`, action: pull },
+    { label: 'Fetch from All Remotes', action: fetch },
     { isSeparator: true },
     {
       label: 'Open Repository on GitHub.com',
@@ -239,137 +245,71 @@ export const TitleBar: React.FC = () => {
 
   const buildMenuItems: MenuItemConfig[] = [
     {
-      label: 'Build Firmware (Turbo Ninja)',
+      label: 'Verify / Build Firmware',
       shortcut: 'Ctrl+Shift+B',
       action: async () => {
         setActiveTab('build');
+        setBottomPanelVisible(true);
         await startBuild();
       },
     },
-    {
-      label: 'Clean Build Cache',
-      action: cleanBuild,
-    },
-    {
-      label: 'Build Monitor',
-      action: () => { setActiveTab('build'); setBottomPanelVisible(true); },
-    },
-    { isSeparator: true },
-    {
-      label: 'Start Debugging (Run & Debug)',
-      shortcut: 'F5',
-      action: async () => {
-        setActiveView('debug');
-        setSidebarVisible(true);
-        await startDebugging();
-      },
-    },
-    {
-      label: 'Stop Debugging',
-      shortcut: 'Shift+F5',
-      action: async () => {
-        await stopDebugging();
-      },
-    },
-    {
-      label: 'Debug Console',
-      action: () => { setActiveTab('debug'); setBottomPanelVisible(true); },
-    },
-  ];
-
-  const uploadMenuItems: MenuItemConfig[] = [
     {
       label: 'Upload Firmware to Board',
       shortcut: 'Ctrl+Shift+U',
       action: async () => {
         setActiveTab('build');
+        setBottomPanelVisible(true);
         await startUpload();
+      },
+    },
+    {
+      label: 'Clean Build Cache',
+      action: async () => {
+        await cleanBuild();
+        notificationService.info('Build cache cleaned');
+      },
+    },
+    { isSeparator: true },
+    {
+      label: debugStatus === 'paused' || debugStatus === 'running' ? 'Stop Debug Session' : 'Start Hardware Debug',
+      shortcut: 'F5',
+      action: async () => {
+        setActiveView('debug');
+        setSidebarVisible(true);
+        setActiveTab('debug');
+        setBottomPanelVisible(true);
+        if (debugStatus === 'paused' || debugStatus === 'running') {
+          await stopDebugging();
+        } else {
+          await startDebugging();
+        }
       },
     },
     {
       label: 'Reset Target Board',
       action: async () => {
-        const result = await resetBoard();
-        if (result.success) {
-          notificationService.success(`Reset signal sent to ${boardConfig.port}`);
+        const res = await resetBoard();
+        if (res.success) {
+          notificationService.info(`Triggered hardware reset${connection.port ? ` on ${connection.port}` : ''}`);
         } else {
-          notificationService.error(result.error || 'Unable to reset the target board');
+          notificationService.error(res.error || 'Could not reset target board');
         }
       },
     },
   ];
 
-  const terminalMenuItems: MenuItemConfig[] = [
-    {
-      label: 'New Terminal',
-      shortcut: 'Ctrl+Shift+`',
-      action: () => {
-        setActiveTab('terminal');
-        setBottomPanelVisible(true);
-      },
-    },
-    { isSeparator: true },
-    {
-      label: 'Launch Claude Code AI CLI',
-      action: () => {
-        setActiveTab('terminal');
-        setBottomPanelVisible(true);
-        window.dispatchEvent(new CustomEvent('turbo:run-terminal-command', { detail: { command: 'claude' } }));
-      },
-    },
-    {
-      label: 'Launch GitHub Copilot CLI',
-      action: () => {
-        setActiveTab('terminal');
-        setBottomPanelVisible(true);
-        window.dispatchEvent(new CustomEvent('turbo:run-terminal-command', { detail: { command: 'copilot' } }));
-      },
-    },
-    {
-      label: 'Launch Antigravity Agentic CLI',
-      action: () => {
-        setActiveTab('terminal');
-        setBottomPanelVisible(true);
-        window.dispatchEvent(new CustomEvent('turbo:run-terminal-command', { detail: { command: 'antigravity' } }));
-      },
-    },
-    { isSeparator: true },
-    {
-      label: 'Check Git Status',
-      action: () => {
-        setActiveTab('terminal');
-        setBottomPanelVisible(true);
-        window.dispatchEvent(new CustomEvent('turbo:run-terminal-command', { detail: { command: 'git status' } }));
-      },
-    },
-    {
-      label: 'Clear Terminal Screen',
-      shortcut: 'Ctrl+K',
-      action: () => {
-        window.dispatchEvent(new CustomEvent('turbo:run-terminal-command', { detail: { command: 'cls' } }));
-      },
-    },
-  ];
-
   const toolsMenuItems: MenuItemConfig[] = [
-    {
-      label: 'Arduino Sketch Converter...',
-      action: () => setInoConverterModalOpen(true),
-    },
-    {
-      label: 'Library Manager',
-      action: () => { setActiveView('libraries'); setSidebarVisible(true); },
-    },
+    { label: 'Arduino Sketch Converter...', action: () => setInoConverterModalOpen(true) },
+    { isSeparator: true },
+    { label: 'Board Manager', action: () => { setActiveView('boards'); setSidebarVisible(true); } },
+    { label: 'Library Manager', action: () => { setActiveView('libraries'); setSidebarVisible(true); } },
+    { label: 'Serial & Peripheral Devices', action: () => { setActiveView('devices'); setSidebarVisible(true); } },
+    { label: 'FreeRTOS Dual-Core Studio', action: () => { setActiveView('rtos'); setSidebarVisible(true); } },
     { isSeparator: true },
     {
-      label: `Board: "${boardConfig.board}"`,
-      action: () => notificationService.info(`Board selected: ${boardConfig.board}`),
+      label: `Target: ${boardConfig.board} (${boardConfig.port || 'Auto'})`,
+      action: () => notificationService.info(`Board: ${boardConfig.board} · Port: ${boardConfig.port || 'Auto'}`),
     },
-    {
-      label: `Port: "${boardConfig.port}"`,
-      action: () => notificationService.info(`Target port: ${boardConfig.port}`),
-    },
-    { isSeparator: true },
   ];
 
   const helpMenuItems: MenuItemConfig[] = [
@@ -377,360 +317,293 @@ export const TitleBar: React.FC = () => {
     { label: 'About Turbo IDE', action: () => setAboutModalOpen(true) },
   ];
 
-  return (
-    <div
-      className="titlebar-shell"
-      style={{
-        height: 'var(--titlebar-height, 44px)',
-        backgroundColor: 'var(--bg-titlebar)',
-        borderBottom: '1px solid var(--border-primary)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        padding: '0 12px',
-        fontSize: '13px',
-        userSelect: 'none',
-      }}
-    >
-      {/* Left: Branding & Main Menus */}
-      <div className="titlebar-brand" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-        <TurboIdeLogo
-          size={22}
-          title="Turbo IDE"
-          style={{
-            marginRight: '4px',
-            borderRadius: '5px',
-          }}
-        />
+  const isDebugRunning = debugStatus === 'paused' || debugStatus === 'running';
 
-        <nav style={{ display: 'flex', alignItems: 'center', gap: '2px' }}>
+  return (
+    <header className="titlebar-shell">
+      {/* Left: Redesigned Brand Mark & Streamlined Menu */}
+      <div className="titlebar-brand">
+        <div className="titlebar-logo-lockup" onClick={() => setAboutModalOpen(true)} title="About Turbo IDE">
+          <TurboIdeLogo size={22} title="Turbo IDE" />
+          <span className="titlebar-brand-name">Turbo</span>
+        </div>
+
+        <nav className="titlebar-menu-nav" aria-label="Main Menu">
           <DropdownMenu label="File" items={fileMenuItems} />
           <DropdownMenu label="Edit" items={editMenuItems} />
           <DropdownMenu label="View" items={viewMenuItems} />
           <DropdownMenu label="Git" items={gitMenuItems} />
           <DropdownMenu label="Build" items={buildMenuItems} />
-          <DropdownMenu label="Upload" items={uploadMenuItems} />
-          <DropdownMenu label="Terminal" items={terminalMenuItems} />
           <DropdownMenu label="Tools" items={toolsMenuItems} />
           <DropdownMenu label="Help" items={helpMenuItems} />
         </nav>
       </div>
 
-      {/* Center: Project name & Command Center */}
-      <div
-        className="command-center"
+      {/* Center: Command Center & Live Telemetry Pill */}
+      <button
+        type="button"
+        className={`command-center ${isBuilding || isUploading ? 'is-busy' : ''}`}
         onClick={() => setCommandPaletteOpen(true)}
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: '8px',
-          backgroundColor: 'var(--bg-main)',
-          border: '1px solid var(--border-secondary)',
-          borderRadius: '7px',
-          padding: '5px 14px',
-          minWidth: '320px',
-          maxWidth: '440px',
-          height: '30px',
-          cursor: 'pointer',
-          color: 'var(--text-secondary)',
-          fontSize: '12.5px',
-          justifyContent: 'center',
-          transition: 'all 150ms ease',
-        }}
-        onMouseEnter={(e) => (e.currentTarget.style.borderColor = 'var(--accent-primary)')}
-        onMouseLeave={(e) => (e.currentTarget.style.borderColor = 'var(--border-secondary)')}
+        title="Open Command Palette (Ctrl+Shift+P)"
       >
-        <Search size={15} color="var(--text-muted)" />
-        <span style={{ color: 'var(--text-primary)', fontWeight: 600 }}>{projectName}</span>
-        <span style={{ color: 'var(--text-muted)', fontSize: '11.5px' }}>({boardConfig.environment})</span>
-      </div>
+        <Search size={13.5} className="command-center-icon" />
+        <span className="command-center-project">{projectName}</span>
+        {isBuilding || isUploading ? (
+          <span className="command-center-env is-active">
+            {buildProgress.percentage}% · {isUploading ? 'Flashing' : 'Building'}
+          </span>
+        ) : (
+          <span className="command-center-env">{boardConfig.environment}</span>
+        )}
+        <kbd className="command-center-kbd">Ctrl+Shift+P</kbd>
+        {(isBuilding || isUploading) && (
+          <span
+            className="command-center-progress"
+            style={{ width: `${Math.max(8, Math.min(100, buildProgress.percentage || 15))}%` }}
+          />
+        )}
+      </button>
 
-      {/* Right: Arduino IDE Quick Action Buttons & Window Controls */}
-      <div className="titlebar-actions" style={{ display: 'flex', alignItems: 'center', gap: '7px' }}>
-        {/* Arduino IDE Quick-Action Buttons */}
-        <div className="build-actions" style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-          {/* 1. Arduino IDE Verify (Compile) Button */}
+      {/* Right: Structured Hardware Capsule, Quick Tools & Window Controls */}
+      <div className="titlebar-actions">
+        {/* Build / Upload / Debug Capsule */}
+        <div className="titlebar-capsule build-actions">
           <button
+            type="button"
             onClick={() => {
               setActiveTab('build');
               setBottomPanelVisible(true);
               startBuild();
             }}
             disabled={isBuilding}
-            title="Verify / Compile (Ctrl+R / Ctrl+Shift+B) - Compiles sketch and checks for errors"
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '6px',
-              backgroundColor: 'var(--accent-primary)',
-              color: '#ffffff',
-              padding: '4px 11px',
-              height: '26px',
-              borderRadius: 'var(--radius-small)',
-              border: 'none',
-              fontSize: '12px',
-              fontWeight: 600,
-              cursor: isBuilding ? 'default' : 'pointer',
-              transition: 'all 150ms ease',
-            }}
-            onMouseEnter={(e) => {
-              if (!isBuilding) e.currentTarget.style.backgroundColor = 'var(--accent-hover)';
-            }}
-            onMouseLeave={(e) => {
-              if (!isBuilding) e.currentTarget.style.backgroundColor = 'var(--accent-primary)';
-            }}
+            title="Verify / Compile (Ctrl+R / Ctrl+Shift+B)"
+            className="titlebar-primary-btn"
           >
-            {isBuilding ? (
-              <Loader2 size={14} className="animate-spin" />
-            ) : (
-              <Check size={14} strokeWidth={2.6} />
-            )}
-            <span>{isBuilding ? 'Compiling...' : 'Verify'}</span>
+            {isBuilding ? <Loader2 size={13.5} className="animate-spin" /> : <Check size={13.5} strokeWidth={2.5} />}
+            <span>{isBuilding ? 'Compiling' : 'Verify'}</span>
           </button>
 
-          {/* 2. Arduino IDE Upload Button */}
           <button
+            type="button"
             onClick={() => {
               setActiveTab('build');
               setBottomPanelVisible(true);
               startUpload();
             }}
             disabled={isUploading}
-            title="Upload Firmware (Ctrl+U / Ctrl+Shift+U) - Compiles and flashes to microcontroller"
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '6px',
-              backgroundColor: 'var(--bg-hover)',
-              color: 'var(--text-primary)',
-              padding: '4px 11px',
-              height: '26px',
-              borderRadius: 'var(--radius-small)',
-              border: '1px solid var(--border-primary)',
-              fontSize: '12px',
-              fontWeight: 600,
-              cursor: isUploading ? 'default' : 'pointer',
-              transition: 'all 150ms ease',
-            }}
-            onMouseEnter={(e) => {
-              if (!isUploading) e.currentTarget.style.borderColor = 'var(--accent-primary)';
-            }}
-            onMouseLeave={(e) => {
-              if (!isUploading) e.currentTarget.style.borderColor = 'var(--border-primary)';
-            }}
+            title="Upload Firmware (Ctrl+U / Ctrl+Shift+U)"
+            className="titlebar-secondary-btn"
           >
             {isUploading ? (
-              <Loader2 size={14} className="animate-spin" />
+              <Loader2 size={13.5} className="animate-spin" />
             ) : (
-              <ArrowRight size={14} strokeWidth={2.6} color="var(--accent-primary)" />
+              <Upload size={13.5} strokeWidth={2.2} style={{ color: 'var(--accent-bright)' }} />
             )}
-            <span>{isUploading ? 'Uploading...' : 'Upload'}</span>
+            <span>{isUploading ? 'Flashing' : 'Upload'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              if (isDebugRunning) {
+                setActiveView('debug');
+                setSidebarVisible(true);
+                setActiveTab('debug');
+                setBottomPanelVisible(true);
+              } else {
+                setActiveView('debug');
+                setSidebarVisible(true);
+                void startDebugging();
+              }
+            }}
+            title="Run and Debug (F5 / Ctrl+Shift+D)"
+            className={`titlebar-secondary-btn ${isDebugRunning ? 'is-debug-active' : ''}`}
+          >
+            <Bug size={13.5} style={{ color: isDebugRunning ? '#fbbf24' : 'var(--warning)' }} />
+            <span>Debug</span>
           </button>
         </div>
 
-        {/* Board & Port Chip */}
-        <div
+        {/* Target Board & Port Chip */}
+        <button
+          type="button"
           className="board-chip"
           onClick={() => {
             setActiveView('boards');
             setSidebarVisible(true);
           }}
-          title={`Board: ${boardConfig.board} on ${boardConfig.port} (Click to open Board Manager)`}
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: '6px',
-            backgroundColor: 'var(--bg-main)',
-            border: '1px solid var(--border-secondary)',
-            borderRadius: 'var(--radius-small)',
-            padding: '3px 9px',
-            height: '26px',
-            fontSize: '12px',
-            color: 'var(--text-primary)',
-            cursor: 'pointer',
-            fontWeight: 500,
-          }}
-          onMouseEnter={(e) => (e.currentTarget.style.borderColor = 'var(--accent-primary)')}
-          onMouseLeave={(e) => (e.currentTarget.style.borderColor = 'var(--border-secondary)')}
+          title={`Board: ${boardConfig.board} on ${boardConfig.port || 'Auto'} (Click to configure)`}
         >
-          <div style={{ width: '7px', height: '7px', borderRadius: '50%', backgroundColor: 'var(--success)' }} />
-          <span>{boardConfig.board.split(' ')[0]}</span>
-          <span style={{ color: 'var(--text-muted)', fontSize: '11px' }}>({boardConfig.port || 'Auto'})</span>
+          <span className={`board-chip-dot ${connection.isConnected ? 'is-live' : ''}`} />
+          <span className="board-chip-name">{boardConfig.board.split(' ')[0]}</span>
+          <span className="board-chip-port">{boardConfig.port || 'Auto'}</span>
+        </button>
+
+        {/* Segmented Telemetry & Terminal Dock */}
+        <div className="titlebar-tools-dock" role="group" aria-label="Quick Panels">
+          <button
+            type="button"
+            onClick={() => {
+              setActiveTab('terminal');
+              setBottomPanelVisible(true);
+            }}
+            title="Terminal (Ctrl+`)"
+            className={`titlebar-dock-btn ${bottomPanelVisible && activeTab === 'terminal' ? 'is-active' : ''}`}
+          >
+            <Terminal size={13.5} />
+            <span>Term</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setActiveTab('serial');
+              setBottomPanelVisible(true);
+            }}
+            title="Serial Monitor"
+            className={`titlebar-dock-btn ${bottomPanelVisible && activeTab === 'serial' ? 'is-active' : ''}`}
+          >
+            <Radio size={13.5} />
+            <span>Serial</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setActiveTab('plotter');
+              setBottomPanelVisible(true);
+            }}
+            title="Real-time Serial Plotter"
+            className={`titlebar-dock-btn ${bottomPanelVisible && activeTab === 'plotter' ? 'is-active' : ''}`}
+          >
+            <Activity size={13.5} />
+            <span>Plot</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setActiveView('rtos');
+              setSidebarVisible(true);
+            }}
+            title="FreeRTOS Dual-Core Studio"
+            className="titlebar-dock-btn"
+          >
+            <Cpu size={13.5} />
+            <span>RTOS</span>
+          </button>
         </div>
 
-        <button
-          onClick={() => {
-            if (debugStatus === 'paused' || debugStatus === 'running') {
-              setActiveView('debug');
-              setSidebarVisible(true);
-              setActiveTab('debug');
-              setBottomPanelVisible(true);
-            } else {
-              setActiveView('debug');
-              setSidebarVisible(true);
-              void startDebugging();
-            }
-          }}
-          title="Run and Debug (F5 / Ctrl+Shift+D)"
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: '5px',
-            backgroundColor: debugStatus === 'paused' || debugStatus === 'running' ? 'rgba(250, 204, 21, 0.16)' : 'var(--bg-hover)',
-            color: 'var(--text-primary)',
-            padding: '3px 8px',
-            height: '28px',
-            borderRadius: 'var(--radius-small)',
-            border: debugStatus === 'paused' || debugStatus === 'running' ? '1px solid rgba(250, 204, 21, 0.45)' : '1px solid var(--border-primary)',
-            fontSize: '11.5px',
-            fontWeight: 500,
-            cursor: 'pointer',
-          }}
-        >
-          <Bug size={14} color={debugStatus === 'paused' || debugStatus === 'running' ? '#facc15' : '#f59e0b'} />
-          <span>Debug</span>
-        </button>
+        {/* Layout Toggles & Visual Vibe Switcher */}
+        <div className="titlebar-layout-toggles">
+          <div ref={vibeMenuRef} className="titlebar-vibe-wrap">
+            <button
+              type="button"
+              onClick={() => setVibeMenuOpen((v) => !v)}
+              title={`Switch Theme (${currentThemeDef.name})`}
+              aria-expanded={vibeMenuOpen}
+              className={`titlebar-vibe-btn ${vibeMenuOpen ? 'is-open' : ''}`}
+            >
+              <span
+                className="titlebar-vibe-dot"
+                style={{ background: currentThemeDef.swatches[2] }}
+              />
+              <Palette size={13} style={{ color: 'var(--accent-bright)' }} />
+              <span>{currentThemeDef.name}</span>
+            </button>
 
-        {/* Serial Monitor & Plotter Quick Access */}
-        <button
-          onClick={() => {
-            setActiveTab('terminal');
-            setBottomPanelVisible(true);
-          }}
-          title="Open Embedded Interactive Terminal (Ctrl+`)"
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: '5px',
-            backgroundColor: 'var(--bg-hover)',
-            color: 'var(--text-primary)',
-            padding: '3px 8px',
-            height: '28px',
-            borderRadius: 'var(--radius-small)',
-            border: '1px solid var(--border-primary)',
-            fontSize: '11.5px',
-            fontWeight: 500,
-            cursor: 'pointer',
-          }}
-        >
-          <Terminal size={14} color="#4EC9B0" />
-          <span>Terminal</span>
-        </button>
-
-        <button
-          onClick={() => {
-            setActiveTab('serial');
-            setBottomPanelVisible(true);
-          }}
-          title="Open Serial Monitor"
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: '5px',
-            backgroundColor: 'var(--bg-hover)',
-            color: 'var(--text-primary)',
-            padding: '3px 8px',
-            height: '28px',
-            borderRadius: 'var(--radius-small)',
-            border: '1px solid var(--border-primary)',
-            fontSize: '11.5px',
-            fontWeight: 500,
-            cursor: 'pointer',
-          }}
-        >
-          <Terminal size={14} color="#569CD6" />
-          <span>Monitor</span>
-        </button>
-
-        <button
-          onClick={() => {
-            setActiveTab('plotter');
-            setBottomPanelVisible(true);
-          }}
-          title="Open Real-time Serial Plotter"
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: '5px',
-            backgroundColor: 'var(--bg-hover)',
-            color: 'var(--text-primary)',
-            padding: '3px 8px',
-            height: '28px',
-            borderRadius: 'var(--radius-small)',
-            border: '1px solid var(--border-primary)',
-            fontSize: '11.5px',
-            fontWeight: 500,
-            cursor: 'pointer',
-          }}
-        >
-          <Activity size={14} color="#34D399" />
-          <span>Plotter</span>
-        </button>
-
-        <div className="titlebar-divider" style={{ width: '1px', height: '20px', backgroundColor: 'var(--border-primary)', margin: '0 3px' }} />
-
-        {/* Panel Layout Controls */}
-        <button
-          onClick={toggleSidebar}
-          title="Toggle Primary Sidebar (Ctrl+B)"
-          style={{
-            padding: '5px',
-            height: '28px',
-            width: '28px',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            borderRadius: '4px',
-            color: sidebarVisible ? 'var(--accent-primary)' : 'var(--text-secondary)',
-          }}
-        >
-          <SidebarIcon size={16} />
-        </button>
-
-        <button
-          onClick={toggleBottomPanel}
-          title="Toggle Bottom Panel (Ctrl+`)"
-          style={{
-            padding: '5px',
-            height: '28px',
-            width: '28px',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            borderRadius: '4px',
-            color: bottomPanelVisible ? 'var(--accent-primary)' : 'var(--text-secondary)',
-          }}
-        >
-          <PanelBottom size={16} />
-        </button>
-
-        <div className="titlebar-divider" style={{ width: '1px', height: '20px', backgroundColor: 'var(--border-primary)', margin: '0 3px' }} />
-
-        {/* Window controls */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '2px' }}>
+            {vibeMenuOpen && (
+              <div className="vibe-popover animate-fadeIn" role="menu" aria-label="Choose IDE Theme">
+                <div className="vibe-popover-header">
+                  <span>Workspace Vibe</span>
+                  <small>{THEME_DEFINITIONS.length} themes</small>
+                </div>
+                <div className="vibe-popover-list">
+                  {THEME_DEFINITIONS.map((def) => {
+                    const selected = def.id === theme;
+                    return (
+                      <button
+                        key={def.id}
+                        type="button"
+                        role="menuitemradio"
+                        aria-checked={selected}
+                        className={`vibe-option ${selected ? 'is-selected' : ''}`}
+                        onClick={() => {
+                          setTheme(def.id);
+                          setVibeMenuOpen(false);
+                          notificationService.info(`Theme: ${def.name}`);
+                        }}
+                      >
+                        <span className="vibe-swatches">
+                          {def.swatches.map((color, idx) => (
+                            <span key={idx} style={{ backgroundColor: color }} />
+                          ))}
+                        </span>
+                        <span className="vibe-copy">
+                          <strong>{def.name}</strong>
+                          <small>{def.note}</small>
+                        </span>
+                        {selected && <Check size={13} style={{ color: 'var(--accent-bright)' }} />}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
           <button
+            type="button"
+            onClick={toggleSidebar}
+            title="Toggle Primary Sidebar (Ctrl+B)"
+            className={`titlebar-icon-btn ${sidebarVisible ? 'is-active' : ''}`}
+          >
+            <SidebarIcon size={15} />
+          </button>
+          <button
+            type="button"
+            onClick={toggleBottomPanel}
+            title="Toggle Bottom Panel (Ctrl+`)"
+            className={`titlebar-icon-btn ${bottomPanelVisible ? 'is-active' : ''}`}
+          >
+            <PanelBottom size={15} />
+          </button>
+          <button
+            type="button"
+            onClick={toggleHardwareHud}
+            title="Toggle Silicon Telemetry HUD"
+            className={`titlebar-icon-btn ${hardwareHudVisible ? 'is-active' : ''}`}
+          >
+            <PanelRight size={15} />
+          </button>
+        </div>
+
+        <div className="titlebar-divider" />
+
+        {/* Window Controls */}
+        <div className="titlebar-window-controls">
+          <button
+            type="button"
             onClick={() => (window as any).ideBackend?.windowMinimize?.()}
-            style={{ padding: '6px 8px', height: '30px', width: '36px', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-secondary)', borderRadius: '4px' }}
+            className="titlebar-win-btn"
             title="Minimize"
           >
             <Minus size={14} />
           </button>
           <button
+            type="button"
             onClick={() => (window as any).ideBackend?.windowMaximize?.()}
-            style={{ padding: '6px 8px', height: '30px', width: '36px', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-secondary)', borderRadius: '4px' }}
+            className="titlebar-win-btn"
             title="Maximize"
           >
-            <Square size={13} />
+            <Square size={12} />
           </button>
           <button
+            type="button"
             onClick={() => (window as any).ideBackend?.windowClose?.()}
-            style={{ padding: '6px 8px', height: '30px', width: '36px', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-secondary)', borderRadius: '4px' }}
+            className="titlebar-win-btn is-close"
             title="Close"
           >
-            <X size={15} />
+            <X size={14.5} />
           </button>
         </div>
       </div>
-    </div>
+    </header>
   );
 };

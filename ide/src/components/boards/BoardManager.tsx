@@ -5,6 +5,8 @@ import { useEditorStore } from '../../stores/editorStore';
 import { Cpu, CheckCircle2, Sparkles, RotateCcw, FolderPlus } from 'lucide-react';
 import { notificationService } from '../../services/notificationService';
 import { SidebarViewHeader } from '../common/SidebarViewHeader';
+import { BOARD_CATALOG, resolveBoardEntry } from './boardCatalog';
+import { BoardModelSvg } from './BoardModelSvg';
 
 export const BoardManager: React.FC = () => {
   const { boardConfig, setBoardConfig, convertInoSketch, restoreOriginalFirmware, projectName } = useProjectStore();
@@ -30,18 +32,8 @@ export const BoardManager: React.FC = () => {
       ? boardConfig.port
       : '';
 
-  const boards = [
-    { name: 'ESP32 Dev Module', platform: 'Espressif 32', framework: 'Arduino', env: 'esp32dev' },
-    { name: 'ESP32-S3 DevKitC-1', platform: 'Espressif 32', framework: 'Arduino', env: 'esp32-s3-devkitc-1' },
-    { name: 'Arduino Uno (ATmega328P)', platform: 'Atmel AVR', framework: 'Arduino', env: 'uno' },
-    { name: 'Arduino Nano (ATmega328P)', platform: 'Atmel AVR', framework: 'Arduino', env: 'nanoatmega328' },
-    { name: 'Arduino Mega 2560', platform: 'Atmel AVR', framework: 'Arduino', env: 'megaatmega2560' },
-    { name: 'NodeMCU-32S', platform: 'Espressif 32', framework: 'Arduino', env: 'nodemcu32s' },
-    { name: 'ESP32-C3 DevKitM-1', platform: 'Espressif 32', framework: 'Arduino', env: 'esp32c3' },
-    { name: 'Raspberry Pi Pico (RP2040)', platform: 'Raspberry Pi RP2040', framework: 'Arduino', env: 'pico' },
-    { name: 'Arduino Nano RP2040 Connect', platform: 'Raspberry Pi RP2040', framework: 'Arduino', env: 'nanorp2040connect' },
-    { name: 'STM32 BluePill (F103C8)', platform: 'ST STM32', framework: 'Arduino', env: 'bluepill_f103c8' },
-  ];
+  const boards = BOARD_CATALOG;
+  const activeBoardSpec = resolveBoardEntry(boardConfig.board, boardConfig.environment);
 
   const uploadSpeeds = [115200, 230400, 460800, 921600];
   const uploadProtocols = ['esptool', 'stlink', 'jlink', 'arduino', 'dfu'];
@@ -108,7 +100,34 @@ export const BoardManager: React.FC = () => {
   return (
     <div className="sidebar-panel-shell">
       <SidebarViewHeader title="BOARD MANAGER" badge={boardConfig.environment} />
-      <div className="sidebar-panel-scroll" style={{ padding: '12px', gap: '16px' }}>
+      <div className="sidebar-panel-scroll" style={{ padding: '12px', gap: '14px' }}>
+      <div className="sidebar-card" style={{ gap: '8px' }}>
+        <div className="sidebar-card-title">
+          <Cpu size={14} style={{ color: 'var(--accent-bright)' }} />
+          <span>{boardConfig.board}</span>
+        </div>
+        <div className="hud-chip-stage" style={{ padding: '4px' }}>
+          <BoardModelSvg
+            board={activeBoardSpec}
+            isConnected={connection.isConnected}
+            className="hud-chip-svg"
+          />
+        </div>
+        <div className="sidebar-kv-list">
+          <div className="sidebar-kv-row">
+            <span>Silicon</span>
+            <strong>{activeBoardSpec.chipLabel} · {activeBoardSpec.clock}</strong>
+          </div>
+          <div className="sidebar-kv-row">
+            <span>Memory</span>
+            <strong>Flash {activeBoardSpec.flashSpec} · RAM {activeBoardSpec.ramSpec}</strong>
+          </div>
+          <div className="sidebar-kv-row">
+            <span>Port &amp; Baud</span>
+            <strong>{selectedPort || 'Auto'} · {boardConfig.uploadSpeed}</strong>
+          </div>
+        </div>
+      </div>
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
         <div>
@@ -224,9 +243,9 @@ export const BoardManager: React.FC = () => {
           display: 'flex',
           alignItems: 'center',
           gap: '6px',
-          padding: '8px',
-          backgroundColor: 'rgba(76, 175, 80, 0.1)',
-          border: '1px solid rgba(76, 175, 80, 0.3)',
+          padding: '8px 10px',
+          backgroundColor: 'color-mix(in srgb, var(--success) 10%, transparent)',
+          border: '1px solid color-mix(in srgb, var(--success) 32%, transparent)',
           borderRadius: 'var(--radius-small)',
           fontSize: '11px',
           color: 'var(--success)',

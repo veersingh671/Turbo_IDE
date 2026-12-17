@@ -51,22 +51,27 @@ export const BuildMonitor: React.FC = () => {
           </span>
           <span
             style={{
-              fontSize: '11px',
-              padding: '2px 6px',
-              borderRadius: '3px',
+              fontSize: '10.5px',
+              padding: '2px 8px',
+              borderRadius: '999px',
               backgroundColor:
                 buildProgress.status === 'success'
-                  ? 'rgba(76, 175, 80, 0.2)'
+                  ? 'color-mix(in srgb, var(--success) 16%, transparent)'
+                  : buildProgress.status === 'failed'
+                  ? 'color-mix(in srgb, var(--error) 16%, transparent)'
                   : buildProgress.status === 'building'
-                  ? 'rgba(0, 122, 204, 0.2)'
+                  ? 'color-mix(in srgb, var(--accent-bright) 16%, transparent)'
                   : 'var(--bg-hover)',
               color:
                 buildProgress.status === 'success'
                   ? 'var(--success)'
+                  : buildProgress.status === 'failed'
+                  ? 'var(--error)'
                   : buildProgress.status === 'building'
-                  ? 'var(--accent-primary)'
+                  ? 'var(--accent-bright)'
                   : 'var(--text-secondary)',
-              fontWeight: 500,
+              fontWeight: 600,
+              letterSpacing: '0.03em',
             }}
           >
             {buildProgress.status.toUpperCase()}

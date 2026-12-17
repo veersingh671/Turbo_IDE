@@ -2,32 +2,61 @@ import { BuildFailureExplanation } from '../types/project';
 import { ProblemItem } from '../types/editor';
 
 const stripAnsi = (value: string) => value.replace(/\u001b\[[0-9;]*m/g, '');
+const stripStreamPrefixes = (value: string) =>
+  value
+    .split(/\r?\n/)
+    .map((line) => line.replace(/^\s*(?:\[stderr\]\s*)+/i, ''))
+    .join('\n');
+
+export const toWorkspaceRelativePath = (filePath: string, workspacePath?: string): string => {
+  const clean = filePath.trim().replace(/\\/g, '/').replace(/\/{2,}/g, '/').replace(/^\.\//, '');
+  if (!workspacePath) return clean;
+  const normRoot = workspacePath
+    .trim()
+    .replace(/\\/g, '/')
+    .replace(/\/{2,}/g, '/')
+    .replace(/\/+$/, '')
+    .toLowerCase();
+  if (normRoot && clean.toLowerCase().startsWith(`${normRoot}/`)) {
+    return clean.slice(normRoot.length + 1);
+  }
+  return clean;
+};
+
+export const doesProblemMatchFile = (
+  problemFile: string,
+  editorFilePath: string,
+  workspacePath?: string
+): boolean => {
+  const normProb = toWorkspaceRelativePath(problemFile, workspacePath).toLowerCase();
+  const normEditor = toWorkspaceRelativePath(editorFilePath, workspacePath).toLowerCase();
+  if (!normProb || !normEditor) return false;
+  if (normProb === normEditor) return true;
+  if (normProb.endsWith(`/${normEditor}`) || normEditor.endsWith(`/${normProb}`)) return true;
+  return false;
+};
 
 export const parseBuildProblems = (
   logs: string[],
   error?: string,
   workspacePath?: string
 ): ProblemItem[] => {
-  const output = stripAnsi(`${logs.join('\n')}\n${error || ''}`);
+  const output = stripStreamPrefixes(stripAnsi(`${logs.join('\n')}\n${error || ''}`));
   const lines = output.split(/\r?\n/);
   const problems: ProblemItem[] = [];
   const seen = new Set<string>();
-  const normRoot = workspacePath ? workspacePath.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase() : '';
 
   for (const line of lines) {
     const match = line.match(
-      /^\s*((?:[A-Za-z]:)?[^:\r\n]+):(\d+):(\d+):\s*(fatal error|error|warning|note):\s*(.+)$/i
+      /^\s*((?:[A-Za-z]:)?[^:\r\n]+):(\d+):(?:(\d+):)?\s*(fatal error|error|warning|note):\s*(.+)$/i
     );
     if (!match) continue;
     const rawKind = match[4].toLowerCase();
     if (rawKind === 'note') continue;
 
-    let file = match[1].trim().replace(/\\/g, '/');
-    if (normRoot && file.toLowerCase().startsWith(`${normRoot}/`)) {
-      file = file.slice(normRoot.length + 1);
-    }
+    const file = toWorkspaceRelativePath(match[1], workspacePath);
     const lineNumber = parseInt(match[2], 10) || 1;
-    const column = parseInt(match[3], 10) || 1;
+    const column = match[3] ? parseInt(match[3], 10) || 1 : 1;
     const message = match[5].trim();
     const severity: ProblemItem['severity'] = rawKind.includes('error') ? 'error' : 'warning';
 
@@ -54,9 +83,9 @@ export const explainBuildFailure = (
   logs: string[],
   error?: string
 ): BuildFailureExplanation => {
-  const output = stripAnsi(`${logs.join('\n')}\n${error || ''}`);
+  const output = stripStreamPrefixes(stripAnsi(`${logs.join('\n')}\n${error || ''}`));
   const firstCompilerError = output.match(
-    /(?:^|\n)\s*(.+?):(\d+):(\d+):\s*(?:fatal )?error:\s*(.+)/i
+    /(?:^|\n)\s*(.+?):(\d+):(?:(\d+):)?\s*(?:fatal )?error:\s*(.+)/i
   );
   const location = firstCompilerError
     ? `${firstCompilerError[1]}:${firstCompilerError[2]}`

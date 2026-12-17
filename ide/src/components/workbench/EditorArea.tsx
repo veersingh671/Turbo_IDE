@@ -3,16 +3,37 @@ import { EditorTabs } from '../editor/EditorTabs';
 import { CodeEditor } from '../editor/CodeEditor';
 import { useEditorStore } from '../../stores/editorStore';
 import { useAppStore } from '../../stores/appStore';
-import { ChevronRight, Sparkles, Cpu } from 'lucide-react';
+import { useProjectStore } from '../../stores/projectStore';
+import { usePanelStore } from '../../stores/panelStore';
+import { doesProblemMatchFile } from '../../utils/buildFailureExplainer';
+import { AlertCircle, AlertTriangle, ChevronRight, Cpu, HardDrive, Sparkles } from 'lucide-react';
 import { SketchOverview } from '../explorer/SketchOverview';
 import { FileLanguageIcon } from '../explorer/FileLanguageIcon';
 
 export const EditorArea: React.FC = () => {
-  const { activeFilePath } = useEditorStore();
-  const { setInoConverterModalOpen } = useAppStore();
+  const { activeFilePath, problems } = useEditorStore();
+  const { setInoConverterModalOpen, setBottomPanelVisible } = useAppStore();
+  const { projectPath, buildProgress } = useProjectStore();
+  const { setActiveTab } = usePanelStore();
+
   const parts = activeFilePath ? activeFilePath.replace(/\\/g, '/').split('/').filter(Boolean) : [];
   const isIno = activeFilePath ? /\.ino$/i.test(activeFilePath) : false;
   const isSketchOverview = activeFilePath === 'virtual://sketch-overview';
+
+  const fileProblems = activeFilePath
+    ? problems.filter((p) => doesProblemMatchFile(p.file, activeFilePath, projectPath))
+    : [];
+  const fileErrors = fileProblems.filter((p) => p.severity === 'error').length;
+  const fileWarnings = fileProblems.filter((p) => p.severity === 'warning').length;
+
+  const ramPct =
+    buildProgress.ramUsageBytes && buildProgress.ramMaxBytes
+      ? Math.min(100, Math.round((buildProgress.ramUsageBytes / buildProgress.ramMaxBytes) * 100))
+      : null;
+  const flashPct =
+    buildProgress.flashUsageBytes && buildProgress.flashMaxBytes
+      ? Math.min(100, Math.round((buildProgress.flashUsageBytes / buildProgress.flashMaxBytes) * 100))
+      : null;
 
   return (
     <div
@@ -31,8 +52,8 @@ export const EditorArea: React.FC = () => {
       {isIno && !isSketchOverview && (
         <div
           style={{
-            backgroundColor: 'rgba(0, 191, 165, 0.12)',
-            borderBottom: '1px solid rgba(0, 191, 165, 0.25)',
+            backgroundColor: 'color-mix(in srgb, var(--accent-secondary) 12%, transparent)',
+            borderBottom: '1px solid color-mix(in srgb, var(--accent-secondary) 28%, transparent)',
             padding: '8px 16px',
             display: 'flex',
             alignItems: 'center',
@@ -43,65 +64,111 @@ export const EditorArea: React.FC = () => {
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <Sparkles size={16} color="#00bfa5" />
+            <Sparkles size={16} style={{ color: 'var(--accent-secondary)' }} />
             <span>
               <strong>Arduino Sketch (.ino) detected:</strong> Convert to auto-resolve libraries, generate C++ headers, and compile.
             </span>
           </div>
           <button
+            type="button"
             onClick={() => setInoConverterModalOpen(true, activeFilePath || undefined)}
             style={{
-              backgroundColor: '#00bfa5',
-              color: '#fff',
+              backgroundColor: 'var(--accent-secondary)',
+              color: '#061a17',
               border: 'none',
-              borderRadius: '5px',
+              borderRadius: '7px',
               padding: '5px 14px',
               fontSize: '12px',
-              fontWeight: 600,
+              fontWeight: 700,
               cursor: 'pointer',
               display: 'flex',
               alignItems: 'center',
               gap: '6px',
-              boxShadow: '0 2px 6px rgba(0, 191, 165, 0.3)',
             }}
           >
             <Cpu size={14} />
-            Convert Sketch & Add Libraries
+            Convert Sketch &amp; Add Libraries
           </button>
         </div>
       )}
 
       {activeFilePath && !isSketchOverview && (
-        <div
-          style={{
-            height: '26px',
-            flexShrink: 0,
-            display: 'flex',
-            alignItems: 'center',
-            gap: '4px',
-            padding: '0 14px',
-            borderBottom: '1px solid rgba(128, 128, 128, 0.1)',
-            backgroundColor: 'var(--bg-main)',
-            color: 'var(--text-muted)',
-            fontSize: '12px',
-            overflow: 'hidden',
-          }}
-        >
-          {parts.map((part, index) => (
-            <React.Fragment key={`${part}-${index}`}>
-              {index > 0 && <ChevronRight size={12} strokeWidth={1.5} />}
-              {index === parts.length - 1 ? (
-                <span style={{ display: 'flex', alignItems: 'center', gap: '6px', color: 'var(--text-secondary)' }}>
-                  <FileLanguageIcon fileName={part} size={14} />
-                  {part}
+        <div className="editor-telemetry-strip">
+          <div className="editor-breadcrumbs">
+            {parts.map((part, index) => (
+              <React.Fragment key={`${part}-${index}`}>
+                {index > 0 && <ChevronRight size={12} strokeWidth={1.6} style={{ opacity: 0.55 }} />}
+                {index === parts.length - 1 ? (
+                  <span className="editor-breadcrumb-file">
+                    <FileLanguageIcon fileName={part} size={13.5} />
+                    {part}
+                  </span>
+                ) : (
+                  <span className="editor-breadcrumb-dir">{part}</span>
+                )}
+              </React.Fragment>
+            ))}
+          </div>
+
+          <div className="editor-telemetry-pills">
+            {(fileErrors > 0 || fileWarnings > 0) && (
+              <button
+                type="button"
+                className={`editor-telemetry-pill ${fileErrors > 0 ? 'is-error' : 'is-warning'}`}
+                onClick={() => {
+                  setActiveTab('problems');
+                  setBottomPanelVisible(true);
+                }}
+                title="View problems for this file"
+              >
+                {fileErrors > 0 ? <AlertCircle size={12} /> : <AlertTriangle size={12} />}
+                <span>
+                  {fileErrors > 0 ? `${fileErrors} error${fileErrors > 1 ? 's' : ''}` : ''}
+                  {fileErrors > 0 && fileWarnings > 0 ? ' · ' : ''}
+                  {fileWarnings > 0 ? `${fileWarnings} warn` : ''}
                 </span>
-              ) : (
-                <span style={{ whiteSpace: 'nowrap' }}>{part}</span>
-              )}
-            </React.Fragment>
-          ))}
+              </button>
+            )}
+
+            {ramPct !== null && (
+              <button
+                type="button"
+                className="editor-telemetry-pill"
+                onClick={() => {
+                  setActiveTab('build');
+                  setBottomPanelVisible(true);
+                }}
+                title={`RAM Usage: ${ramPct}%`}
+              >
+                <Cpu size={11.5} style={{ color: 'var(--accent-secondary)' }} />
+                <span>RAM {ramPct}%</span>
+                <span className="editor-mini-meter">
+                  <span style={{ width: `${ramPct}%`, background: 'var(--accent-secondary)' }} />
+                </span>
+              </button>
+            )}
+
+            {flashPct !== null && (
+              <button
+                type="button"
+                className="editor-telemetry-pill"
+                onClick={() => {
+                  setActiveTab('build');
+                  setBottomPanelVisible(true);
+                }}
+                title={`Flash Usage: ${flashPct}%`}
+              >
+                <HardDrive size={11.5} style={{ color: 'var(--accent-bright)' }} />
+                <span>Flash {flashPct}%</span>
+                <span className="editor-mini-meter">
+                  <span style={{ width: `${flashPct}%`, background: 'var(--accent-bright)' }} />
+                </span>
+              </button>
+            )}
+          </div>
         </div>
       )}
+
       <div style={{ flex: 1, minHeight: 0, position: 'relative' }}>
         {isSketchOverview ? <SketchOverview filePath={activeFilePath} /> : <CodeEditor />}
       </div>

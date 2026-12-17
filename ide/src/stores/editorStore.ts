@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { EditorFile, CursorPosition, ProblemItem } from '../types/editor';
 import { getFileLanguage } from '../utils/fileLanguage';
 import { useSettingsStore } from './settingsStore';
+import { doesProblemMatchFile } from '../utils/buildFailureExplainer';
 
 const autoSaveTimers = new Map<string, number>();
 
@@ -11,7 +12,7 @@ interface EditorStore {
   cursorPosition: CursorPosition;
   problems: ProblemItem[];
   openFile: (file: Omit<EditorFile, 'isDirty'> & { isDirty?: boolean }) => void;
-  openFileFromDisk: (filePath: string, options?: { forceReload?: boolean }) => Promise<void>;
+  openFileFromDisk: (filePath: string, options?: { forceReload?: boolean; workspacePath?: string }) => Promise<void>;
   reloadOpenFilesFromDisk: () => Promise<void>;
   hydrateWorkspaceFiles: () => Promise<void>;
   closeFile: (path: string) => void;
@@ -102,10 +103,10 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
     }
   },
 
-  openFileFromDisk: async (filePath: string, options?: { forceReload?: boolean }) => {
+  openFileFromDisk: async (filePath: string, options?: { forceReload?: boolean; workspacePath?: string }) => {
     const normalizedTarget = filePath.replace(/\\/g, '/');
-    const existing = get().openFiles.find(
-      (f) => f.path.replace(/\\/g, '/') === normalizedTarget
+    const existing = get().openFiles.find((f) =>
+      doesProblemMatchFile(normalizedTarget, f.path, options?.workspacePath)
     );
     if (existing && !existing.isPlaceholder && !options?.forceReload) {
       set({ activeFilePath: existing.path });

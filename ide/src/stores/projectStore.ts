@@ -294,6 +294,46 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
       }));
     });
 
+    const recordBuildFailure = (errText: string, stageLabel: string) => {
+      const workspaceRoot = get().projectPath;
+      let firstProblem: { file: string; line: number; column: number } | undefined;
+
+      set((state) => {
+        const logs = [...state.buildProgress.logs, errText];
+        const parsedProblems = parseBuildProblems(logs, errText, workspaceRoot);
+        useEditorStore.getState().setProblems(parsedProblems);
+        firstProblem =
+          parsedProblems.find((p) => p.severity === 'error' && !/^[A-Za-z]:\//.test(p.file) && !p.file.startsWith('/')) ||
+          parsedProblems.find((p) => p.severity === 'error') ||
+          parsedProblems[0];
+        return {
+          buildProgress: {
+            ...state.buildProgress,
+            status: 'failed',
+            stage: stageLabel,
+            logs,
+            failureExplanation: explainBuildFailure(logs, errText),
+          },
+        };
+      });
+
+      if (firstProblem) {
+        const target = firstProblem;
+        void useEditorStore
+          .getState()
+          .openFileFromDisk(target.file, { workspacePath: workspaceRoot })
+          .then(() => {
+            window.setTimeout(() => {
+              window.dispatchEvent(
+                new CustomEvent('editor:reveal-line', {
+                  detail: { line: target.line, column: target.column },
+                })
+              );
+            }, 60);
+          });
+      }
+    };
+
     try {
       const res = await ide.buildProject(get().boardConfig.environment);
       if (res && res.success) {
@@ -313,36 +353,10 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
           },
         }));
       } else {
-        const failureMsg = res?.error || 'Build failed';
-        set((state) => {
-          const logs = [...state.buildProgress.logs, failureMsg];
-          useEditorStore.getState().setProblems(parseBuildProblems(logs, failureMsg, get().projectPath));
-          return {
-            buildProgress: {
-              ...state.buildProgress,
-              status: 'failed',
-              stage: 'Build Failed',
-              logs,
-              failureExplanation: explainBuildFailure(logs, failureMsg),
-            },
-          };
-        });
+        recordBuildFailure(res?.error || 'Build failed', 'Build Failed');
       }
     } catch (e: any) {
-      const errMsg = e.message || String(e);
-      set((state) => {
-        const logs = [...state.buildProgress.logs, errMsg];
-        useEditorStore.getState().setProblems(parseBuildProblems(logs, errMsg, get().projectPath));
-        return {
-          buildProgress: {
-            ...state.buildProgress,
-            status: 'failed',
-            stage: 'Build Error',
-            logs,
-            failureExplanation: explainBuildFailure(logs, errMsg),
-          },
-        };
-      });
+      recordBuildFailure(e.message || String(e), 'Build Error');
     } finally {
       if (unsubLog) unsubLog();
       if (unsubProgress) unsubProgress();
@@ -485,6 +499,7 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
     if (ide && ide.cleanProject) {
       await ide.cleanProject();
     }
+    useEditorStore.getState().clearProblems();
     set(() => ({
       buildProgress: {
         status: 'idle',

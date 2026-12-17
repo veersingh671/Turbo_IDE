@@ -1,15 +1,15 @@
 :root {
-  /* Layout Dimensions - Systematic VS Code-aligned workbench metrics */
-  --activity-width: 48px;
+  /* Layout Dimensions */
+  --activity-width: 52px;
   --sidebar-width: 280px;
   --sidebar-min-width: 200px;
   --sidebar-max-width: 540px;
 
-  --titlebar-height: 42px;
-  --sidebar-header-height: 35px;
-  --explorer-section-height: 24px;
-  --editor-tabs-height: 36px;
-  --statusbar-height: 24px;
+  --titlebar-height: 44px;
+  --sidebar-header-height: 36px;
+  --explorer-section-height: 25px;
+  --editor-tabs-height: 38px;
+  --statusbar-height: 26px;
 
   --panel-default-height: 260px;
   --panel-min-height: 120px;
@@ -24,16 +24,16 @@
   --ui-font-size-xl: 19px;
 
   /* Item and control heights */
-  --row-height-tree: 22px;
-  --row-height-list: 24px;
-  --input-height: 28px;
-  --button-height: 28px;
+  --row-height-tree: 23px;
+  --row-height-list: 25px;
+  --input-height: 29px;
+  --button-height: 29px;
 
   /* Borders and corners */
   --border-width: 1px;
-  --radius-small: 6px;
-  --radius-medium: 10px;
-  --radius-large: 14px;
+  --radius-small: 7px;
+  --radius-medium: 11px;
+  --radius-large: 16px;
 
   /* Spacing */
   --space-1: 4px;
@@ -46,6 +46,8 @@
   /* Font Families */
   --font-ui: 'Segoe UI', -apple-system, BlinkMacSystemFont, Arial, sans-serif;
   --font-code: 'Cascadia Code', 'Cascadia Mono', Consolas, 'Courier New', monospace;
-  --shadow-panel: 0 18px 50px rgba(0, 0, 0, 0.18);
-  --accent-glow: rgba(0, 120, 212, 0.24);
+  --shadow-panel: 0 18px 50px rgba(0, 0, 0, 0.24);
+  --accent-bright: var(--accent-primary);
+  --accent-secondary: #34d399;
+  --accent-glow: rgba(34, 211, 238, 0.22);
 }

@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { useAppStore } from '../../stores/appStore';
 import { useGitStore } from '../../stores/gitStore';
+import { useDeviceStore } from '../../stores/deviceStore';
 import { ActivityView } from '../../types/workbench';
 import { useAccountStore } from '../../stores/accountStore';
 
@@ -26,6 +27,7 @@ interface ActivityItem {
 export const ActivityBar: React.FC = () => {
   const { activeView, setActiveView, sidebarVisible, setSettingsModalOpen } = useAppStore();
   const { staged, unstaged, untracked } = useGitStore();
+  const isSerialConnected = useDeviceStore((state) => state.connection.isConnected);
   const { connected, account, refresh: refreshAccount } = useAccountStore();
   const gitBadgeCount = staged.length + unstaged.length + untracked.length;
 
@@ -34,18 +36,18 @@ export const ActivityBar: React.FC = () => {
   }, [refreshAccount]);
 
   const coreItems: ActivityItem[] = [
-    { id: 'explorer', label: 'Explorer (Ctrl+Shift+E)', icon: <Files size={22} strokeWidth={1.65} /> },
-    { id: 'search', label: 'Search (Ctrl+Shift+F)', icon: <Search size={22} strokeWidth={1.65} /> },
-    { id: 'git', label: 'Source Control (Ctrl+Shift+G)', icon: <GitBranch size={22} strokeWidth={1.65} /> },
-    { id: 'debug', label: 'Run and Debug (Ctrl+Shift+D)', icon: <Bug size={22} strokeWidth={1.65} /> },
-    { id: 'extensions', label: 'Extensions (Ctrl+Shift+X)', icon: <Blocks size={22} strokeWidth={1.65} /> },
+    { id: 'explorer', label: 'Explorer (Ctrl+Shift+E)', icon: <Files size={20} strokeWidth={1.7} /> },
+    { id: 'search', label: 'Search (Ctrl+Shift+F)', icon: <Search size={20} strokeWidth={1.7} /> },
+    { id: 'git', label: 'Source Control (Ctrl+Shift+G)', icon: <GitBranch size={20} strokeWidth={1.7} /> },
+    { id: 'debug', label: 'Run and Debug (Ctrl+Shift+D)', icon: <Bug size={20} strokeWidth={1.7} /> },
+    { id: 'extensions', label: 'Extensions (Ctrl+Shift+X)', icon: <Blocks size={20} strokeWidth={1.7} /> },
   ];
 
   const hardwareItems: ActivityItem[] = [
-    { id: 'boards', label: 'Board Manager', icon: <CircuitBoard size={21} strokeWidth={1.65} /> },
-    { id: 'libraries', label: 'Library Manager', icon: <Library size={21} strokeWidth={1.65} /> },
-    { id: 'devices', label: 'Serial & Peripheral Devices', icon: <RadioTower size={21} strokeWidth={1.65} /> },
-    { id: 'rtos', label: 'FreeRTOS Dual-Core Studio', icon: <Cpu size={21} strokeWidth={1.65} /> },
+    { id: 'boards', label: 'Board Manager', icon: <CircuitBoard size={19} strokeWidth={1.7} /> },
+    { id: 'libraries', label: 'Library Manager', icon: <Library size={19} strokeWidth={1.7} /> },
+    { id: 'devices', label: 'Serial & Peripheral Devices', icon: <RadioTower size={19} strokeWidth={1.7} /> },
+    { id: 'rtos', label: 'FreeRTOS Dual-Core Studio', icon: <Cpu size={19} strokeWidth={1.7} /> },
   ];
 
   const renderActivityButton = (item: ActivityItem, extraClass = '') => {
@@ -67,26 +69,27 @@ export const ActivityBar: React.FC = () => {
             {gitBadgeCount > 99 ? '99+' : gitBadgeCount}
           </span>
         )}
+        {item.id === 'devices' && isSerialConnected && (
+          <span className="activity-live-dot" title="Serial port connected" />
+        )}
       </button>
     );
   };
 
   return (
     <nav className="activity-bar" aria-label="Activity Bar">
-      {/* Top workspace & embedded tool groups */}
       <div className="activity-primary">
         <div className="activity-group activity-workspace-group" aria-label="Workspace tools">
+          <span className="activity-group-tag is-muted">DEV</span>
           {coreItems.map((item) => renderActivityButton(item))}
         </div>
 
-        <div className="activity-divider" role="separator" />
-
-        <div className="activity-group activity-embedded-group" aria-label="Embedded tools">
+        <div className="activity-embedded-pill" aria-label="Hardware Studio">
+          <span className="activity-group-tag">IOT</span>
           {hardwareItems.map((item) => renderActivityButton(item, 'activity-hardware-item'))}
         </div>
       </div>
 
-      {/* Bottom Account & Settings icons */}
       <div className="activity-secondary">
         <button
           type="button"
@@ -110,14 +113,14 @@ export const ActivityBar: React.FC = () => {
               src={account.avatarUrl}
               alt={account.login}
               style={{
-                width: '24px',
-                height: '24px',
+                width: '22px',
+                height: '22px',
                 borderRadius: '50%',
                 border: '1px solid var(--border-primary)',
               }}
             />
           ) : (
-            <UserCircle2 size={22} strokeWidth={1.65} />
+            <UserCircle2 size={20} strokeWidth={1.7} />
           )}
         </button>
 
@@ -128,7 +131,7 @@ export const ActivityBar: React.FC = () => {
           aria-label="Settings"
           className="activity-item activity-settings"
         >
-          <Settings size={22} strokeWidth={1.65} />
+          <Settings size={20} strokeWidth={1.7} />
         </button>
       </div>
     </nav>

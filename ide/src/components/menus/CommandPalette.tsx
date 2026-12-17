@@ -66,22 +66,23 @@ export const CommandPalette: React.FC = () => {
         left: 0,
         width: '100vw',
         height: '100vh',
-        backgroundColor: 'rgba(0, 0, 0, 0.5)',
+        backgroundColor: 'rgba(4, 6, 10, 0.78)',
         zIndex: 9999,
         display: 'flex',
         justifyContent: 'center',
-        paddingTop: '60px',
+        alignItems: 'flex-start',
+        paddingTop: '68px',
       }}
       onClick={() => setCommandPaletteOpen(false)}
     >
       <div
         style={{
-          width: '640px',
+          width: 'min(640px, calc(100vw - 32px))',
           maxHeight: '460px',
-          backgroundColor: 'var(--bg-sidebar)',
+          backgroundColor: 'var(--bg-panel)',
           border: '1px solid var(--border-primary)',
-          boxShadow: '0 12px 40px rgba(0, 0, 0, 0.6)',
-          borderRadius: 'var(--radius-medium)',
+          boxShadow: '0 24px 64px rgba(0, 0, 0, 0.6)',
+          borderRadius: '14px',
           display: 'flex',
           flexDirection: 'column',
           overflow: 'hidden',
@@ -89,24 +90,24 @@ export const CommandPalette: React.FC = () => {
         onClick={(e) => e.stopPropagation()}
         className="animate-fadeIn"
       >
-        {/* Search header */}
         <div
           style={{
             display: 'flex',
             alignItems: 'center',
-            padding: '10px 14px',
-            borderBottom: '1px solid var(--border-primary)',
+            padding: '12px 16px',
+            borderBottom: '1px solid var(--border-secondary)',
             gap: '10px',
+            backgroundColor: 'var(--bg-sidebar)',
           }}
         >
-          <Search size={18} color="var(--text-secondary)" />
+          <Search size={17} style={{ color: 'var(--accent-bright)' }} />
           <input
             ref={inputRef}
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={handleKeyDown}
-            placeholder="Type a command or search..."
+            placeholder="Type a command or search actions..."
             style={{
               flex: 1,
               backgroundColor: 'transparent',
@@ -116,12 +117,24 @@ export const CommandPalette: React.FC = () => {
               color: 'var(--text-primary)',
             }}
           />
+          <kbd
+            style={{
+              fontFamily: 'var(--font-ui)',
+              fontSize: '10.5px',
+              color: 'var(--text-muted)',
+              backgroundColor: 'var(--bg-main)',
+              border: '1px solid var(--border-secondary)',
+              borderRadius: '5px',
+              padding: '2px 6px',
+            }}
+          >
+            ESC
+          </kbd>
         </div>
 
-        {/* Command list */}
         <div style={{ flex: 1, overflowY: 'auto', padding: '6px' }}>
           {filteredCommands.length === 0 ? (
-            <div style={{ padding: '20px', textAlign: 'center', color: 'var(--text-muted)', fontSize: '13.5px' }}>
+            <div style={{ padding: '24px', textAlign: 'center', color: 'var(--text-muted)', fontSize: '13.5px' }}>
               No commands found matching "{query}"
             </div>
           ) : (
@@ -135,23 +148,32 @@ export const CommandPalette: React.FC = () => {
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'space-between',
-                    padding: '8px 14px',
-                    borderRadius: 'var(--radius-small)',
-                    backgroundColor: isSelected ? 'var(--bg-selected)' : 'transparent',
-                    color: isSelected ? '#ffffff' : 'var(--text-primary)',
+                    padding: '8px 12px',
+                    borderRadius: '8px',
+                    backgroundColor: isSelected
+                      ? 'color-mix(in srgb, var(--accent-bright) 15%, var(--bg-selected))'
+                      : 'transparent',
+                    border: isSelected
+                      ? '1px solid color-mix(in srgb, var(--accent-bright) 38%, transparent)'
+                      : '1px solid transparent',
+                    color: 'var(--text-primary)',
                     cursor: 'pointer',
-                    fontSize: '13.5px',
+                    fontSize: '13px',
                   }}
                   onMouseEnter={() => setSelectedIndex(idx)}
                 >
                   <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                     <span
                       style={{
-                        fontSize: '11.5px',
-                        color: isSelected ? 'rgba(255, 255, 255, 0.75)' : 'var(--text-muted)',
+                        fontSize: '10px',
+                        color: isSelected ? 'var(--accent-bright)' : 'var(--text-muted)',
+                        backgroundColor: 'var(--bg-main)',
+                        border: '1px solid var(--border-secondary)',
+                        borderRadius: '999px',
+                        padding: '1px 7px',
                         textTransform: 'uppercase',
                         fontWeight: 700,
-                        letterSpacing: '0.4px',
+                        letterSpacing: '0.05em',
                       }}
                     >
                       {cmd.category}
@@ -159,18 +181,20 @@ export const CommandPalette: React.FC = () => {
                     <span style={{ fontWeight: 500 }}>{cmd.title}</span>
                   </div>
                   {cmd.shortcut && (
-                    <span
+                    <kbd
                       style={{
-                        fontSize: '11.5px',
-                        color: isSelected ? 'rgba(255, 255, 255, 0.9)' : 'var(--text-muted)',
-                        backgroundColor: isSelected ? 'rgba(255, 255, 255, 0.18)' : 'var(--bg-hover)',
-                        padding: '3px 8px',
-                        borderRadius: '4px',
+                        fontFamily: 'var(--font-ui)',
+                        fontSize: '11px',
+                        color: 'var(--text-secondary)',
+                        backgroundColor: 'var(--bg-main)',
+                        border: '1px solid var(--border-secondary)',
+                        padding: '2px 7px',
+                        borderRadius: '5px',
                         fontWeight: 500,
                       }}
                     >
                       {cmd.shortcut}
-                    </span>
+                    </kbd>
                   )}
                 </div>
               );

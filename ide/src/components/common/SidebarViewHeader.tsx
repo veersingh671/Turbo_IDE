@@ -7,7 +7,7 @@ interface SidebarViewHeaderProps {
 }
 
 /**
- * Standard VS Code-style 35px view header bar used across all Primary Side Bar panels.
+ * Unified Primary Side Bar header bar with accent mark and optional count badge.
  */
 export const SidebarViewHeader: React.FC<SidebarViewHeaderProps> = ({
   title,
@@ -16,6 +16,7 @@ export const SidebarViewHeader: React.FC<SidebarViewHeaderProps> = ({
 }) => (
   <header className="sidebar-view-header">
     <div className="sidebar-view-header-title">
+      <span className="sidebar-view-header-pip" />
       <span>{title}</span>
       {badge !== undefined && badge !== '' && (
         <span className="sidebar-view-header-badge">{badge}</span>

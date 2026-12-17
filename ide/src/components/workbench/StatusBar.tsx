@@ -3,10 +3,11 @@ import {
   GitBranch,
   AlertCircle,
   AlertTriangle,
+  CheckCircle2,
   Cpu,
   Radio,
   FileCode,
-  Check,
+  Bug,
 } from 'lucide-react';
 import { useEditorStore } from '../../stores/editorStore';
 import { useProjectStore } from '../../stores/projectStore';
@@ -15,7 +16,6 @@ import { usePanelStore } from '../../stores/panelStore';
 import { useAppStore } from '../../stores/appStore';
 import { useGitStore } from '../../stores/gitStore';
 import { useDebugStore } from '../../stores/debugStore';
-import { notificationService } from '../../services/notificationService';
 
 export const StatusBar: React.FC = () => {
   const { cursorPosition, problems, activeFilePath, openFiles } = useEditorStore();
@@ -23,7 +23,7 @@ export const StatusBar: React.FC = () => {
   const { connection } = useDeviceStore();
   const { setActiveTab } = usePanelStore();
   const { setActiveView, setSidebarVisible, setBottomPanelVisible } = useAppStore();
-  const { branch, ahead, behind, isPushing, isPulling } = useGitStore();
+  const { branch, ahead, behind } = useGitStore();
   const { status: debugStatus, activeLocation } = useDebugStore();
 
   const errorCount = problems.filter((p) => p.severity === 'error').length;
@@ -32,130 +32,89 @@ export const StatusBar: React.FC = () => {
   const activeFile = openFiles.find((f) => f.path === activeFilePath);
   const language = activeFile?.language?.toUpperCase() || 'C++';
 
-  const itemStyle: React.CSSProperties = {
-    display: 'flex',
-    alignItems: 'center',
-    gap: '6px',
-    padding: '0 10px',
-    height: '100%',
-    cursor: 'pointer',
-    color: '#ffffff',
-    fontSize: '12px',
-    fontWeight: 500,
-    userSelect: 'none',
-    transition: 'background-color 150ms ease',
-  };
-
   return (
-    <div
-      className="statusbar-shell"
-      style={{
-        height: 'var(--statusbar-height, 26px)',
-        backgroundColor: 'var(--accent-active)',
-        color: '#ffffff',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        padding: '0 6px',
-        fontSize: '12px',
-        userSelect: 'none',
-        flexShrink: 0,
-        zIndex: 50,
-      }}
-    >
-      {/* Left items */}
-      <div style={{ display: 'flex', alignItems: 'center', height: '100%' }}>
-        {/* Git branch & sync indicator */}
-        <div
-          style={itemStyle}
+    <footer className="statusbar-shell">
+      <div className="statusbar-group">
+        <button
+          type="button"
+          className="statusbar-pill is-accent"
           onClick={() => {
             setActiveView('git');
             setSidebarVisible(true);
           }}
-          onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = 'var(--accent-hover)')}
-          onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = 'transparent')}
           title={`Git Branch: ${branch} (${ahead} ahead, ${behind} behind)`}
         >
-          <GitBranch size={14} />
+          <GitBranch size={12.5} />
           <span>{branch}</span>
           {(ahead > 0 || behind > 0) && (
-            <span style={{ fontSize: '11px', opacity: 0.95, fontWeight: 600 }}>
+            <span className="statusbar-sync">
               {ahead > 0 ? `↑${ahead}` : ''}
               {behind > 0 ? `↓${behind}` : ''}
             </span>
           )}
-        </div>
+        </button>
 
-        {/* Error / Warning count */}
-        <div
-          style={itemStyle}
+        <button
+          type="button"
+          className={`statusbar-pill ${errorCount > 0 ? 'is-error' : warningCount > 0 ? 'is-warning' : ''}`}
           onClick={() => {
             setActiveTab('problems');
             setBottomPanelVisible(true);
           }}
-          onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = 'var(--accent-hover)')}
-          onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = 'transparent')}
           title="Problems in workspace"
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '3px' }}>
-            <AlertCircle size={13} />
-            <span>{errorCount}</span>
-          </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '3px', marginLeft: '6px' }}>
-            <AlertTriangle size={13} />
-            <span>{warningCount}</span>
-          </div>
-        </div>
+          {errorCount === 0 && warningCount === 0 ? (
+            <>
+              <CheckCircle2 size={12.5} style={{ color: 'var(--success)' }} />
+              <span>0 Problems</span>
+            </>
+          ) : (
+            <>
+              <span className="statusbar-metric">
+                <AlertCircle size={12.5} style={{ color: errorCount > 0 ? 'var(--error)' : 'var(--text-muted)' }} />
+                <span>{errorCount}</span>
+              </span>
+              <span className="statusbar-metric">
+                <AlertTriangle size={12.5} style={{ color: warningCount > 0 ? 'var(--warning)' : 'var(--text-muted)' }} />
+                <span>{warningCount}</span>
+              </span>
+            </>
+          )}
+        </button>
 
-        {/* Board indicator */}
-        <div
-          style={itemStyle}
+        <button
+          type="button"
+          className="statusbar-pill"
           onClick={() => {
             setActiveView('boards');
             setSidebarVisible(true);
           }}
-          onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = 'var(--accent-hover)')}
-          onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = 'transparent')}
           title="Select Board"
         >
-          <Cpu size={14} />
+          <Cpu size={12.5} style={{ color: 'var(--accent-bright)' }} />
           <span>{boardConfig.board}</span>
-        </div>
+          <span className="statusbar-muted">· {boardConfig.environment}</span>
+        </button>
 
-        {/* Environment indicator */}
-        <div
-          style={itemStyle}
-          title="Turbo IDE Target Environment"
-          onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = 'var(--accent-hover)')}
-          onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = 'transparent')}
-        >
-          <span>env: {boardConfig.environment}</span>
-        </div>
-
-        {/* Serial Port & Baud */}
-        <div
-          style={itemStyle}
+        <button
+          type="button"
+          className={`statusbar-pill ${connection.isConnected ? 'is-live' : ''}`}
           onClick={() => {
             setActiveTab('serial');
             setBottomPanelVisible(true);
           }}
-          onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = 'var(--accent-hover)')}
-          onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = 'transparent')}
           title="Target Serial Port and Baud Rate"
         >
-          <Radio size={13} />
+          <Radio size={12.5} style={{ color: connection.isConnected ? 'var(--success)' : 'var(--text-muted)' }} />
           <span>
-            {connection.port ? `${connection.port} (${connection.baudRate} bps)` : 'No port selected'}
+            {connection.port ? `${connection.port} · ${connection.baudRate} bps` : 'No port selected'}
           </span>
-        </div>
+        </button>
 
-        {/* Active Debug Session Indicator */}
         {(debugStatus === 'paused' || debugStatus === 'running' || debugStatus === 'starting') && (
-          <div
-            style={{
-              ...itemStyle,
-              backgroundColor: debugStatus === 'paused' ? 'rgba(250, 204, 21, 0.22)' : 'rgba(34, 197, 94, 0.22)',
-            }}
+          <button
+            type="button"
+            className={`statusbar-pill ${debugStatus === 'paused' ? 'is-warning' : 'is-live'}`}
             onClick={() => {
               setActiveView('debug');
               setSidebarVisible(true);
@@ -164,60 +123,31 @@ export const StatusBar: React.FC = () => {
             }}
             title="Click to focus Run and Debug"
           >
+            <Bug size={12.5} />
             <span>
               {debugStatus === 'paused' && activeLocation
-                ? `Debug Paused (${activeLocation.file.split('/').pop()}:${activeLocation.line})`
+                ? `Paused (${activeLocation.file.split('/').pop()}:${activeLocation.line})`
                 : `Debug: ${debugStatus.toUpperCase()}`}
             </span>
-          </div>
+          </button>
         )}
       </div>
 
-      {/* Right items */}
-      <div style={{ display: 'flex', alignItems: 'center', height: '100%' }}>
-        {/* Cursor Position */}
-        <div
-          style={itemStyle}
-          title="Current Line & Column"
-          onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = 'var(--accent-hover)')}
-          onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = 'transparent')}
-        >
-          <span>
-            Ln {cursorPosition.lineNumber}, Col {cursorPosition.column}
-          </span>
-        </div>
-
-        {/* Encoding */}
-        <div
-          style={itemStyle}
-          title="File Encoding"
-          onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = 'var(--accent-hover)')}
-          onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = 'transparent')}
-        >
-          <span>UTF-8</span>
-        </div>
-
-        {/* Line Ending */}
-        <div
-          style={itemStyle}
-          title="Line Sequence"
-          onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = 'var(--accent-hover)')}
-          onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = 'transparent')}
-        >
-          <span>CRLF</span>
-        </div>
-
-        {/* Language */}
-        <div
-          style={itemStyle}
-          title="Select Language Mode"
-          onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = 'var(--accent-hover)')}
-          onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = 'transparent')}
-        >
-          <FileCode size={13} />
+      <div className="statusbar-group">
+        <span className="statusbar-item" title="Current Line & Column">
+          Ln {cursorPosition.lineNumber}, Col {cursorPosition.column}
+        </span>
+        <span className="statusbar-item" title="File Encoding">
+          UTF-8
+        </span>
+        <span className="statusbar-item" title="Line Sequence">
+          CRLF
+        </span>
+        <span className="statusbar-pill is-lang" title="Language Mode">
+          <FileCode size={12.5} style={{ color: 'var(--accent-bright)' }} />
           <span>{language}</span>
-        </div>
+        </span>
       </div>
-    </div>
+    </footer>
   );
 };
