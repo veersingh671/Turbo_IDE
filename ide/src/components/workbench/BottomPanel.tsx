@@ -33,14 +33,12 @@ export const BottomPanel: React.FC = () => {
     { id: 'build', label: 'BUILD MONITOR' },
   ];
 
-  const renderActiveTabContent = () => {
+  const renderNonTerminalTabContent = () => {
     switch (activeTab) {
       case 'problems':
         return <ProblemsPanel />;
       case 'output':
         return <OutputPanel />;
-      case 'terminal':
-        return <TerminalPanel />;
       case 'serial':
         return <SerialMonitor />;
       case 'plotter':
@@ -123,9 +121,12 @@ export const BottomPanel: React.FC = () => {
         </div>
       </div>
 
-      {/* Panel Content Area */}
+      {/* Panel Content Area: keep TerminalPanel mounted across tab switches so active PTY shells stay alive */}
       <div style={{ flex: 1, minHeight: 0, position: 'relative' }}>
-        {renderActiveTabContent()}
+        <div style={{ display: activeTab === 'terminal' ? 'block' : 'none', height: '100%', width: '100%' }}>
+          <TerminalPanel />
+        </div>
+        {activeTab !== 'terminal' && renderNonTerminalTabContent()}
       </div>
     </div>
   );

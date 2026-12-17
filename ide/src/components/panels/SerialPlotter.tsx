@@ -38,7 +38,7 @@ export const SerialPlotter: React.FC = () => {
       height,
       cursor: { show: true },
       scales: {
-        x: { time: true },
+        x: { time: false },
         y: { auto: true },
       },
       series: seriesConfig,
@@ -48,6 +48,7 @@ export const SerialPlotter: React.FC = () => {
           stroke: '#9D9D9D',
           grid: { stroke: 'rgba(255,255,255,0.06)' },
           ticks: { stroke: '#9D9D9D' },
+          values: (_u, vals) => vals.map((v) => (v == null ? '' : new Date(v).toLocaleTimeString())),
         },
         {
           scale: 'y',
@@ -70,16 +71,18 @@ export const SerialPlotter: React.FC = () => {
 
     const handleResize = () => {
       if (containerRef.current && uplotInstance.current) {
-        uplotInstance.current.setSize({
-          width: containerRef.current.clientWidth,
-          height: containerRef.current.clientHeight,
-        });
+        const nextWidth = Math.max(200, containerRef.current.clientWidth);
+        const nextHeight = Math.max(100, containerRef.current.clientHeight);
+        uplotInstance.current.setSize({ width: nextWidth, height: nextHeight });
       }
     };
     window.addEventListener('resize', handleResize);
+    const resizeObserver = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(handleResize) : null;
+    resizeObserver?.observe(containerRef.current);
 
     return () => {
       window.removeEventListener('resize', handleResize);
+      resizeObserver?.disconnect();
       u.destroy();
       uplotInstance.current = null;
     };
@@ -124,6 +127,7 @@ export const SerialPlotter: React.FC = () => {
     a.href = url;
     a.download = `plotter-data-${Date.now()}.csv`;
     a.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     notificationService.success('Plot data exported as CSV');
   };
 

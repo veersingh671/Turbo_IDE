@@ -23,6 +23,7 @@ interface SettingsStore {
   setLineNumbers: (enabled: boolean) => void;
   setWordWrap: (enabled: boolean) => void;
   setAutoSave: (enabled: boolean) => void;
+  setDefaultBaudRate: (baud: number) => void;
 }
 
 export const useSettingsStore = create<SettingsStore>((set) => ({
@@ -45,7 +46,7 @@ export const useSettingsStore = create<SettingsStore>((set) => ({
   tabSize: 2,
   autoSave: true,
   formatOnSave: true,
-  defaultBaudRate: 115200,
+  defaultBaudRate: Number(localStorage.getItem('ide-default-baud')) || 115200,
 
   setTheme: (theme) => {
     localStorage.setItem('ide-theme', theme);
@@ -85,4 +86,9 @@ export const useSettingsStore = create<SettingsStore>((set) => ({
   setLineNumbers: (lineNumbers) => set({ lineNumbers }),
   setWordWrap: (wordWrap) => set({ wordWrap }),
   setAutoSave: (autoSave) => set({ autoSave }),
+  setDefaultBaudRate: (baud) => {
+    const valid = Number(baud) || 115200;
+    localStorage.setItem('ide-default-baud', String(valid));
+    set({ defaultBaudRate: valid });
+  },
 }));

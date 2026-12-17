@@ -115,9 +115,7 @@ export const getCommandRegistry = (): CommandItem[] => {
       action: () => {
         panel.setActiveTab('terminal');
         app.setBottomPanelVisible(true);
-        if (window.ideBackend?.terminal?.write) {
-          window.ideBackend.terminal.write('term-1', 'claude\r\n');
-        }
+        window.dispatchEvent(new CustomEvent('turbo:run-terminal-command', { detail: { command: 'claude' } }));
       },
     },
     {
@@ -127,9 +125,7 @@ export const getCommandRegistry = (): CommandItem[] => {
       action: () => {
         panel.setActiveTab('terminal');
         app.setBottomPanelVisible(true);
-        if (window.ideBackend?.terminal?.write) {
-          window.ideBackend.terminal.write('term-1', 'copilot\r\n');
-        }
+        window.dispatchEvent(new CustomEvent('turbo:run-terminal-command', { detail: { command: 'copilot' } }));
       },
     },
     {
@@ -139,9 +135,7 @@ export const getCommandRegistry = (): CommandItem[] => {
       action: () => {
         panel.setActiveTab('terminal');
         app.setBottomPanelVisible(true);
-        if (window.ideBackend?.terminal?.write) {
-          window.ideBackend.terminal.write('term-1', 'antigravity\r\n');
-        }
+        window.dispatchEvent(new CustomEvent('turbo:run-terminal-command', { detail: { command: 'antigravity' } }));
       },
     },
     {

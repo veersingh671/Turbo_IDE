@@ -37,15 +37,17 @@ export const useDeviceStore = create<DeviceStore>((set, get) => ({
       const ports = await platformioService.listSerialPorts();
       const availablePorts = Array.isArray(ports) ? ports : [];
       set((state) => {
-        const currentValid = availablePorts.some((p) => p.port === state.connection.port);
-        const preferred = availablePorts.find(
-          (p) => p.description && !p.description.toLowerCase().includes('bluetooth')
+        const isBluetooth = (p: SerialPortInfo) =>
+          /bluetooth|bthmodem/i.test(`${p.description || ''} ${p.manufacturer || ''}`);
+        const currentEntry = availablePorts.find((p) => p.port === state.connection.port);
+        const preferred = availablePorts.find((p) => !isBluetooth(p));
+        const keepCurrent = Boolean(
+          state.connection.isConnected ||
+            (currentEntry && (!isBluetooth(currentEntry) || !preferred))
         );
-        const nextPort = state.connection.isConnected
+        const nextPort = keepCurrent
           ? state.connection.port
-          : currentValid
-            ? state.connection.port
-            : preferred?.port || availablePorts[0]?.port || '';
+          : preferred?.port || '';
         return {
           availablePorts,
           connection: { ...state.connection, port: nextPort },

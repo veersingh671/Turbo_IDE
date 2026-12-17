@@ -42,10 +42,10 @@ interface GitStore {
 }
 
 export const useGitStore = create<GitStore>((set, get) => ({
-  isRepo: true,
+  isRepo: false,
   branch: 'main',
-  remoteUrl: 'https://github.com/veersingh671/IOT_BOX.git',
-  remoteName: 'origin',
+  remoteUrl: null,
+  remoteName: null,
   ahead: 0,
   behind: 0,
   staged: [],

@@ -1,7 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 const https = require('https');
-const { execSync } = require('child_process');
+const { execSync, execFileSync } = require('child_process');
 
 class LibraryService {
   static CATALOG = [
@@ -220,61 +220,78 @@ class LibraryService {
       lib.installSources = lib.installSource ? [lib.installSource] : [];
     }
     const homeDir = process.env.USERPROFILE || require('os').homedir();
-    const arduinoLibraryRoots = [
-      path.join(homeDir, 'OneDrive', 'Documents', 'Arduino', 'libraries'),
-      path.join(homeDir, 'Documents', 'Arduino', 'libraries'),
-      path.join(homeDir, 'AppData', 'Local', 'Arduino15', 'libraries'),
-      path.join(homeDir, 'AppData', 'Local', 'Arduino15', 'packages'),
-    ];
-    const arduinoLibraries = [];
+    const now = Date.now();
+    if (!this._arduinoScanCache || now - this._arduinoScanCache.timestamp > 30000) {
+      const arduinoLibraryRoots = [
+        { root: path.join(homeDir, 'OneDrive', 'Documents', 'Arduino', 'libraries'), source: 'Documents/Arduino/libraries', maxDepth: 2 },
+        { root: path.join(homeDir, 'Documents', 'Arduino', 'libraries'), source: 'Documents/Arduino/libraries', maxDepth: 2 },
+        { root: path.join(homeDir, 'AppData', 'Local', 'Arduino15', 'libraries'), source: 'Arduino15', maxDepth: 2 },
+        { root: path.join(homeDir, 'AppData', 'Local', 'Arduino15', 'packages'), source: 'Arduino15', maxDepth: 5 },
+      ];
+      const skipDirs = new Set([
+        'tools', '.git', 'node_modules', 'examples', 'src', 'extras', 'docs',
+        'cores', 'variants', 'bootloaders', 'sdk', 'bin', 'lib', 'include',
+      ]);
+      const scanned = [];
 
-    const scanArduinoLibraryRoot = (root, sourceName) => {
-      if (!fs.existsSync(root)) return;
-      const stack = [root];
-      while (stack.length > 0) {
-        const current = stack.pop();
-        let entries = [];
-        try {
-          entries = fs.readdirSync(current, { withFileTypes: true });
-        } catch {
-          continue;
-        }
-        for (const entry of entries) {
-          if (!entry.isDirectory()) continue;
-          const folderPath = path.join(current, entry.name);
-          const propsFile = path.join(folderPath, 'library.properties');
-          if (fs.existsSync(propsFile)) {
-            try {
-              const props = fs.readFileSync(propsFile, 'utf8');
-              const getProp = (key) => props.match(new RegExp(`^${key}=(.*)$`, 'm'))?.[1]?.trim();
-              const name = getProp('name') || entry.name;
-              const version = getProp('version') || '1.0.0';
-              const author = getProp('author') || getProp('maintainer') || 'Arduino';
-              const desc = getProp('sentence') || getProp('paragraph') || `Installed through the Arduino IDE (${sourceName}).`;
-              arduinoLibraries.push({
-                id: 'arduino_' + name.toLowerCase().replace(/[^a-z0-9_]/g, '_'),
-                packageSpec: entry.name,
-                name,
-                author,
-                description: desc,
-                version,
-                versions: [version],
-                isInstalled: true,
-                installedVersion: version,
-                installSource: 'arduino',
-                installedPath: folderPath,
-              });
-            } catch {}
-          } else {
-            stack.push(folderPath);
+      const scanArduinoLibraryRoot = (root, sourceName, maxDepth) => {
+        if (!fs.existsSync(root)) return;
+        const stack = [{ dir: root, depth: 0 }];
+        let visited = 0;
+        while (stack.length > 0 && visited < 1500) {
+          const { dir: current, depth } = stack.pop();
+          visited += 1;
+          let entries = [];
+          try {
+            entries = fs.readdirSync(current, { withFileTypes: true });
+          } catch {
+            continue;
+          }
+          for (const entry of entries) {
+            if (!entry.isDirectory()) continue;
+            const lowerName = entry.name.toLowerCase();
+            if (skipDirs.has(lowerName) || lowerName.startsWith('.')) continue;
+            const folderPath = path.join(current, entry.name);
+            const propsFile = path.join(folderPath, 'library.properties');
+            if (fs.existsSync(propsFile)) {
+              try {
+                const props = fs.readFileSync(propsFile, 'utf8');
+                const getProp = (key) => props.match(new RegExp(`^${key}=(.*)$`, 'm'))?.[1]?.trim();
+                const name = getProp('name') || entry.name;
+                const version = getProp('version') || '1.0.0';
+                const author = getProp('author') || getProp('maintainer') || 'Arduino';
+                const desc = getProp('sentence') || getProp('paragraph') || `Installed through the Arduino IDE (${sourceName}).`;
+                scanned.push({
+                  id: 'arduino_' + name.toLowerCase().replace(/[^a-z0-9_]/g, '_'),
+                  packageSpec: entry.name,
+                  name,
+                  author,
+                  description: desc,
+                  version,
+                  versions: [version],
+                  isInstalled: true,
+                  installedVersion: version,
+                  installSource: 'arduino',
+                  installedPath: folderPath,
+                });
+              } catch {}
+            } else if (depth < maxDepth) {
+              stack.push({ dir: folderPath, depth: depth + 1 });
+            }
           }
         }
-      }
-    };
+      };
 
-    arduinoLibraryRoots.forEach((root, index) => {
-      scanArduinoLibraryRoot(root, index < 2 ? 'Documents/Arduino/libraries' : 'Arduino15');
-    });
+      for (const item of arduinoLibraryRoots) {
+        scanArduinoLibraryRoot(item.root, item.source, item.maxDepth);
+      }
+      this._arduinoScanCache = { timestamp: now, libraries: scanned };
+    }
+
+    const arduinoLibraries = this._arduinoScanCache.libraries.map((lib) => ({
+      ...lib,
+      versions: [...lib.versions],
+    }));
 
     for (const local of arduinoLibraries) {
       const existing = list.find((l) =>
@@ -591,7 +608,14 @@ class LibraryService {
           // If this is the existing entry for the same package, replace it with the new version!
           const depName = trimmed.split('@')[0].trim().toLowerCase();
           const targetName = targetSpec.toLowerCase();
-          if (depName === targetName || depName.includes(libId) || targetName.includes(depName)) {
+          const depLeaf = depName.split('/').pop();
+          const targetLeaf = targetName.split('/').pop();
+          const normalizedLibId = libId ? String(libId).toLowerCase() : '';
+          if (
+            depName === targetName ||
+            (depLeaf && targetLeaf && depLeaf === targetLeaf) ||
+            (normalizedLibId && (depName === normalizedLibId || depLeaf === normalizedLibId))
+          ) {
             newLines.push(fullDepEntry);
             depUpdated = true;
           } else {
@@ -713,11 +737,14 @@ class LibraryService {
 
     // Extract using built-in Windows tar or PowerShell Expand-Archive
     try {
-      execSync(`tar -xf "${zipFilePath}" -C "${tempExtract}"`, { windowsHide: true, stdio: 'ignore' });
+      execFileSync('tar', ['-xf', zipFilePath, '-C', tempExtract], { windowsHide: true, stdio: 'ignore' });
     } catch {
       try {
-        execSync(
-          `powershell.exe -NoProfile -Command "Expand-Archive -Path '${zipFilePath}' -DestinationPath '${tempExtract}' -Force"`,
+        const escapedZip = zipFilePath.replace(/'/g, "''");
+        const escapedDest = tempExtract.replace(/'/g, "''");
+        execFileSync(
+          'powershell.exe',
+          ['-NoProfile', '-Command', `Expand-Archive -Path '${escapedZip}' -DestinationPath '${escapedDest}' -Force`],
           { windowsHide: true, stdio: 'ignore' }
         );
       } catch (err) {
@@ -807,8 +834,10 @@ class LibraryService {
 
     // Try git clone first
     try {
-      const branchFlag = branch ? `-b "${branch}"` : '';
-      execSync(`git clone --depth 1 ${branchFlag} "${cleanUrl}" "${targetDir}"`, {
+      const cloneArgs = ['clone', '--depth', '1'];
+      if (branch) cloneArgs.push('-b', branch);
+      cloneArgs.push(cleanUrl, targetDir);
+      execFileSync('git', cloneArgs, {
         windowsHide: true,
         stdio: 'ignore',
         timeout: 40000,
@@ -825,21 +854,38 @@ class LibraryService {
       if (match) {
         const owner = match[1];
         const repo = match[2];
-        const zipUrl = `https://github.com/${owner}/${repo}/archive/refs/heads/${branch || 'master'}.zip`;
+        const candidateBranches = branch ? [branch] : ['main', 'master'];
         const tempZip = path.join(libDir, `_download_${Date.now()}.zip`);
+        let downloaded = false;
 
-        try {
-          execSync(
-            `powershell.exe -NoProfile -Command "Invoke-WebRequest -Uri '${zipUrl}' -OutFile '${tempZip}'"`,
-            { windowsHide: true, stdio: 'ignore', timeout: 40000 }
-          );
-          const zipRes = this.installZip({ projectDir, zipFilePath: tempZip });
-          try { fs.unlinkSync(tempZip); } catch {}
-          return { ...zipRes, source: 'github_zip' };
-        } catch (downloadErr) {
-          try { if (fs.existsSync(tempZip)) fs.unlinkSync(tempZip); } catch {}
-          throw new Error(`Failed to download library from GitHub (${cleanUrl}): ${gitErr.message}`);
+        for (const candidateBranch of candidateBranches) {
+          const zipUrl = `https://github.com/${owner}/${repo}/archive/refs/heads/${candidateBranch}.zip`;
+          try {
+            const escapedOut = tempZip.replace(/'/g, "''");
+            execFileSync(
+              'powershell.exe',
+              ['-NoProfile', '-Command', `Invoke-WebRequest -Uri '${zipUrl}' -OutFile '${escapedOut}'`],
+              { windowsHide: true, stdio: 'ignore', timeout: 40000 }
+            );
+            downloaded = true;
+            break;
+          } catch {
+            // Try next default branch
+          }
         }
+
+        if (downloaded) {
+          try {
+            const zipRes = this.installZip({ projectDir, zipFilePath: tempZip });
+            try { fs.unlinkSync(tempZip); } catch {}
+            return { ...zipRes, source: 'github_zip' };
+          } catch (extractErr) {
+            try { if (fs.existsSync(tempZip)) fs.unlinkSync(tempZip); } catch {}
+            throw new Error(`Failed to extract library from GitHub (${cleanUrl}): ${extractErr.message}`);
+          }
+        }
+        try { if (fs.existsSync(tempZip)) fs.unlinkSync(tempZip); } catch {}
+        throw new Error(`Failed to download library from GitHub (${cleanUrl}): ${gitErr.message}`);
       } else {
         throw new Error(`Failed to clone from GitHub: ${gitErr.message}`);
       }

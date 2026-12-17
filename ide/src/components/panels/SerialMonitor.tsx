@@ -37,14 +37,14 @@ const QUICK_COMMANDS = [
   { command: 'unmute', label: 'Unmute' },
 ];
 
-const HISTORY_STORAGE_KEY = 'aether-studio.serial-command-history';
+const HISTORY_STORAGE_KEY = 'turbo-ide.serial-command-history';
+const LEGACY_HISTORY_STORAGE_KEY = 'aether-studio.serial-command-history';
 
 export const SerialMonitor: React.FC = () => {
-  const { availablePorts, connection, isConnecting, scanPorts, connect, disconnect, markDisconnected, setBaudRate, setPort, setLineEnding, toggleAutoScroll } = useDeviceStore();
-  const { serialLogs, addSerialLog, clearSerialLogs, addPlotDataPoint, isPlotterRunning } = usePanelStore();
+  const { availablePorts, connection, isConnecting, scanPorts, connect, disconnect, setBaudRate, setPort, setLineEnding, toggleAutoScroll } = useDeviceStore();
+  const { serialLogs, addSerialLog, clearSerialLogs, isSerialPaused: isPaused, setSerialPaused: setIsPaused } = usePanelStore();
   const setProjectBoardConfig = useProjectStore((state) => state.setBoardConfig);
   const [inputText, setInputText] = useState('');
-  const [isPaused, setIsPaused] = useState(false);
   const [showTimestamps, setShowTimestamps] = useState(true);
   const [isScanning, setIsScanning] = useState(false);
   const [commandHistory, setCommandHistory] = useState<string[]>([]);
@@ -52,8 +52,6 @@ export const SerialMonitor: React.FC = () => {
   const [showQuickCommands, setShowQuickCommands] = useState(true);
   const [isSending, setIsSending] = useState(false);
   const outputRef = useRef<HTMLDivElement>(null);
-  const rxBufferRef = useRef<string>('');
-  const pausedLinesRef = useRef<string[]>([]);
 
   // Scan available ports on initial load
   useEffect(() => {
@@ -62,7 +60,9 @@ export const SerialMonitor: React.FC = () => {
 
   useEffect(() => {
     try {
-      const savedHistory = window.localStorage.getItem(HISTORY_STORAGE_KEY);
+      const savedHistory =
+        window.localStorage.getItem(HISTORY_STORAGE_KEY) ||
+        window.localStorage.getItem(LEGACY_HISTORY_STORAGE_KEY);
       if (savedHistory) {
         const parsed = JSON.parse(savedHistory);
         if (Array.isArray(parsed)) setCommandHistory(parsed.filter((item): item is string => typeof item === 'string'));
@@ -92,77 +92,6 @@ export const SerialMonitor: React.FC = () => {
     // explicitly enables auto-scroll again.
     if (distanceFromBottom > 24) toggleAutoScroll();
   };
-
-  const processReceivedLines = useCallback((lines: string[]) => {
-    for (const line of lines) {
-      if (!line && lines.length > 1) continue;
-      addSerialLog(line, 'rx');
-
-      if (isPlotterRunning) {
-        const numbers = line
-          .trim()
-          .split(/[,;\t ]+/)
-          .map((value) => parseFloat(value))
-          .filter((value) => !isNaN(value));
-        if (numbers.length > 0) {
-          addPlotDataPoint({ time: Date.now(), values: numbers });
-        }
-      }
-    }
-  }, [addSerialLog, addPlotDataPoint, isPlotterRunning]);
-
-  useEffect(() => {
-    if (!isPaused && pausedLinesRef.current.length > 0) {
-      processReceivedLines(pausedLinesRef.current);
-      pausedLinesRef.current = [];
-    }
-  }, [isPaused, processReceivedLines]);
-
-  // Real Hardware Serial Data Listener
-  useEffect(() => {
-    const unsubData = platformioService.onSerialData?.((chunk) => {
-      rxBufferRef.current += chunk;
-      const lines = rxBufferRef.current.split(/\r\n|\n|\r/);
-
-      // Keep whatever incomplete fragment remains at the end
-      rxBufferRef.current = lines.pop() || '';
-
-      if (isPaused) {
-        pausedLinesRef.current = [...pausedLinesRef.current, ...lines].slice(-2000);
-      } else {
-        processReceivedLines(lines);
-      }
-
-    });
-
-    const flushReceiveBuffer = () => {
-      if (!rxBufferRef.current) return;
-      if (isPaused) {
-        pausedLinesRef.current = [...pausedLinesRef.current, rxBufferRef.current].slice(-2000);
-      } else {
-        processReceivedLines([rxBufferRef.current]);
-      }
-      rxBufferRef.current = '';
-    };
-
-    const unsubStatus = platformioService.onSerialStatus?.((status) => {
-      if (status?.disconnected) {
-        flushReceiveBuffer();
-        markDisconnected();
-        notificationService.info(`Serial port ${status.port || connection.port} disconnected`);
-      }
-    });
-
-    const unsubError = platformioService.onSerialError?.((err) => {
-      notificationService.error(`Serial Error: ${err}`);
-    });
-
-    return () => {
-      if (unsubData) unsubData();
-      if (unsubStatus) unsubStatus();
-      if (unsubError) unsubError();
-    };
-  }, [isPaused, processReceivedLines, markDisconnected, connection.port]);
 
   const handleManualScan = async () => {
     setIsScanning(true);
@@ -263,8 +192,6 @@ export const SerialMonitor: React.FC = () => {
   };
 
   const handleClear = () => {
-    rxBufferRef.current = '';
-    pausedLinesRef.current = [];
     clearSerialLogs();
   };
 

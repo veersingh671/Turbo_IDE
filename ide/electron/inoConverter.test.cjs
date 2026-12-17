@@ -98,3 +98,77 @@ test('adds the selected environment when the existing project has another board'
   assert.match(updatedIni, /\[env:uno\]/);
   assert.match(updatedIni, /board = uno/);
 });
+
+test('preserves conditional #ifdef #include directives and skips class methods in prototypes', (t) => {
+  const root = createTempDir();
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const sketchDir = path.join(root, 'CondSketch');
+  fs.mkdirSync(sketchDir, { recursive: true });
+
+  const sketchCode = [
+    '#include <Arduino.h>',
+    '#ifdef ESP32',
+    '  #include <WiFi.h>',
+    '#else',
+    '  #include <ESP8266WiFi.h>',
+    '#endif',
+    '',
+    'struct Packet {',
+    '  int id;',
+    '};',
+    '',
+    'class Helper {',
+    'public:',
+    '  void begin() {',
+    '  }',
+    '};',
+    '',
+    'void topHelper(int x) {',
+    '}',
+    '',
+    'void setup() {',
+    '  struct Packet p;',
+    '  topHelper(1);',
+    '}',
+    'void loop() {}',
+  ].join('\n');
+
+  fs.writeFileSync(path.join(sketchDir, 'CondSketch.ino'), sketchCode, 'utf8');
+
+  const res = InoConverter.convert({
+    inoPath: path.join(sketchDir, 'CondSketch.ino'),
+    asNewProject: true,
+    targetEnv: 'esp32dev',
+  });
+
+  const mainCpp = fs.readFileSync(res.createdMainCpp, 'utf8');
+  assert.match(mainCpp, /#ifdef ESP32\r?\n\s*#include <WiFi\.h>\r?\n#else\r?\n\s*#include <ESP8266WiFi\.h>/);
+  assert.deepEqual(res.prototypesList, ['void topHelper(int x);']);
+  assert.match(mainCpp, /struct Packet p;/);
+});
+
+test('analyzeSketch only treats lib_deps entries as already installed', (t) => {
+  const root = createTempDir();
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const projectDir = path.join(root, 'Proj');
+  const sketchDir = path.join(root, 'Sketch');
+  fs.mkdirSync(projectDir, { recursive: true });
+  fs.mkdirSync(sketchDir, { recursive: true });
+
+  fs.writeFileSync(
+    path.join(projectDir, 'platformio.ini'),
+    '[env:esp32dev]\nplatform = espressif32\nboard = esp32dev\nframework = arduino\n',
+    'utf8'
+  );
+  fs.writeFileSync(
+    path.join(sketchDir, 'Test.ino'),
+    '#include <ArduinoJson.h>\nvoid setup() {}\nvoid loop() {}\n',
+    'utf8'
+  );
+
+  const analysis = InoConverter.analyzeSketch(path.join(sketchDir, 'Test.ino'), projectDir);
+  const jsonLib = analysis.detectedLibraries.find((l) => l.header === 'ArduinoJson.h');
+  assert.ok(jsonLib);
+  assert.equal(jsonLib.status, 'ready_to_install');
+  assert.equal(jsonLib.selected, true);
+});

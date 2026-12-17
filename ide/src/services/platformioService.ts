@@ -29,7 +29,7 @@ export interface SerialOperationResult {
 export interface IDEBackend {
   openProject(): Promise<void>;
   buildProject(environment?: string): Promise<void>;
-  uploadFirmware(environment?: string, port?: string): Promise<void>;
+  uploadFirmware(environment?: string, port?: string, uploadSpeed?: number): Promise<void>;
   cleanProject(): Promise<void>;
   listSerialPorts(): Promise<SerialPortInfo[]>;
   connectSerial(port: string, baudRate: number): Promise<SerialOperationResult>;
@@ -106,9 +106,9 @@ class PlatformIOService implements IDEBackend {
     console.log(`[MockPlatformIO] Building env: ${environment || 'esp32dev'}`);
   }
 
-  async uploadFirmware(environment?: string, port?: string): Promise<void> {
-    if (this.isElectron) return window.ideBackend!.uploadFirmware(environment, port);
-    console.log(`[MockPlatformIO] Uploading env ${environment} to ${port}`);
+  async uploadFirmware(environment?: string, port?: string, uploadSpeed?: number): Promise<void> {
+    if (this.isElectron) return window.ideBackend!.uploadFirmware(environment, port, uploadSpeed);
+    console.log(`[MockPlatformIO] Uploading env ${environment} to ${port} @ ${uploadSpeed || 'default'}`);
   }
 
   async cleanProject(): Promise<void> {

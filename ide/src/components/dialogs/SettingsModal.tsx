@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useAppStore } from '../../stores/appStore';
 import { useSettingsStore } from '../../stores/settingsStore';
+import { useDeviceStore } from '../../stores/deviceStore';
 import { Settings, X, Palette, Code, Radio, Github, Cloud } from 'lucide-react';
 import { Button } from '../common/Button';
 import { THEME_DEFINITIONS } from '../../themes/themeRegistry';
@@ -24,6 +25,8 @@ export const SettingsModal: React.FC = () => {
     setWordWrap,
     autoSave,
     setAutoSave,
+    defaultBaudRate,
+    setDefaultBaudRate,
     resetFontSizes,
   } = useSettingsStore();
 
@@ -313,9 +316,23 @@ export const SettingsModal: React.FC = () => {
                   <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '4px' }}>
                     Default Baud Rate
                   </label>
-                  <select defaultValue="115200" style={{ width: '180px' }}>
+                  <select
+                    value={String(defaultBaudRate)}
+                    onChange={(e) => {
+                      const nextBaud = Number(e.target.value);
+                      setDefaultBaudRate(nextBaud);
+                      const device = useDeviceStore.getState();
+                      if (!device.connection.isConnected) {
+                        device.setBaudRate(nextBaud);
+                      }
+                    }}
+                    style={{ width: '180px' }}
+                  >
                     <option value="9600">9600</option>
+                    <option value="57600">57600</option>
                     <option value="115200">115200</option>
+                    <option value="230400">230400</option>
+                    <option value="460800">460800</option>
                     <option value="921600">921600</option>
                   </select>
                 </div>

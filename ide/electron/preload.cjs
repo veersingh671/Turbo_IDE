@@ -13,7 +13,7 @@ contextBridge.exposeInMainWorld('ideBackend', {
     return () => ipcRenderer.removeListener('cli:open-target', listener);
   },
   buildProject: (env) => ipcRenderer.invoke('project:build', env),
-  uploadFirmware: (env, port) => ipcRenderer.invoke('project:upload', { env, port }),
+  uploadFirmware: (env, port, uploadSpeed) => ipcRenderer.invoke('project:upload', { env, port, uploadSpeed }),
   cleanProject: () => ipcRenderer.invoke('project:clean'),
   convertIno: (params) => {
     // Support both legacy (inoPath, targetEnv) and modern object config

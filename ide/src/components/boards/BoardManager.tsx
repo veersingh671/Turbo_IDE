@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { useProjectStore } from '../../stores/projectStore';
 import { useDeviceStore } from '../../stores/deviceStore';
 import { useEditorStore } from '../../stores/editorStore';
@@ -10,6 +10,20 @@ export const BoardManager: React.FC = () => {
   const { boardConfig, setBoardConfig, convertInoSketch, restoreOriginalFirmware, projectName } = useProjectStore();
   const { openFileFromDisk } = useEditorStore();
   const { availablePorts, connection, setPort } = useDeviceStore();
+  const [envDraft, setEnvDraft] = useState(boardConfig.environment);
+
+  useEffect(() => {
+    setEnvDraft(boardConfig.environment);
+  }, [boardConfig.environment]);
+
+  const commitEnvironment = () => {
+    const trimmed = envDraft.trim();
+    if (trimmed && trimmed !== boardConfig.environment) {
+      setBoardConfig({ environment: trimmed });
+    } else {
+      setEnvDraft(boardConfig.environment);
+    }
+  };
   const selectedPort = availablePorts.some((port) => port.port === connection.port)
     ? connection.port
     : availablePorts.some((port) => port.port === boardConfig.port)
@@ -134,8 +148,15 @@ export const BoardManager: React.FC = () => {
           </label>
           <input
             type="text"
-            value={boardConfig.environment}
-            onChange={(e) => setBoardConfig({ environment: e.target.value })}
+            value={envDraft}
+            onChange={(e) => setEnvDraft(e.target.value)}
+            onBlur={commitEnvironment}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                commitEnvironment();
+                e.currentTarget.blur();
+              }
+            }}
             style={{ width: '100%' }}
           />
         </div>

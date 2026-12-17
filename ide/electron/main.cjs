@@ -2,7 +2,7 @@ const { app, BrowserWindow, ipcMain, dialog, shell } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const http = require('http');
-const { exec, spawn } = require('child_process');
+const { exec, execFile, spawn } = require('child_process');
 const util = require('util');
 const TurboEngine = require('./turboEngine.cjs');
 const InoConverter = require('./inoConverter.cjs');
@@ -12,11 +12,76 @@ const SerialService = require('./serialService.cjs');
 const DebugService = require('./debugService.cjs');
 
 const execAsync = util.promisify(exec);
+const execFileAsync = util.promisify(execFile);
 
 const UI_ZOOM_FACTOR = 1.0;
 
 let mainWindow = null;
-let currentWorkspacePath = path.resolve(__dirname, '..', '..');
+
+function isPackagedRuntime() {
+  return Boolean(app.isPackaged || __dirname.includes('app.asar'));
+}
+
+function getWorkspaceStateFile() {
+  return path.join(app.getPath('userData'), 'workspace.json');
+}
+
+function saveLastWorkspacePath(dirPath) {
+  if (!dirPath || !isPackagedRuntime()) return;
+  try {
+    fs.mkdirSync(app.getPath('userData'), { recursive: true });
+    fs.writeFileSync(getWorkspaceStateFile(), JSON.stringify({ lastWorkspacePath: dirPath }, null, 2), 'utf8');
+  } catch {
+    // Ignore persistence errors
+  }
+}
+
+function findCliTargetFromArgs(argv) {
+  for (const arg of argv) {
+    if (arg.startsWith('--turbo-open=')) {
+      return arg.slice('--turbo-open='.length);
+    }
+    if (arg.startsWith('--aether-open=')) {
+      return arg.slice('--aether-open='.length);
+    }
+  }
+  return null;
+}
+
+function resolveInitialWorkspacePath() {
+  const cliArg = findCliTargetFromArgs(process.argv);
+  if (cliArg) {
+    const resolvedCli = path.resolve(cliArg);
+    if (fs.existsSync(resolvedCli)) {
+      return fs.statSync(resolvedCli).isDirectory() ? resolvedCli : path.dirname(resolvedCli);
+    }
+  }
+
+  if (isPackagedRuntime()) {
+    try {
+      const stateFile = getWorkspaceStateFile();
+      if (fs.existsSync(stateFile)) {
+        const parsed = JSON.parse(fs.readFileSync(stateFile, 'utf8'));
+        if (parsed?.lastWorkspacePath && fs.existsSync(parsed.lastWorkspacePath)) {
+          return parsed.lastWorkspacePath;
+        }
+      }
+    } catch {
+      // Fall back to clean workspace folder
+    }
+  }
+
+  try {
+    const homeDir = process.env.USERPROFILE || require('os').homedir();
+    const defaultDir = path.join(homeDir, 'Turbo IDE Workspace');
+    fs.mkdirSync(defaultDir, { recursive: true });
+    return defaultDir;
+  } catch {
+    return require('os').homedir();
+  }
+}
+
+let currentWorkspacePath = resolveInitialWorkspacePath();
 
 function resolvePlatformIOExecutable() {
   const userProfile = process.env.USERPROFILE || process.env.HOME || '';
@@ -36,36 +101,105 @@ function sendBuildLog(message) {
   }
 }
 
-function runPlatformIO(args, { onComplete } = {}) {
+let activeUploadProc = null;
+
+function runPlatformIO(args, { onComplete, onProgress, inactivityTimeoutMs = 0, trackUpload = false } = {}) {
   const pioExe = resolvePlatformIOExecutable();
   return new Promise((resolve, reject) => {
     let output = '';
+    let stalledOut = false;
     const proc = spawn(pioExe, args, {
       cwd: currentWorkspacePath,
       windowsHide: true,
+      stdio: ['ignore', 'pipe', 'pipe'],
+      env: {
+        ...process.env,
+        PYTHONUNBUFFERED: '1',
+        PYTHONIOENCODING: 'utf-8',
+        NO_COLOR: '1',
+      },
     });
+    if (trackUpload) activeUploadProc = proc;
 
-    proc.stdout.on('data', (data) => {
-      const text = data.toString();
-      output += text;
-      sendBuildLog(text);
+    let watchdog = null;
+    const resetWatchdog = () => {
+      if (watchdog) clearTimeout(watchdog);
+      if (inactivityTimeoutMs > 0) {
+        watchdog = setTimeout(() => {
+          stalledOut = true;
+          TurboEngine._killProcessTree(proc);
+        }, inactivityTimeoutMs);
+      }
+    };
+    resetWatchdog();
+
+    let sawMainFirmware = false;
+    let lastPct = 10;
+    const handleStream = (data) => {
+      resetWatchdog();
+      const raw = data.toString().replace(/\x1b\[[0-9;]*[A-Za-z]/g, '');
+      output += raw;
+      sendBuildLog(raw);
+      if (onProgress) {
+        for (const line of raw.split(/[\r\n]+/)) {
+          const t = line.trim();
+          if (!t) continue;
+          if (/Writing '.*firmware\.bin'/i.test(t)) {
+            sawMainFirmware = true;
+            lastPct = Math.max(lastPct, 30);
+            onProgress(lastPct, 'Flashing firmware...');
+          } else if (sawMainFirmware) {
+            const m = t.match(/Writing at .*?(\d+(?:\.\d+)?)%/i);
+            if (m) {
+              const p = Math.min(96, Math.round(30 + (parseFloat(m[1]) / 100) * 66));
+              if (p > lastPct) {
+                lastPct = p;
+                onProgress(p, `Flashing firmware (${Math.round(parseFloat(m[1]))}%)...`);
+              }
+            }
+          } else if (/Connecting/i.test(t) && lastPct < 15) {
+            lastPct = 15;
+            onProgress(15, 'Connecting to board...');
+          }
+        }
+      }
+    };
+
+    proc.stdout.on('data', handleStream);
+    proc.stderr.on('data', handleStream);
+    proc.on('error', (error) => {
+      if (watchdog) clearTimeout(watchdog);
+      if (trackUpload && activeUploadProc === proc) activeUploadProc = null;
+      reject(new Error(`${error.message}${output ? `\n${output}` : ''}`));
     });
-    proc.stderr.on('data', (data) => {
-      const text = data.toString();
-      output += text;
-      sendBuildLog(text);
-    });
-    proc.on('error', (error) => reject(new Error(`${error.message}${output ? `\n${output}` : ''}`)));
     proc.on('close', (code) => {
+      if (watchdog) clearTimeout(watchdog);
+      if (trackUpload && activeUploadProc === proc) activeUploadProc = null;
+      if (stalledOut) {
+        reject(new Error('Upload stalled with no output from flasher. Check the USB cable or hold the BOOT button and try again.'));
+        return;
+      }
       if (code !== 0) {
         const details = output.trim();
         reject(new Error(details || `PlatformIO exited with code ${code}`));
         return;
       }
-      if (onComplete) onComplete();
-      resolve({ success: true });
+      if (onComplete) onComplete(output);
+      resolve({ success: true, output });
     });
   });
+}
+
+function parsePlatformIOMetrics(output) {
+  if (!output) return {};
+  const ramMatch = output.match(/RAM:\s*\[[^\]]*\]\s*[\d.]+%\s*\(used\s+(\d+)\s+bytes\s+from\s+(\d+)\s+bytes\)/i);
+  const flashMatch = output.match(/Flash:\s*\[[^\]]*\]\s*[\d.]+%\s*\(used\s+(\d+)\s+bytes\s+from\s+(\d+)\s+bytes\)/i);
+  const timeMatch = output.match(/Took\s+([\d.]+)\s+seconds/i);
+  return {
+    ...(timeMatch ? { totalTimeSeconds: Number(timeMatch[1]) } : {}),
+    ...(ramMatch ? { ramUsageBytes: parseInt(ramMatch[1], 10), ramMaxBytes: parseInt(ramMatch[2], 10) } : {}),
+    ...(flashMatch ? { flashUsageBytes: parseInt(flashMatch[1], 10), flashMaxBytes: parseInt(flashMatch[2], 10) } : {}),
+  };
 }
 
 const gotSingleInstanceLock = app.requestSingleInstanceLock();
@@ -86,6 +220,7 @@ function openCliTarget(targetArg) {
 
   if (target.isDirectory) {
     currentWorkspacePath = target.path;
+    saveLastWorkspacePath(currentWorkspacePath);
   }
 
   if (mainWindow && !mainWindow.isDestroyed()) {
@@ -96,24 +231,27 @@ function openCliTarget(targetArg) {
   }
 }
 
-function findCliTargetFromArgs(argv) {
-  for (const arg of argv) {
-    if (arg.startsWith('--turbo-open=')) {
-      return arg.slice('--turbo-open='.length);
-    }
-    if (arg.startsWith('--aether-open=')) {
-      return arg.slice('--aether-open='.length);
-    }
-  }
-  return null;
-}
-
 if (!gotSingleInstanceLock) {
   app.quit();
 } else {
   app.on('second-instance', (event, argv) => {
-    openCliTarget(findCliTargetFromArgs(argv));
+    const cliTarget = findCliTargetFromArgs(argv);
+    if (cliTarget) {
+      openCliTarget(cliTarget);
+    } else if (mainWindow && !mainWindow.isDestroyed()) {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.show();
+      mainWindow.focus();
+    }
   });
+}
+
+function resolveWindowIcon() {
+  if (process.platform === 'win32') {
+    const winIcon = path.join(__dirname, '../build/icon.ico');
+    if (fs.existsSync(winIcon)) return winIcon;
+  }
+  return path.join(__dirname, '../public/turbo-ide.svg');
 }
 
 function createWindow() {
@@ -122,7 +260,7 @@ function createWindow() {
     height: 800,
     minWidth: 1000,
     minHeight: 650,
-    icon: path.join(__dirname, '../public/turbo-ide.svg'),
+    icon: resolveWindowIcon(),
     backgroundColor: '#1E1E1E',
     autoHideMenuBar: true,
     show: false, // Show once ready-to-show to prevent white flash
@@ -134,13 +272,23 @@ function createWindow() {
     },
   });
   mainWindow.webContents.setZoomFactor(UI_ZOOM_FACTOR);
+  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https?:\/\//i.test(url)) {
+      shell.openExternal(url).catch(() => {});
+    }
+    return { action: 'deny' };
+  });
 
   const distPath = path.join(__dirname, '../dist/index.html');
-  const isDev = process.env.NODE_ENV === 'development';
+  const isDev = !isPackagedRuntime() && process.env.NODE_ENV === 'development';
 
-  // Automatically check if Vite HMR Dev Server is running for real-time live reloading
+  // Automatically check if Vite HMR Dev Server is running in non-packaged prototype mode
   const loadDevOrDist = () => {
-    const req = http.get('http://127.0.0.1:5173', (res) => {
+    if (isPackagedRuntime() && fs.existsSync(distPath)) {
+      mainWindow.loadFile(distPath);
+      return;
+    }
+    const req = http.get('http://127.0.0.1:5173', () => {
       mainWindow.loadURL('http://127.0.0.1:5173');
     });
     req.on('error', () => {
@@ -162,7 +310,9 @@ function createWindow() {
 
   if (isDev) {
     mainWindow.loadURL('http://127.0.0.1:5173').catch(() => {
-      mainWindow.loadFile(distPath);
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.loadFile(distPath);
+      }
     });
   } else {
     loadDevOrDist();
@@ -176,12 +326,21 @@ function createWindow() {
     }
   });
 
+  mainWindow.on('unresponsive', () => {
+    console.warn('[Turbo IDE] Renderer window became unresponsive');
+  });
+
+  mainWindow.webContents.on('render-process-gone', (_event, details) => {
+    console.error('[Turbo IDE] Renderer process exited:', details);
+  });
+
   mainWindow.on('closed', () => {
     mainWindow = null;
   });
 }
 
 app.whenReady().then(() => {
+  if (!gotSingleInstanceLock) return;
   createWindow();
 
   app.on('activate', () => {
@@ -307,6 +466,7 @@ ipcMain.handle('project:open', async () => {
   });
   if (result.canceled || result.filePaths.length === 0) return null;
   currentWorkspacePath = result.filePaths[0];
+  saveLastWorkspacePath(currentWorkspacePath);
   return {
     success: true,
     path: currentWorkspacePath,
@@ -345,7 +505,8 @@ ipcMain.handle('project:openFile', async () => {
 ipcMain.handle('project:create', async (event, { name, board, framework, template = 'blank', location } = {}) => {
   try {
     const projName = (name || 'My_Embedded_Project').trim().replace(/[^a-zA-Z0-9_-]/g, '_');
-    const baseDir = location || path.dirname(currentWorkspacePath);
+    const isCurrentWorkspaceAProject = fs.existsSync(path.join(currentWorkspacePath, 'platformio.ini'));
+    const baseDir = location || (isCurrentWorkspaceAProject ? path.dirname(currentWorkspacePath) : currentWorkspacePath);
     const targetDir = path.join(baseDir, projName);
 
     const profile = InoConverter.BOARD_PROFILES[board] || InoConverter.BOARD_PROFILES.esp32dev;
@@ -372,6 +533,7 @@ ipcMain.handle('project:create', async (event, { name, board, framework, templat
     fs.writeFileSync(path.join(targetDir, 'platformio.ini'), ini, 'utf8');
 
     currentWorkspacePath = targetDir;
+    saveLastWorkspacePath(currentWorkspacePath);
     return {
       success: true,
       path: targetDir,
@@ -509,10 +671,15 @@ ipcMain.handle('project:getCurrentPath', async () => {
 ipcMain.handle('project:setPath', async (event, dirPath) => {
   if (dirPath && fs.existsSync(dirPath)) {
     currentWorkspacePath = dirPath;
+    saveLastWorkspacePath(currentWorkspacePath);
     return { success: true, path: currentWorkspacePath };
   }
   return { success: false, error: 'Path does not exist' };
 });
+
+function escapeRegExp(str) {
+  return String(str).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
 
 ipcMain.handle('project:setBoard', async (event, boardConfig) => {
   try {
@@ -520,7 +687,9 @@ ipcMain.handle('project:setBoard', async (event, boardConfig) => {
       return { success: false, error: 'A target environment is required' };
     }
 
-    const profile = InoConverter.BOARD_PROFILES[boardConfig.environment];
+    const profile =
+      InoConverter.BOARD_PROFILES[boardConfig.environment] ||
+      Object.values(InoConverter.BOARD_PROFILES).find((p) => p.board === boardConfig.environment);
     if (!profile) {
       return { success: false, error: `Unknown board environment: ${boardConfig.environment}` };
     }
@@ -539,22 +708,24 @@ ipcMain.handle('project:setBoard', async (event, boardConfig) => {
     }
 
     const envHeader = `[env:${profile.board}]`;
-    if (ini.includes(envHeader)) {
-      ini = ini.replace(
-        new RegExp(`(\\[env:${profile.board.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\\\$&')}\\][\\s\\S]*?(?=\\n\\[|$))`),
-        [
-          envHeader,
-          `platform = ${profile.platform}`,
-          `board = ${profile.board}`,
-          `framework = ${profile.framework}`,
-          `upload_speed = ${profile.uploadSpeed}`,
-          `monitor_speed = ${profile.monitorSpeed}`,
-          'build_flags =',
-          '    -std=gnu++17',
-          '    -Iinclude',
-          '    -Isrc',
-        ].join('\n')
-      );
+    const envSectionRegex = new RegExp(`(\\[env:${escapeRegExp(profile.board)}\\][\\s\\S]*?(?=\\r?\\n\\[|$))`);
+    const existingMatch = ini.match(envSectionRegex);
+    if (existingMatch) {
+      let section = existingMatch[1];
+      const upsertKey = (key, value) => {
+        const lineRe = new RegExp(`^\\s*${key}\\s*=.*$`, 'm');
+        if (lineRe.test(section)) {
+          section = section.replace(lineRe, `${key} = ${value}`);
+        } else {
+          section = `${section.trimEnd()}\n${key} = ${value}`;
+        }
+      };
+      upsertKey('platform', profile.platform);
+      upsertKey('board', profile.board);
+      upsertKey('framework', profile.framework);
+      upsertKey('upload_speed', profile.uploadSpeed);
+      upsertKey('monitor_speed', profile.monitorSpeed);
+      ini = ini.replace(envSectionRegex, section);
     } else {
       ini = ini.trimEnd() + '\n\n' + [
         envHeader,
@@ -579,45 +750,139 @@ ipcMain.handle('project:setBoard', async (event, boardConfig) => {
 });
 
 ipcMain.handle('project:build', async (event, env) => {
+  const startedAt = Date.now();
+  const selectedEnv = env || 'esp32dev';
+  const sendProgress = (pct, stage) => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('project:build-progress', { pct, stage });
+    }
+  };
+
   try {
-    const selectedEnv = env || 'esp32dev';
+    if (TurboEngine.isSupported(currentWorkspacePath, selectedEnv)) {
+      const engine = new TurboEngine(currentWorkspacePath, selectedEnv);
+      try {
+        const turboResult = await engine.build({
+          onLog: sendBuildLog,
+          onProgress: sendProgress,
+        });
+        return { ...turboResult, env: selectedEnv, engine: 'turbo' };
+      } catch (turboErr) {
+        const msg = turboErr?.message || String(turboErr);
+        const isUserCodeError = /:\d+:\d+:\s*(?:fatal )?error:|undefined reference to|multiple definition of/i.test(msg);
+        if (isUserCodeError) {
+          throw turboErr;
+        }
+        sendBuildLog(`[TurboEngine] Falling back to PlatformIO (${msg.split(/\r?\n/)[0]})...`);
+      }
+    }
+
     sendBuildLog(`[Turbo IDE] Building PlatformIO environment: ${selectedEnv}`);
-    if (mainWindow && !mainWindow.isDestroyed()) {
-      mainWindow.webContents.send('project:build-progress', { pct: 10, stage: 'Resolving PlatformIO toolchain...' });
+    sendProgress(10, 'Resolving PlatformIO toolchain...');
+    const result = await runPlatformIO(['run', '-e', selectedEnv]);
+    if (TurboEngine.isSupported(currentWorkspacePath, selectedEnv)) {
+      new TurboEngine(currentWorkspacePath, selectedEnv).seedGlobalCacheFromBuild();
     }
-    await runPlatformIO(['run', '-e', selectedEnv]);
-    if (mainWindow && !mainWindow.isDestroyed()) {
-      mainWindow.webContents.send('project:build-progress', { pct: 100, stage: 'Build Succeeded' });
-    }
-    return { success: true, env: selectedEnv };
+    const metrics = parsePlatformIOMetrics(result.output);
+    const elapsed = Number(((Date.now() - startedAt) / 1000).toFixed(2));
+    sendProgress(100, 'Build Succeeded');
+    return {
+      success: true,
+      env: selectedEnv,
+      engine: 'platformio',
+      totalTimeSeconds: metrics.totalTimeSeconds ?? elapsed,
+      ramUsageBytes: metrics.ramUsageBytes,
+      ramMaxBytes: metrics.ramMaxBytes,
+      flashUsageBytes: metrics.flashUsageBytes,
+      flashMaxBytes: metrics.flashMaxBytes,
+    };
   } catch (err) {
     if (mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.webContents.send('project:build-log', '[ERROR] ' + err.message);
     }
-    return { success: false, error: err.message, env: env || 'esp32dev' };
+    return { success: false, error: err.message, env: selectedEnv };
   }
 });
 
-ipcMain.handle('project:upload', async (event, { env, port }) => {
+ipcMain.handle('project:upload', async (event, { env, port, uploadSpeed } = {}) => {
+  const sendProgress = (pct, stage) => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('project:build-progress', { pct, stage });
+    }
+  };
+
   try {
-    const uploadPort = port || '';
-    // Temporarily disconnect serial monitor if active on this port to prevent COM access lock
-    const wasConnected = Boolean(uploadPort) && SerialService.isActive() && SerialService.getActivePort() === uploadPort;
+    if (activeUploadProc) {
+      TurboEngine._killProcessTree(activeUploadProc);
+      activeUploadProc = null;
+      await new Promise((r) => setTimeout(r, 200));
+    }
+
+    let uploadPort = port || '';
+    if (!uploadPort) {
+      const detectedPorts = await SerialService.listPorts();
+      const preferred = detectedPorts.find((p) => !SerialService.isBluetoothPort(p));
+      if (preferred?.port) {
+        uploadPort = preferred.port;
+      }
+    }
+
+    // Disconnect active serial monitor cleanly and wait for COM handle release before flashing
+    const wasConnected =
+      SerialService.isActive() &&
+      (!uploadPort || SerialService.getActivePort() === uploadPort);
     if (wasConnected) {
-      SerialService.disconnect();
+      const prevPort = SerialService.getActivePort();
+      await SerialService.disconnectAsync();
       if (mainWindow && !mainWindow.isDestroyed()) {
-        mainWindow.webContents.send('serial:status', { disconnected: true, port: uploadPort });
+        mainWindow.webContents.send('serial:status', { disconnected: true, port: prevPort || uploadPort });
       }
     }
 
     const selectedEnv = env || 'esp32dev';
+    if (TurboEngine.isSupported(currentWorkspacePath, selectedEnv)) {
+      const engine = new TurboEngine(currentWorkspacePath, selectedEnv);
+      const turboBin = path.join(engine.turboDir, 'firmware.bin');
+      const pioBin = path.join(engine.buildDir, 'firmware.bin');
+      const turboIsFresh =
+        fs.existsSync(turboBin) &&
+        (!fs.existsSync(pioBin) || fs.statSync(turboBin).mtimeMs >= fs.statSync(pioBin).mtimeMs);
+
+      if (turboIsFresh && engine.canFastFlash()) {
+        try {
+          await engine.upload({
+            port: uploadPort,
+            speed: uploadSpeed,
+            onLog: sendBuildLog,
+            onProgress: sendProgress,
+            onProcess: (p) => { activeUploadProc = p; },
+          });
+          sendProgress(100, 'Upload Complete');
+          return { success: true, env: selectedEnv, port: uploadPort, engine: 'turbo' };
+        } catch (turboUploadErr) {
+          const msg = turboUploadErr?.message || String(turboUploadErr);
+          const isPortAccessErr = /could not open port|access is denied|filenotfounderror/i.test(msg);
+          if (isPortAccessErr) {
+            throw turboUploadErr;
+          }
+          sendBuildLog(`[TurboEngine] Falling back to PlatformIO uploader (${msg.split(/\r?\n/)[0]})...`);
+        }
+      }
+    }
+
+    sendProgress(10, `Uploading with PlatformIO${uploadPort ? ` (${uploadPort})` : ''}...`);
     sendBuildLog(`[Turbo IDE] Uploading ${selectedEnv}${uploadPort ? ` to ${uploadPort}` : ''} with PlatformIO...`);
     const args = ['run', '-e', selectedEnv, '-t', 'upload'];
     if (uploadPort) args.push('--upload-port', uploadPort);
-    await runPlatformIO(args);
+    await runPlatformIO(args, { onProgress: sendProgress, inactivityTimeoutMs: 45000, trackUpload: true });
+    if (TurboEngine.isSupported(currentWorkspacePath, selectedEnv)) {
+      new TurboEngine(currentWorkspacePath, selectedEnv).seedGlobalCacheFromBuild();
+    }
+    sendProgress(100, 'Upload Complete');
     sendBuildLog(`[Turbo IDE] Upload completed successfully${uploadPort ? ` on ${uploadPort}` : ''}.`);
-    return { success: true, env: selectedEnv, port: uploadPort };
+    return { success: true, env: selectedEnv, port: uploadPort, engine: 'platformio' };
   } catch (err) {
+    sendProgress(100, 'Upload Failed');
     if (mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.webContents.send('project:build-log', '[UPLOAD ERROR] ' + err.message);
     }
@@ -628,19 +893,22 @@ ipcMain.handle('project:upload', async (event, { env, port }) => {
 ipcMain.handle('project:clean', async () => {
   try {
     const iniPath = path.join(currentWorkspacePath, 'platformio.ini');
+    let cleanedEnv = null;
     if (fs.existsSync(iniPath)) {
       const ini = fs.readFileSync(iniPath, 'utf8');
+      const defaultMatch = ini.match(/^\s*default_envs\s*=\s*([^\r\n,]+)/m);
       const envMatch = ini.match(/\[env:([^\]]+)\]/);
-      const env = envMatch ? envMatch[1].trim() : null;
-      if (env && env !== 'esp32dev') {
+      const env = (defaultMatch ? defaultMatch[1] : envMatch?.[1])?.trim() || null;
+      if (env) {
+        cleanedEnv = env;
         sendBuildLog(`[Turbo IDE] Cleaning PlatformIO environment: ${env}`);
         await runPlatformIO(['run', '-e', env, '-t', 'clean']);
-        return { success: true, env };
       }
     }
 
     const engine = new TurboEngine(currentWorkspacePath);
-    return await engine.clean();
+    const turboResult = await engine.clean();
+    return { ...turboResult, env: cleanedEnv };
   } catch (err) {
     return { success: false, error: err.message };
   }
@@ -662,9 +930,15 @@ ipcMain.handle('project:openSketchDialog', async () => {
   }
 });
 
+function resolveInoInputPath(rawInoPath) {
+  const clean = String(rawInoPath || '').trim().replace(/^["']|["']$/g, '');
+  if (!clean) return '';
+  return path.isAbsolute(clean) ? clean : path.resolve(currentWorkspacePath, clean);
+}
+
 ipcMain.handle('project:analyzeIno', async (event, { inoPath } = {}) => {
   try {
-    let targetIno = inoPath;
+    let targetIno = resolveInoInputPath(inoPath);
     if (!targetIno) {
       const result = await dialog.showOpenDialog(mainWindow, {
         properties: ['openFile'],
@@ -700,7 +974,7 @@ ipcMain.handle('project:convertIno', async (event, {
   isolateSketch = false,
 } = {}) => {
   try {
-    let targetIno = inoPath;
+    let targetIno = resolveInoInputPath(inoPath);
     if (!targetIno) {
       const result = await dialog.showOpenDialog(mainWindow, {
         properties: ['openFile'],
@@ -730,6 +1004,7 @@ ipcMain.handle('project:convertIno', async (event, {
 
     if (asNewProject && conversionResult.projectDir) {
       currentWorkspacePath = conversionResult.projectDir;
+      saveLastWorkspacePath(currentWorkspacePath);
     }
 
     // Emit logs so beginner sees what was accomplished
@@ -905,13 +1180,20 @@ ipcMain.handle('library:installGit', async (event, { repoUrl, branch } = {}) => 
 // Git & GitHub Automation IPC Handlers
 // =========================================================
 
-async function runGit(cmd, targetCwd = currentWorkspacePath) {
+async function runGit(argsOrCmd, targetCwd = currentWorkspacePath) {
   try {
-    const { stdout, stderr } = await execAsync(`git ${cmd}`, {
-      cwd: targetCwd,
-      windowsHide: true,
-      maxBuffer: 10 * 1024 * 1024,
-    });
+    const execPromise = Array.isArray(argsOrCmd)
+      ? execFileAsync('git', argsOrCmd, {
+          cwd: targetCwd,
+          windowsHide: true,
+          maxBuffer: 10 * 1024 * 1024,
+        })
+      : execAsync(`git ${argsOrCmd}`, {
+          cwd: targetCwd,
+          windowsHide: true,
+          maxBuffer: 10 * 1024 * 1024,
+        });
+    const { stdout, stderr } = await execPromise;
     return { success: true, stdout: stdout ? stdout.trim() : '', stderr: stderr ? stderr.trim() : '' };
   } catch (err) {
     return {
@@ -1071,10 +1353,21 @@ async function runGit(cmd, targetCwd = currentWorkspacePath) {
     return { success: true, gistId: gistIdMatch ? gistIdMatch[1] : null };
   });
 
+function parsePorcelainPath(rawPath) {
+  let clean = rawPath.trim();
+  if (clean.includes(' -> ')) {
+    clean = clean.split(' -> ').pop().trim();
+  }
+  if (clean.startsWith('"') && clean.endsWith('"')) {
+    clean = clean.slice(1, -1).replace(/\\"/g, '"').replace(/\\\\/g, '\\');
+  }
+  return clean;
+}
+
 // 1. Git Status Summary
 ipcMain.handle('git:status', async () => {
-  const gitDir = path.join(currentWorkspacePath, '.git');
-  const isRepo = fs.existsSync(gitDir);
+  const repoCheck = await runGit(['rev-parse', '--is-inside-work-tree']);
+  const isRepo = repoCheck.success && repoCheck.stdout === 'true';
   if (!isRepo) {
     return {
       isRepo: false,
@@ -1092,13 +1385,13 @@ ipcMain.handle('git:status', async () => {
 
   // Get Remote URL if exists
   let remoteUrl = null;
-  const remoteRes = await runGit('remote get-url origin');
+  const remoteRes = await runGit(['remote', 'get-url', 'origin']);
   if (remoteRes.success && remoteRes.stdout) {
     remoteUrl = remoteRes.stdout.trim();
   }
 
   // Run status porcelain
-  const statusRes = await runGit('status --porcelain=v1 -b');
+  const statusRes = await runGit(['status', '--porcelain=v1', '-b']);
   if (!statusRes.success) {
     return {
       isRepo: true,
@@ -1143,7 +1436,7 @@ ipcMain.handle('git:status', async () => {
 
     const x = line[0];
     const y = line[1];
-    const filePath = line.slice(3).trim();
+    const filePath = parsePorcelainPath(line.slice(3));
     const fileName = path.basename(filePath);
     const directory = path.dirname(filePath);
 
@@ -1198,27 +1491,25 @@ ipcMain.handle('git:status', async () => {
 // 2. Stage files
 ipcMain.handle('git:stage', async (event, paths) => {
   if (!paths || paths.length === 0 || paths.includes('.') || paths.includes('*')) {
-    return await runGit('add -A');
+    return await runGit(['add', '-A']);
   }
-  const quoted = paths.map((p) => `"${p}"`).join(' ');
-  return await runGit(`add -- ${quoted}`);
+  return await runGit(['add', '--', ...paths]);
 });
 
 // 3. Unstage files
 ipcMain.handle('git:unstage', async (event, paths) => {
   if (!paths || paths.length === 0 || paths.includes('.') || paths.includes('*')) {
-    return await runGit('reset HEAD');
+    return await runGit(['reset', 'HEAD']);
   }
-  const quoted = paths.map((p) => `"${p}"`).join(' ');
-  return await runGit(`reset HEAD -- ${quoted}`);
+  return await runGit(['reset', 'HEAD', '--', ...paths]);
 });
 
 // 4. Discard changes
 ipcMain.handle('git:discard', async (event, paths) => {
   if (!paths || paths.length === 0) return { success: false, error: 'No paths provided' };
   for (const p of paths) {
-    await runGit(`checkout HEAD -- "${p}"`);
-    await runGit(`clean -fd -- "${p}"`);
+    await runGit(['checkout', 'HEAD', '--', p]);
+    await runGit(['clean', '-fd', '--', p]);
   }
   return { success: true };
 });
@@ -1229,33 +1520,32 @@ ipcMain.handle('git:commit', async (event, { message, stageAll }) => {
     return { success: false, error: 'Commit message is required' };
   }
   if (stageAll) {
-    const addRes = await runGit('add -A');
+    const addRes = await runGit(['add', '-A']);
     if (!addRes.success) return addRes;
   }
-  // Sanitize message quotes for Windows shell
-  const safeMessage = message.replace(/"/g, '\\"');
-  return await runGit(`commit -m "${safeMessage}"`);
+  return await runGit(['commit', '-m', message.trim()]);
 });
 
 // 6. Push to remote
 ipcMain.handle('git:push', async (event, { branch }) => {
   const targetBranch = branch || 'main';
-  const res = await runGit(`push -u origin ${targetBranch}`);
+  const res = await runGit(['push', '-u', 'origin', targetBranch]);
   if (!res.success && res.stderr && res.stderr.includes('set-upstream')) {
-    return await runGit(`push origin HEAD`);
+    return await runGit(['push', 'origin', 'HEAD']);
   }
   return res;
 });
 
 // 7. Pull from remote
 ipcMain.handle('git:pull', async (event, { branch }) => {
-  const targetBranch = branch || '';
-  return await runGit(`pull origin ${targetBranch}`);
+  const args = ['pull', 'origin'];
+  if (branch) args.push(branch);
+  return await runGit(args);
 });
 
 // 8. Fetch from remote
 ipcMain.handle('git:fetch', async () => {
-  return await runGit('fetch --all --prune');
+  return await runGit(['fetch', '--all', '--prune']);
 });
 
 // 9. Clone Repository from Link
@@ -1281,13 +1571,14 @@ ipcMain.handle('git:clone', async (event, { url, destinationPath }) => {
     return { success: false, error: `Target folder already exists and is not empty: ${targetDir}` };
   }
 
-  const cloneRes = await runGit(`clone "${cleanUrl}" "${targetDir}"`, path.dirname(targetDir));
+  const cloneRes = await runGit(['clone', cleanUrl, targetDir], path.dirname(targetDir));
   if (!cloneRes.success) {
     return cloneRes;
   }
 
   // Switch workspace to the newly cloned project
   currentWorkspacePath = targetDir;
+  saveLastWorkspacePath(currentWorkspacePath);
   return { success: true, targetDir, repoName };
 });
 
@@ -1300,30 +1591,31 @@ ipcMain.handle('git:connectRemote', async (event, { remoteUrl }) => {
   const cleanUrl = remoteUrl.trim();
 
   // If not a git repo, initialize
-  const gitDir = path.join(currentWorkspacePath, '.git');
-  if (!fs.existsSync(gitDir)) {
-    const initRes = await runGit('init');
+  const repoCheck = await runGit(['rev-parse', '--is-inside-work-tree']);
+  if (!repoCheck.success || repoCheck.stdout !== 'true') {
+    const initRes = await runGit(['init']);
     if (!initRes.success) return initRes;
   }
 
   // Check if origin already exists
-  const checkRemote = await runGit('remote get-url origin');
+  const checkRemote = await runGit(['remote', 'get-url', 'origin']);
   if (checkRemote.success) {
-    await runGit(`remote set-url origin "${cleanUrl}"`);
+    await runGit(['remote', 'set-url', 'origin', cleanUrl]);
   } else {
-    const addRemoteRes = await runGit(`remote add origin "${cleanUrl}"`);
+    const addRemoteRes = await runGit(['remote', 'add', 'origin', cleanUrl]);
     if (!addRemoteRes.success) return addRemoteRes;
   }
 
   // Ensure branch is named main
-  await runGit('branch -M main');
+  await runGit(['branch', '-M', 'main']);
 
   return { success: true, remoteUrl: cleanUrl };
 });
 
 // 11. Git Commit History Log
 ipcMain.handle('git:log', async (event, { limit = 20 } = {}) => {
-  const logRes = await runGit(`log -n ${limit} --pretty=format:"%H|%h|%an|%ae|%ad|%ar|%s"`);
+  const safeLimit = Math.max(1, Math.min(200, Number(limit) || 20));
+  const logRes = await runGit(['log', '-n', String(safeLimit), '--pretty=format:%H|%h|%an|%ae|%ad|%ar|%s']);
   if (!logRes.success || !logRes.stdout) {
     return [];
   }
@@ -1349,7 +1641,7 @@ ipcMain.handle('git:log', async (event, { limit = 20 } = {}) => {
 
 // 12. List Branches
 ipcMain.handle('git:branches', async () => {
-  const branchRes = await runGit('branch -a');
+  const branchRes = await runGit(['branch', '-a']);
   if (!branchRes.success || !branchRes.stdout) {
     return { current: 'main', branches: ['main'] };
   }
@@ -1378,9 +1670,9 @@ ipcMain.handle('git:branches', async () => {
 ipcMain.handle('git:checkoutBranch', async (event, { branch, createNew }) => {
   if (!branch) return { success: false, error: 'Branch name is required' };
   if (createNew) {
-    return await runGit(`checkout -b ${branch}`);
+    return await runGit(['checkout', '-b', branch]);
   }
-  return await runGit(`checkout ${branch}`);
+  return await runGit(['checkout', branch]);
 });
 
 // =========================================================
@@ -1399,6 +1691,10 @@ DebugService.init(
 );
 
 app.on('will-quit', () => {
+  if (activeUploadProc) {
+    TurboEngine._killProcessTree(activeUploadProc);
+    activeUploadProc = null;
+  }
   TerminalService.cleanUpTerminals();
   DebugService.stopSession();
 });

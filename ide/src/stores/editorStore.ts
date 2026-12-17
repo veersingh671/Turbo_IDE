@@ -1,6 +1,9 @@
 import { create } from 'zustand';
 import { EditorFile, CursorPosition, ProblemItem } from '../types/editor';
 import { getFileLanguage } from '../utils/fileLanguage';
+import { useSettingsStore } from './settingsStore';
+
+const autoSaveTimers = new Map<string, number>();
 
 interface EditorStore {
   openFiles: EditorFile[];
@@ -8,7 +11,8 @@ interface EditorStore {
   cursorPosition: CursorPosition;
   problems: ProblemItem[];
   openFile: (file: Omit<EditorFile, 'isDirty'> & { isDirty?: boolean }) => void;
-  openFileFromDisk: (filePath: string) => Promise<void>;
+  openFileFromDisk: (filePath: string, options?: { forceReload?: boolean }) => Promise<void>;
+  reloadOpenFilesFromDisk: () => Promise<void>;
   hydrateWorkspaceFiles: () => Promise<void>;
   closeFile: (path: string) => void;
   closeOtherFiles: (path: string) => void;
@@ -23,81 +27,17 @@ interface EditorStore {
   clearProblems: () => void;
 }
 
-const INITIAL_FILES: EditorFile[] = [
-  {
-    path: 'src/main.cpp',
-    name: 'main.cpp',
-    language: 'cpp',
-    isDirty: false,
-    isPlaceholder: true,
-    content: `#include <Arduino.h>
-
-// Turbo IDE Embedded Workspace - Core Initialization
-void setup() {
-  Serial.begin(115200);
-  delay(1000);
-  Serial.println("[SYSTEM] ESP32 target initialized.");
-  Serial.println("[SYSTEM] Ready for telemetry and sensor acquisition.");
-  pinMode(LED_BUILTIN, OUTPUT);
-}
-
-void loop() {
-  digitalWrite(LED_BUILTIN, HIGH);
-  delay(500);
-  digitalWrite(LED_BUILTIN, LOW);
-  delay(500);
-
-  // Simulated telemetry for the Serial Plotter (Channel 1, Channel 2, Channel 3)
-  float temp = 24.5 + sin(millis() / 2000.0) * 3.5;
-  float humidity = 55.0 + cos(millis() / 3000.0) * 10.0;
-  float pressure = 1013.25 + sin(millis() / 5000.0) * 5.0;
-
-  Serial.printf("%.2f,%.2f,%.2f\\n", temp, humidity, pressure);
-}
-`,
-  },
-  {
-    path: 'platformio.ini',
-    name: 'platformio.ini',
-    language: 'ini',
-    isDirty: false,
-    isPlaceholder: true,
-    content: `[env:esp32dev]
-platform = espressif32
-board = esp32dev
-framework = arduino
-monitor_speed = 115200
-upload_speed = 921600
-build_flags = 
-    -D CORE_DEBUG_LEVEL=3
-lib_deps = 
-    bblanchon/ArduinoJson @ ^6.21.3
-    knolleary/PubSubClient @ ^2.8
-`,
-  },
-];
-
 export const useEditorStore = create<EditorStore>((set, get) => ({
-  openFiles: INITIAL_FILES,
-  activeFilePath: 'src/main.cpp',
+  openFiles: [],
+  activeFilePath: null,
   cursorPosition: { lineNumber: 1, column: 1 },
-  problems: [
-    {
-      id: 'p1',
-      severity: 'info',
-      message: 'LED_BUILTIN may be defined as GPIO 2 on standard ESP32 boards.',
-      file: 'src/main.cpp',
-      line: 9,
-      column: 11,
-      source: 'C/C++ IntelliSense',
-    },
-  ],
+  problems: [],
 
   openFile: (file) =>
     set((state) => {
       const existing = state.openFiles.find((f) => f.path === file.path);
       if (existing) {
-        if (existing.isPlaceholder && !file.isPlaceholder) {
+        if (existing.isPlaceholder || !file.isPlaceholder) {
           return {
             openFiles: state.openFiles.map((f) =>
               f.path === file.path ? { ...file, isDirty: file.isDirty ?? false, isPlaceholder: false } : f
@@ -131,19 +71,43 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
 
   closeAllFiles: () => set({ openFiles: [], activeFilePath: null }),
 
-  updateFileContent: (path, content) =>
+  updateFileContent: (path, content) => {
     set((state) => ({
       openFiles: state.openFiles.map((f) =>
         f.path === path ? { ...f, content, isDirty: true } : f
       ),
-    })),
+    }));
 
-  openFileFromDisk: async (filePath: string) => {
+    const existingTimer = autoSaveTimers.get(path);
+    if (existingTimer !== undefined) {
+      window.clearTimeout(existingTimer);
+      autoSaveTimers.delete(path);
+    }
+
+    const targetFile = get().openFiles.find((f) => f.path === path);
+    if (
+      useSettingsStore.getState().autoSave &&
+      targetFile &&
+      !targetFile.isPlaceholder &&
+      !path.startsWith('virtual://')
+    ) {
+      const timer = window.setTimeout(() => {
+        autoSaveTimers.delete(path);
+        const latest = get().openFiles.find((f) => f.path === path);
+        if (latest?.isDirty && useSettingsStore.getState().autoSave) {
+          void get().saveFile(path);
+        }
+      }, 1200);
+      autoSaveTimers.set(path, timer);
+    }
+  },
+
+  openFileFromDisk: async (filePath: string, options?: { forceReload?: boolean }) => {
     const normalizedTarget = filePath.replace(/\\/g, '/');
     const existing = get().openFiles.find(
       (f) => f.path.replace(/\\/g, '/') === normalizedTarget
     );
-    if (existing && !existing.isPlaceholder) {
+    if (existing && !existing.isPlaceholder && !options?.forceReload) {
       set({ activeFilePath: existing.path });
       return;
     }
@@ -178,6 +142,27 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
       content: `// ${normalizedTarget}\n`,
       isDirty: false,
     });
+  },
+
+  reloadOpenFilesFromDisk: async () => {
+    const ide = (window as any).ideBackend;
+    if (!ide?.fs?.readFile) return;
+    const currentFiles = get().openFiles;
+    for (const file of currentFiles) {
+      if (file.path.startsWith('virtual://')) continue;
+      try {
+        const res = await ide.fs.readFile(file.path);
+        if (res?.success && typeof res.content === 'string') {
+          set((state) => ({
+            openFiles: state.openFiles.map((f) =>
+              f.path === file.path ? { ...f, content: res.content, isDirty: false, isPlaceholder: false } : f
+            ),
+          }));
+        }
+      } catch {
+        // Ignore files that no longer exist on disk
+      }
+    }
   },
 
   hydrateWorkspaceFiles: async () => {

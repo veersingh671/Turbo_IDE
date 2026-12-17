@@ -162,16 +162,20 @@ export const TitleBar: React.FC = () => {
     { label: 'Preferences: Settings', shortcut: 'Ctrl+,', action: () => setSettingsModalOpen(true) },
   ];
 
+  const dispatchEditorAction = (action: string) => {
+    window.dispatchEvent(new CustomEvent('editor:action', { detail: { action } }));
+  };
+
   const editMenuItems: MenuItemConfig[] = [
-    { label: 'Undo', shortcut: 'Ctrl+Z', action: () => {} },
-    { label: 'Redo', shortcut: 'Ctrl+Y', action: () => {} },
+    { label: 'Undo', shortcut: 'Ctrl+Z', action: () => dispatchEditorAction('undo') },
+    { label: 'Redo', shortcut: 'Ctrl+Y', action: () => dispatchEditorAction('redo') },
     { isSeparator: true },
-    { label: 'Cut', shortcut: 'Ctrl+X', action: () => {} },
-    { label: 'Copy', shortcut: 'Ctrl+C', action: () => {} },
-    { label: 'Paste', shortcut: 'Ctrl+V', action: () => {} },
+    { label: 'Cut', shortcut: 'Ctrl+X', action: () => dispatchEditorAction('cut') },
+    { label: 'Copy', shortcut: 'Ctrl+C', action: () => dispatchEditorAction('copy') },
+    { label: 'Paste', shortcut: 'Ctrl+V', action: () => dispatchEditorAction('paste') },
     { isSeparator: true },
-    { label: 'Find', shortcut: 'Ctrl+F', action: () => {} },
-    { label: 'Replace', shortcut: 'Ctrl+H', action: () => {} },
+    { label: 'Find', shortcut: 'Ctrl+F', action: () => dispatchEditorAction('find') },
+    { label: 'Replace', shortcut: 'Ctrl+H', action: () => dispatchEditorAction('replace') },
   ];
 
   const viewMenuItems: MenuItemConfig[] = [
@@ -305,15 +309,12 @@ export const TitleBar: React.FC = () => {
       },
     },
     { isSeparator: true },
-    { isSeparator: true },
     {
       label: 'Launch Claude Code AI CLI',
       action: () => {
         setActiveTab('terminal');
         setBottomPanelVisible(true);
-        if (window.ideBackend?.terminal?.write) {
-          window.ideBackend.terminal.write('term-1', 'claude\r\n');
-        }
+        window.dispatchEvent(new CustomEvent('turbo:run-terminal-command', { detail: { command: 'claude' } }));
       },
     },
     {
@@ -321,9 +322,7 @@ export const TitleBar: React.FC = () => {
       action: () => {
         setActiveTab('terminal');
         setBottomPanelVisible(true);
-        if (window.ideBackend?.terminal?.write) {
-          window.ideBackend.terminal.write('term-1', 'copilot\r\n');
-        }
+        window.dispatchEvent(new CustomEvent('turbo:run-terminal-command', { detail: { command: 'copilot' } }));
       },
     },
     {
@@ -331,9 +330,7 @@ export const TitleBar: React.FC = () => {
       action: () => {
         setActiveTab('terminal');
         setBottomPanelVisible(true);
-        if (window.ideBackend?.terminal?.write) {
-          window.ideBackend.terminal.write('term-1', 'antigravity\r\n');
-        }
+        window.dispatchEvent(new CustomEvent('turbo:run-terminal-command', { detail: { command: 'antigravity' } }));
       },
     },
     { isSeparator: true },
@@ -342,18 +339,14 @@ export const TitleBar: React.FC = () => {
       action: () => {
         setActiveTab('terminal');
         setBottomPanelVisible(true);
-        if (window.ideBackend?.terminal?.write) {
-          window.ideBackend.terminal.write('term-1', 'git status\r\n');
-        }
+        window.dispatchEvent(new CustomEvent('turbo:run-terminal-command', { detail: { command: 'git status' } }));
       },
     },
     {
       label: 'Clear Terminal Screen',
       shortcut: 'Ctrl+K',
       action: () => {
-        if (window.ideBackend?.terminal?.write) {
-          window.ideBackend.terminal.write('term-1', 'cls\r\n');
-        }
+        window.dispatchEvent(new CustomEvent('turbo:run-terminal-command', { detail: { command: 'cls' } }));
       },
     },
   ];

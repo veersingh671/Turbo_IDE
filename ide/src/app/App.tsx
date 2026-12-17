@@ -5,6 +5,10 @@ import { useTheme } from '../hooks/useTheme';
 import { useProjectStore } from '../stores/projectStore';
 import { useEditorStore } from '../stores/editorStore';
 import { useDeviceStore } from '../stores/deviceStore';
+import { usePanelStore } from '../stores/panelStore';
+import { useSettingsStore } from '../stores/settingsStore';
+import { platformioService } from '../services/platformioService';
+import { notificationService } from '../services/notificationService';
 import { StartupScreen } from '../components/startup/StartupScreen';
 
 export const App: React.FC = () => {
@@ -15,29 +19,73 @@ export const App: React.FC = () => {
 
   React.useEffect(() => {
     void useProjectStore.getState().syncWorkspaceFromBackend();
+    const defaultBaud = useSettingsStore.getState().defaultBaudRate;
+    const device = useDeviceStore.getState();
+    if (!device.connection.isConnected && defaultBaud && device.connection.baudRate !== defaultBaud) {
+      device.setBaudRate(defaultBaud);
+    }
     const timer = window.setTimeout(() => setIsStarting(false), 1400);
     return () => window.clearTimeout(timer);
   }, []);
 
-  // Keep board discovery available across the workbench, not only after opening Serial Monitor.
+  // Keep serial streaming active globally so switching between Monitor, Plotter, and Build never drops data.
+  React.useEffect(() => {
+    const unsubData = platformioService.onSerialData?.((chunk) => {
+      usePanelStore.getState().ingestSerialChunk(chunk);
+    });
+    const unsubStatus = platformioService.onSerialStatus?.((status) => {
+      if (status?.disconnected) {
+        usePanelStore.getState().flushSerialBuffer();
+        const activePort = useDeviceStore.getState().connection.port;
+        useDeviceStore.getState().markDisconnected();
+        notificationService.info(`Serial port ${status.port || activePort} disconnected`);
+      }
+    });
+    const unsubError = platformioService.onSerialError?.((err) => {
+      notificationService.error(`Serial Error: ${err}`);
+    });
+    return () => {
+      unsubData?.();
+      unsubStatus?.();
+      unsubError?.();
+    };
+  }, []);
+
+  // Keep board discovery available across the workbench without overlapping or stalling the UI.
   React.useEffect(() => {
     const scanPorts = useDeviceStore.getState().scanPorts;
+    let disposed = false;
+    let isScanning = false;
+
     const syncPorts = async () => {
-      const ports = await scanPorts();
-      const device = useDeviceStore.getState();
-      const project = useProjectStore.getState();
-      const selected = device.connection.port || ports.find((port) => {
-        const text = `${port.description || ''} ${port.manufacturer || ''}`.toLowerCase();
-        return !text.includes('bluetooth');
-      })?.port;
-      if (selected && project.boardConfig.port !== selected) {
-        project.setBoardConfig({ port: selected });
+      if (disposed || isScanning || document.hidden) return;
+      const buildStatus = useProjectStore.getState().buildProgress.status;
+      if (buildStatus === 'building' || buildStatus === 'uploading') return;
+
+      isScanning = true;
+      try {
+        const ports = await scanPorts();
+        if (disposed) return;
+        const device = useDeviceStore.getState();
+        const project = useProjectStore.getState();
+        const selected = device.connection.port || ports.find((port) => {
+          const text = `${port.description || ''} ${port.manufacturer || ''}`.toLowerCase();
+          return !text.includes('bluetooth');
+        })?.port;
+        if (selected && project.boardConfig.port !== selected) {
+          project.setBoardConfig({ port: selected });
+        }
+      } finally {
+        isScanning = false;
       }
     };
 
     void syncPorts();
-    const interval = window.setInterval(() => { void syncPorts(); }, 2500);
-    return () => window.clearInterval(interval);
+    const interval = window.setInterval(() => { void syncPorts(); }, 10000);
+    return () => {
+      disposed = true;
+      window.clearInterval(interval);
+    };
   }, []);
 
   React.useEffect(() => {

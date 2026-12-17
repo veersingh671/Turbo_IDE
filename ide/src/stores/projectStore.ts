@@ -3,7 +3,7 @@ import { BoardConfig, BuildProgress, LibraryItem } from '../types/project';
 import { FileTreeItemData } from '../types/editor';
 import { useDeviceStore } from './deviceStore';
 import { useEditorStore } from './editorStore';
-import { explainBuildFailure } from '../utils/buildFailureExplainer';
+import { explainBuildFailure, parseBuildProblems } from '../utils/buildFailureExplainer';
 
 interface ProjectStore {
   projectName: string;
@@ -123,7 +123,7 @@ function mergeDirectoryChildren(
 }
 
 export const useProjectStore = create<ProjectStore>((set, get) => ({
-  projectName: 'IOT IDE',
+  projectName: 'Turbo IDE',
   projectPath: '',
   boardConfig: DEFAULT_BOARD_CONFIG,
   fileTree: [],
@@ -132,10 +132,10 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
     stage: 'Ready',
     percentage: 0,
     totalTimeSeconds: 0,
-    ramUsageBytes: 38920,
-    ramMaxBytes: 327680,
-    flashUsageBytes: 284120,
-    flashMaxBytes: 1310720,
+    ramUsageBytes: 0,
+    ramMaxBytes: 0,
+    flashUsageBytes: 0,
+    flashMaxBytes: 0,
     logs: ['[PlatformIO] Environment ready: esp32dev'],
   },
   libraries: DEFAULT_LIBRARIES,
@@ -250,6 +250,8 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
   },
 
   startBuild: async () => {
+    await useEditorStore.getState().saveAll();
+
     set({
       buildProgress: {
         status: 'building',
@@ -295,6 +297,7 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
     try {
       const res = await ide.buildProject(get().boardConfig.environment);
       if (res && res.success) {
+        useEditorStore.getState().clearProblems();
         set((state) => ({
           buildProgress: {
             ...state.buildProgress,
@@ -302,40 +305,44 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
             stage: 'Build Succeeded',
             percentage: 100,
             failureExplanation: undefined,
-            totalTimeSeconds: res.totalTimeSeconds || 0.44,
-            ramUsageBytes: res.ramUsageBytes || 22728,
-            ramMaxBytes: res.ramMaxBytes || 327680,
-            flashUsageBytes: res.flashUsageBytes || 329753,
-            flashMaxBytes: res.flashMaxBytes || 3145728,
+            totalTimeSeconds: res.totalTimeSeconds ?? 0,
+            ramUsageBytes: res.ramUsageBytes ?? 0,
+            ramMaxBytes: res.ramMaxBytes ?? 0,
+            flashUsageBytes: res.flashUsageBytes ?? 0,
+            flashMaxBytes: res.flashMaxBytes ?? 0,
           },
         }));
       } else {
-        set((state) => ({
+        const failureMsg = res?.error || 'Build failed';
+        set((state) => {
+          const logs = [...state.buildProgress.logs, failureMsg];
+          useEditorStore.getState().setProblems(parseBuildProblems(logs, failureMsg, get().projectPath));
+          return {
+            buildProgress: {
+              ...state.buildProgress,
+              status: 'failed',
+              stage: 'Build Failed',
+              logs,
+              failureExplanation: explainBuildFailure(logs, failureMsg),
+            },
+          };
+        });
+      }
+    } catch (e: any) {
+      const errMsg = e.message || String(e);
+      set((state) => {
+        const logs = [...state.buildProgress.logs, errMsg];
+        useEditorStore.getState().setProblems(parseBuildProblems(logs, errMsg, get().projectPath));
+        return {
           buildProgress: {
             ...state.buildProgress,
             status: 'failed',
-            stage: 'Build Failed',
-            logs: [...state.buildProgress.logs, res?.error || 'Build failed'],
-            failureExplanation: explainBuildFailure(
-              state.buildProgress.logs,
-              res?.error || 'Build failed'
-            ),
+            stage: 'Build Error',
+            logs,
+            failureExplanation: explainBuildFailure(logs, errMsg),
           },
-        }));
-      }
-    } catch (e: any) {
-      set((state) => ({
-        buildProgress: {
-          ...state.buildProgress,
-          status: 'failed',
-          stage: 'Build Error',
-          logs: [...state.buildProgress.logs, e.message || String(e)],
-          failureExplanation: explainBuildFailure(
-            state.buildProgress.logs,
-            e.message || String(e)
-          ),
-        },
-      }));
+        };
+      });
     } finally {
       if (unsubLog) unsubLog();
       if (unsubProgress) unsubProgress();
@@ -343,20 +350,46 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
   },
 
   startUpload: async () => {
-    let { boardConfig, startBuild } = get();
-    let uploadPort = useDeviceStore.getState().connection.port || boardConfig.port;
+    const activeStatus = get().buildProgress.status;
+    if (activeStatus === 'building' || activeStatus === 'uploading') return;
 
-    // Refresh immediately before upload so a board plugged in after startup is usable.
-    if (!uploadPort) {
-      const ports = await useDeviceStore.getState().scanPorts();
-      uploadPort = useDeviceStore.getState().connection.port || ports.find((port) => {
-        const label = `${port.description || ''} ${port.manufacturer || ''}`.toLowerCase();
-        return !label.includes('bluetooth');
-      })?.port || '';
-      if (uploadPort && boardConfig.port !== uploadPort) {
-        get().setBoardConfig({ port: uploadPort });
-        boardConfig = get().boardConfig;
-      }
+    let { boardConfig, startBuild } = get();
+    const isBluetooth = (p: { description?: string; manufacturer?: string } | undefined) =>
+      Boolean(p && /bluetooth|bthmodem/i.test(`${p.description || ''} ${p.manufacturer || ''}`));
+
+    // Always scan serial ports before flashing so stale or Bluetooth ports do not hijack uploads.
+    const scannedPorts = await useDeviceStore.getState().scanPorts();
+    const deviceState = useDeviceStore.getState().connection;
+    const connEntry = scannedPorts.find((p) => p.port === deviceState.port);
+    const boardEntry = scannedPorts.find((p) => p.port === boardConfig.port);
+    const firstUsbPort = scannedPorts.find((p) => !isBluetooth(p))?.port || '';
+
+    let uploadPort = '';
+    if (deviceState.port && (deviceState.isConnected || (connEntry && !isBluetooth(connEntry)))) {
+      uploadPort = deviceState.port;
+    } else if (boardConfig.port && boardEntry && !isBluetooth(boardEntry)) {
+      uploadPort = boardConfig.port;
+    } else if (firstUsbPort) {
+      uploadPort = firstUsbPort;
+    }
+
+    if (uploadPort && boardConfig.port !== uploadPort) {
+      get().setBoardConfig({ port: uploadPort });
+      boardConfig = get().boardConfig;
+    }
+
+    if (scannedPorts.length > 0 && !uploadPort) {
+      const msg = 'No USB serial microcontroller port detected (only Bluetooth COM links found). Connect your board via USB and try again.';
+      set((state) => ({
+        buildProgress: {
+          ...state.buildProgress,
+          status: 'failed',
+          stage: 'No USB Port Detected',
+          logs: [...state.buildProgress.logs, `[UPLOAD ERROR] ${msg}`],
+          failureExplanation: explainBuildFailure(state.buildProgress.logs, msg),
+        },
+      }));
+      return;
     }
 
     await startBuild();
@@ -366,8 +399,8 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
       buildProgress: {
         ...state.buildProgress,
         status: 'uploading',
-        stage: `Flashing firmware${uploadPort ? ` to ${uploadPort}` : ''}...`,
-        percentage: 50,
+        stage: `Connecting to board${uploadPort ? ` on ${uploadPort}` : ''}...`,
+        percentage: 5,
       },
     }));
 
@@ -381,9 +414,18 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
           },
         }));
       });
+      const unsubProgress = ide.onBuildProgress?.((data: { pct: number; stage: string }) => {
+        set((state) => ({
+          buildProgress: {
+            ...state.buildProgress,
+            percentage: data.pct,
+            stage: data.stage,
+          },
+        }));
+      });
 
       try {
-        const res = await ide.uploadFirmware(boardConfig.environment, uploadPort || undefined);
+        const res = await ide.uploadFirmware(boardConfig.environment, uploadPort || undefined, boardConfig.uploadSpeed);
         if (res && res.success) {
           set((state) => ({
             buildProgress: {
@@ -394,26 +436,37 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
             },
           }));
         } else {
-          set((state) => ({
+          const errMsg = res?.error || 'Upload failed';
+          set((state) => {
+            const nextLogs = [...state.buildProgress.logs, errMsg];
+            return {
+              buildProgress: {
+                ...state.buildProgress,
+                status: 'failed',
+                stage: 'Upload Failed',
+                logs: nextLogs,
+                failureExplanation: explainBuildFailure(nextLogs, errMsg),
+              },
+            };
+          });
+        }
+      } catch (err: any) {
+        const errMsg = err?.message || String(err);
+        set((state) => {
+          const nextLogs = [...state.buildProgress.logs, errMsg];
+          return {
             buildProgress: {
               ...state.buildProgress,
               status: 'failed',
-              stage: 'Upload Failed',
-              logs: [...state.buildProgress.logs, res?.error || 'Upload failed'],
+              stage: 'Upload Error',
+              logs: nextLogs,
+              failureExplanation: explainBuildFailure(nextLogs, errMsg),
             },
-          }));
-        }
-      } catch (err: any) {
-        set((state) => ({
-          buildProgress: {
-            ...state.buildProgress,
-            status: 'failed',
-            stage: 'Upload Error',
-            logs: [...state.buildProgress.logs, err.message],
-          },
-        }));
+          };
+        });
       } finally {
         if (unsubLog) unsubLog();
+        if (unsubProgress) unsubProgress();
       }
     } else {
       set((state) => ({
@@ -501,20 +554,24 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
           get().setProjectPath(res.projectDir, res.projectName);
         } else {
           await get().loadFileTree();
+          await useEditorStore.getState().reloadOpenFilesFromDisk();
         }
 
         // Auto-refresh library manager
         await get().loadLibraries();
 
-        // Update active board if detected
+        // Sync UI board metadata without overwriting the freshly generated platformio.ini
         if (res.boardProfile?.board) {
-          get().setBoardConfig({
-            environment: res.boardProfile.board,
-            board: res.boardProfile.board,
-            platform: res.boardProfile.platform,
-            framework: res.boardProfile.framework,
-            uploadSpeed: res.boardProfile.uploadSpeed || 921600,
-          });
+          set((state) => ({
+            boardConfig: {
+              ...state.boardConfig,
+              environment: res.boardProfile.board,
+              board: res.boardProfile.name || res.boardProfile.board,
+              platform: res.boardProfile.platform,
+              framework: res.boardProfile.framework === 'arduino' ? 'Arduino' : res.boardProfile.framework,
+              uploadSpeed: res.boardProfile.uploadSpeed || 921600,
+            },
+          }));
         }
 
         const addedLibsCount = (res.librariesAddedToIni?.length || 0) + (res.librariesCopiedToLib?.length || 0);

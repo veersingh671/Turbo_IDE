@@ -13,6 +13,7 @@ interface PanelStore {
   plotData: PlotDataPoint[];
   plotChannels: string[];
   isPlotterRunning: boolean;
+  isSerialPaused: boolean;
   setActiveTab: (tab: BottomPanelTab) => void;
   addOutputLog: (log: string) => void;
   clearOutput: () => void;
@@ -21,24 +22,47 @@ interface PanelStore {
   addPlotDataPoint: (point: PlotDataPoint) => void;
   clearPlotData: () => void;
   setIsPlotterRunning: (running: boolean) => void;
+  setSerialPaused: (paused: boolean) => void;
+  ingestSerialChunk: (chunk: string) => void;
+  flushSerialBuffer: () => void;
+  resetSerialStreamBuffers: () => void;
 }
 
-export const usePanelStore = create<PanelStore>((set) => ({
+let serialRxBuffer = '';
+let pausedSerialLines: string[] = [];
+
+const emitSerialLines = (
+  lines: string[],
+  addSerialLog: (text: string, type?: 'rx' | 'tx' | 'system') => void,
+  addPlotDataPoint: (point: PlotDataPoint) => void,
+  isPlotterRunning: boolean
+) => {
+  for (const line of lines) {
+    if (!line && lines.length > 1) continue;
+    addSerialLog(line, 'rx');
+    if (isPlotterRunning) {
+      const numbers = line
+        .trim()
+        .split(/[,;\t ]+/)
+        .map((value) => parseFloat(value))
+        .filter((value) => !isNaN(value));
+      if (numbers.length > 0) {
+        addPlotDataPoint({ time: Date.now(), values: numbers });
+      }
+    }
+  }
+};
+
+export const usePanelStore = create<PanelStore>((set, get) => ({
   activeTab: 'serial',
   outputLogs: [
-    '[PlatformIO Core v6.1.16] Initialized system.',
-    '[Toolchain] xtensa-esp32-elf-gcc v8.4.0 active.',
-    '[Framework] Arduino-esp32 v2.0.14 loaded.',
+    '[PlatformIO Core] Ready.',
   ],
-  serialLogs: [
-    { timestamp: '12:00:00.120', text: '[BOOT] ESP32 ROM Bootloader v2.1', type: 'system' },
-    { timestamp: '12:00:00.340', text: '[BOOT] Flash chip mode: QIO, 40MHz, 4MB', type: 'system' },
-    { timestamp: '12:00:00.600', text: '[SETUP] Initializing Turbo IDE target workspace...', type: 'rx' },
-    { timestamp: '12:00:01.000', text: '[SYSTEM] Ready for telemetry and sensor acquisition.', type: 'rx' },
-  ],
+  serialLogs: [],
   plotData: [],
-  plotChannels: ['Temperature (°C)', 'Humidity (%)', 'Pressure (hPa)'],
+  plotChannels: ['Channel 1', 'Channel 2', 'Channel 3'],
   isPlotterRunning: true,
+  isSerialPaused: false,
 
   setActiveTab: (tab) => set({ activeTab: tab }),
 
@@ -54,7 +78,11 @@ export const usePanelStore = create<PanelStore>((set) => ({
     }));
   },
 
-  clearSerialLogs: () => set({ serialLogs: [] }),
+  clearSerialLogs: () => {
+    serialRxBuffer = '';
+    pausedSerialLines = [];
+    set({ serialLogs: [] });
+  },
 
   addPlotDataPoint: (point) =>
     set((state) => ({
@@ -64,4 +92,45 @@ export const usePanelStore = create<PanelStore>((set) => ({
   clearPlotData: () => set({ plotData: [] }),
 
   setIsPlotterRunning: (running) => set({ isPlotterRunning: running }),
+
+  setSerialPaused: (paused) => {
+    set({ isSerialPaused: paused });
+    if (!paused && pausedSerialLines.length > 0) {
+      const pending = pausedSerialLines;
+      pausedSerialLines = [];
+      const { addSerialLog, addPlotDataPoint, isPlotterRunning } = get();
+      emitSerialLines(pending, addSerialLog, addPlotDataPoint, isPlotterRunning);
+    }
+  },
+
+  ingestSerialChunk: (chunk) => {
+    serialRxBuffer += chunk;
+    const lines = serialRxBuffer.split(/\r\n|\n|\r/);
+    serialRxBuffer = lines.pop() || '';
+    if (lines.length === 0) return;
+
+    const { isSerialPaused, addSerialLog, addPlotDataPoint, isPlotterRunning } = get();
+    if (isSerialPaused) {
+      pausedSerialLines = [...pausedSerialLines, ...lines].slice(-2000);
+    } else {
+      emitSerialLines(lines, addSerialLog, addPlotDataPoint, isPlotterRunning);
+    }
+  },
+
+  flushSerialBuffer: () => {
+    if (!serialRxBuffer) return;
+    const remaining = serialRxBuffer;
+    serialRxBuffer = '';
+    const { isSerialPaused, addSerialLog, addPlotDataPoint, isPlotterRunning } = get();
+    if (isSerialPaused) {
+      pausedSerialLines = [...pausedSerialLines, remaining].slice(-2000);
+    } else {
+      emitSerialLines([remaining], addSerialLog, addPlotDataPoint, isPlotterRunning);
+    }
+  },
+
+  resetSerialStreamBuffers: () => {
+    serialRxBuffer = '';
+    pausedSerialLines = [];
+  },
 }));

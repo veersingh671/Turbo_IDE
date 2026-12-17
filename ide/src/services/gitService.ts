@@ -3,51 +3,21 @@ import './platformioService'; // Ensures Window.ideBackend types are loaded
 
 // Fallback state for browser / development mode
 let browserRepoState: GitStatusSummary = {
-  isRepo: true,
+  isRepo: false,
   branch: 'main',
-  remoteUrl: 'https://github.com/veersingh671/IOT_BOX.git',
-  remoteName: 'origin',
+  remoteUrl: null,
+  remoteName: null,
   ahead: 0,
   behind: 0,
   staged: [],
-  unstaged: [
-    { path: 'src/main.cpp', name: 'main.cpp', directory: 'src', status: 'M', staged: false },
-    { path: 'platformio.ini', name: 'platformio.ini', directory: '', status: 'M', staged: false },
-  ],
-  untracked: [
-    { path: 'docs/api_reference.md', name: 'api_reference.md', directory: 'docs', status: 'U', staged: false },
-  ],
-  clean: false,
+  unstaged: [],
+  untracked: [],
+  clean: true,
 };
 
-let browserCommits: GitCommitInfo[] = [
-  {
-    hash: '2471d8b53853cb3309e6826cf54fea148793c87d',
-    shortHash: '2471d8b',
-    author: 'veersingh671',
-    date: '2026-11-10',
-    relativeTime: '19 hours ago',
-    message: 'feat(ide): implement custom embedded IDE workbench with React, Monaco and Electron',
-  },
-  {
-    hash: '311363877f901d7b60861badac9173aef60f8f73',
-    shortHash: '3113638',
-    author: 'veersingh671',
-    date: '2026-11-09',
-    relativeTime: '1 day ago',
-    message: 'makkinng owm ide for the advanced structure',
-  },
-  {
-    hash: '1116a255d002e51c93b78f6496eadf51dfa61b7f',
-    shortHash: '1116a25',
-    author: 'veersingh671',
-    date: '2026-11-05',
-    relativeTime: '5 days ago',
-    message: 'Make dynamic island notch transparent with frosted glass reflection and opacity presets',
-  },
-];
+let browserCommits: GitCommitInfo[] = [];
 
-let browserBranches = ['main', 'develop', 'feature/git-automation'];
+let browserBranches = ['main'];
 
 export const gitService = {
   async getStatus(): Promise<GitStatusSummary> {

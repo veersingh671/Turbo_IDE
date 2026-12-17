@@ -128,8 +128,47 @@ export const CodeEditor: React.FC = () => {
       editorRef.current.setPosition({ lineNumber: line, column: 1 });
       editorRef.current.focus();
     };
+    const onEditorAction = (event: Event) => {
+      const action = (event as CustomEvent<{ action?: string }>).detail?.action;
+      const editor = editorRef.current;
+      if (!action || !editor) return;
+      editor.focus();
+      switch (action) {
+        case 'undo':
+          editor.trigger('menu', 'undo', null);
+          break;
+        case 'redo':
+          editor.trigger('menu', 'redo', null);
+          break;
+        case 'find':
+          editor.getAction('actions.find')?.run();
+          break;
+        case 'replace':
+          editor.getAction('editor.action.startFindReplaceAction')?.run();
+          break;
+        case 'cut':
+          document.execCommand('cut');
+          break;
+        case 'copy':
+          document.execCommand('copy');
+          break;
+        case 'paste':
+          navigator.clipboard?.readText().then((text) => {
+            if (!text) return;
+            const selection = editor.getSelection();
+            if (selection) {
+              editor.executeEdits('menu-paste', [{ range: selection, text, forceMoveMarkers: true }]);
+            }
+          }).catch(() => {});
+          break;
+      }
+    };
     window.addEventListener('editor:reveal-line', onRevealLine);
-    return () => window.removeEventListener('editor:reveal-line', onRevealLine);
+    window.addEventListener('editor:action', onEditorAction);
+    return () => {
+      window.removeEventListener('editor:reveal-line', onRevealLine);
+      window.removeEventListener('editor:action', onEditorAction);
+    };
   }, []);
 
   useEffect(() => {

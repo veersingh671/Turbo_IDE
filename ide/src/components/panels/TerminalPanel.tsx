@@ -66,6 +66,7 @@ export const TerminalPanel: React.FC = () => {
   // Terminals and fitAddons storage by ID
   const terminalsRef = useRef<Map<string, { term: Terminal; fitAddon: FitAddon; dispose?: () => void }>>(new Map());
   const containersRef = useRef<Map<string, HTMLDivElement>>(new Map());
+  const pendingCommandsRef = useRef<string[]>([]);
   const historyRef = useRef<Map<string, { commands: string[]; index: number; currentLine: string }>>(new Map());
 
   // Setup terminal instance for a session
@@ -178,7 +179,8 @@ export const TerminalPanel: React.FC = () => {
         return true;
       });
 
-      setTimeout(() => {
+      const fitIfVisible = () => {
+        if (container.clientWidth < 40 || container.clientHeight < 40) return;
         try {
           fitAddon.fit();
           const dims = fitAddon.proposeDimensions();
@@ -186,7 +188,11 @@ export const TerminalPanel: React.FC = () => {
             window.ideBackend.terminal.resize(sessionId, dims.cols, dims.rows);
           }
         } catch {}
-      }, 60);
+      };
+
+      setTimeout(fitIfVisible, 60);
+      const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(fitIfVisible) : null;
+      observer?.observe(container);
 
       // Check if real Electron backend or Vite Dev HMR bridge is available
       const hasElectronTerminal = typeof window !== 'undefined' && Boolean(window.ideBackend?.terminal);
@@ -218,6 +224,7 @@ export const TerminalPanel: React.FC = () => {
           term,
           fitAddon,
           dispose: () => {
+            observer?.disconnect();
             unsubscribeData();
             unsubscribeExit();
             onDataDisposable.dispose();
@@ -225,10 +232,24 @@ export const TerminalPanel: React.FC = () => {
             term.dispose();
           },
         });
+
+        if (pendingCommandsRef.current.length > 0) {
+          const queued = [...pendingCommandsRef.current];
+          pendingCommandsRef.current = [];
+          setTimeout(() => {
+            for (const cmd of queued) {
+              if (window.ideBackend?.terminal?.exec) {
+                window.ideBackend.terminal.exec(sessionId, cmd);
+              } else {
+                window.ideBackend?.terminal?.write(sessionId, `${cmd}\r\n`);
+              }
+            }
+          }, 120);
+        }
       } else if (isViteHmrAvailable && (import.meta as any).hot) {
         // --- REAL SYSTEM TERMINAL VIA VITE DEV SERVER HMR BRIDGE ---
         const hot = (import.meta as any).hot;
-        hot.send('aether:terminal:create', {
+        hot.send('turbo:terminal:create', {
           id: sessionId,
           shellType,
           cwd: projectPath,
@@ -246,21 +267,22 @@ export const TerminalPanel: React.FC = () => {
           }
         };
 
-        hot.on('aether:terminal:data', handleData);
-        hot.on('aether:terminal:exit', handleExit);
+        hot.on('turbo:terminal:data', handleData);
+        hot.on('turbo:terminal:exit', handleExit);
 
         const onDataDisposable = term.onData((data: string) => {
-          hot.send('aether:terminal:write', { id: sessionId, data });
+          hot.send('turbo:terminal:write', { id: sessionId, data });
         });
 
         terminalsRef.current.set(sessionId, {
           term,
           fitAddon,
           dispose: () => {
+            observer?.disconnect();
             try {
-              hot.off('aether:terminal:data', handleData);
-              hot.off('aether:terminal:exit', handleExit);
-              hot.send('aether:terminal:kill', { id: sessionId });
+              hot.off('turbo:terminal:data', handleData);
+              hot.off('turbo:terminal:exit', handleExit);
+              hot.send('turbo:terminal:kill', { id: sessionId });
             } catch {}
             onDataDisposable.dispose();
             term.dispose();
@@ -276,6 +298,7 @@ export const TerminalPanel: React.FC = () => {
           term,
           fitAddon,
           dispose: () => {
+            observer?.disconnect();
             onDataDisposable.dispose();
             term.dispose();
           },
@@ -292,7 +315,7 @@ export const TerminalPanel: React.FC = () => {
     if (container && session) {
       initTerminal(session.id, session.shellType, container);
       const activeObj = terminalsRef.current.get(activeSessionId);
-      if (activeObj) {
+      if (activeObj && container.clientWidth >= 40 && container.clientHeight >= 40) {
         setTimeout(() => {
           try {
             activeObj.fitAddon.fit();
@@ -307,6 +330,8 @@ export const TerminalPanel: React.FC = () => {
   useEffect(() => {
     const handleResize = () => {
       terminalsRef.current.forEach((t, id) => {
+        const cont = containersRef.current.get(id);
+        if (!cont || cont.clientWidth < 40 || cont.clientHeight < 40) return;
         try {
           t.fitAddon.fit();
           const dims = t.fitAddon.proposeDimensions();
@@ -314,7 +339,7 @@ export const TerminalPanel: React.FC = () => {
             if (window.ideBackend?.terminal?.resize) {
               window.ideBackend.terminal.resize(id, dims.cols, dims.rows);
             } else if (typeof import.meta !== 'undefined' && (import.meta as any).hot) {
-              (import.meta as any).hot.send('aether:terminal:resize', { id, cols: dims.cols, rows: dims.rows });
+              (import.meta as any).hot.send('turbo:terminal:resize', { id, cols: dims.cols, rows: dims.rows });
             }
           }
         } catch {}
@@ -323,6 +348,29 @@ export const TerminalPanel: React.FC = () => {
     window.addEventListener('resize', handleResize);
     return () => window.removeEventListener('resize', handleResize);
   }, []);
+
+  useEffect(() => {
+    const onRunCommand = (event: Event) => {
+      const cmd = (event as CustomEvent<{ command?: string }>).detail?.command;
+      if (!cmd) return;
+      const targetId = activeSessionId;
+      const sessionObj = terminalsRef.current.get(targetId);
+      if (!sessionObj) {
+        pendingCommandsRef.current.push(cmd);
+        return;
+      }
+      if (window.ideBackend?.terminal?.exec) {
+        window.ideBackend.terminal.exec(targetId, cmd);
+      } else if (window.ideBackend?.terminal?.write) {
+        window.ideBackend.terminal.write(targetId, `${cmd}\r\n`);
+      } else if (typeof import.meta !== 'undefined' && (import.meta as any).hot) {
+        (import.meta as any).hot.send('turbo:terminal:exec', { id: targetId, command: cmd });
+      }
+      sessionObj.term.focus();
+    };
+    window.addEventListener('turbo:run-terminal-command', onRunCommand);
+    return () => window.removeEventListener('turbo:run-terminal-command', onRunCommand);
+  }, [activeSessionId]);
 
   // Actions
   const createNewSession = (shellType: ShellType) => {
@@ -369,7 +417,7 @@ export const TerminalPanel: React.FC = () => {
       if (window.ideBackend?.terminal?.write) {
         window.ideBackend.terminal.write(activeSessionId, 'cls\r\n');
       } else if (typeof import.meta !== 'undefined' && (import.meta as any).hot) {
-        (import.meta as any).hot.send('aether:terminal:write', { id: activeSessionId, data: 'cls\r\n' });
+        (import.meta as any).hot.send('turbo:terminal:write', { id: activeSessionId, data: 'cls\r\n' });
       } else {
         sessionObj.term.clear();
       }
@@ -386,7 +434,7 @@ export const TerminalPanel: React.FC = () => {
     } else if (window.ideBackend?.terminal?.write) {
       window.ideBackend.terminal.write(activeSessionId, `${command}\r\n`);
     } else if (typeof import.meta !== 'undefined' && (import.meta as any).hot) {
-      (import.meta as any).hot.send('aether:terminal:exec', { id: activeSessionId, command });
+      (import.meta as any).hot.send('turbo:terminal:exec', { id: activeSessionId, command });
     }
     sessionObj.term.focus();
   };

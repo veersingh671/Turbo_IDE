@@ -19,7 +19,7 @@ export const SketchOverview: React.FC<SketchOverviewProps> = ({ filePath }) => {
   const openFileFromDisk = useEditorStore((state) => state.openFileFromDisk);
   const setInoConverterModalOpen = useAppStore((state) => state.setInoConverterModalOpen);
   const files = useMemo(() => flatten(fileTree).filter((file) => /\.(ino|pde|cpp|c|h|hpp)$/i.test(file.name)), [fileTree]);
-  const sketches = files.filter((file) => /\.(ino|pde)$/i.test(file.name));
+  const sketches = useMemo(() => files.filter((file) => /\.(ino|pde)$/i.test(file.name)), [files]);
   const [functions, setFunctions] = useState<SketchFunction[]>([]);
 
   useEffect(() => {

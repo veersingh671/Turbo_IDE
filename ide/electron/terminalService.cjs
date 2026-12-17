@@ -37,7 +37,10 @@ function buildEnvironment(cwd) {
   const esptoolDir = path.join(pioPackages, 'tool-esptoolpy');
   const ninjaDir = path.join(pioPackages, 'tool-ninja');
   const binDir = path.join(cwd || process.cwd(), 'bin');
-  const workspaceBinDir = path.resolve(__dirname, '../../bin');
+  const rawWorkspaceBinDir = path.resolve(__dirname, '../../bin');
+  const workspaceBinDir = !rawWorkspaceBinDir.includes('app.asar') && fs.existsSync(rawWorkspaceBinDir)
+    ? rawWorkspaceBinDir
+    : null;
   const gitCmd = 'C:\\Program Files\\Git\\cmd';
   const gitBin = 'C:\\Program Files\\Git\\bin';
 
@@ -325,7 +328,6 @@ function initTerminalService(ipcMain, getMainWindow, getWorkspacePath) {
   // 1. Create Terminal Session
   ipcMain.handle('terminal:create', async (event, { id, shellType, cwd }) => {
     const resolvedCwd = cwd || getWorkspacePath();
-    const mainWindow = getMainWindow();
 
     if (sessions.has(id)) {
       sessions.get(id).dispose();
@@ -333,14 +335,16 @@ function initTerminalService(ipcMain, getMainWindow, getWorkspacePath) {
     }
 
     const sendData = (data) => {
-      if (mainWindow && !mainWindow.isDestroyed()) {
-        mainWindow.webContents.send(`terminal:data:${id}`, data);
+      const win = getMainWindow();
+      if (win && !win.isDestroyed()) {
+        win.webContents.send(`terminal:data:${id}`, data);
       }
     };
 
     const sendExit = (code) => {
-      if (mainWindow && !mainWindow.isDestroyed()) {
-        mainWindow.webContents.send(`terminal:exit:${id}`, code);
+      const win = getMainWindow();
+      if (win && !win.isDestroyed()) {
+        win.webContents.send(`terminal:exit:${id}`, code);
       }
       sessions.delete(id);
     };

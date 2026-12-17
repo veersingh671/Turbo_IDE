@@ -1,15 +1,28 @@
-const { spawn, execSync } = require('child_process');
+const { spawn, execFile } = require('child_process');
+const util = require('util');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
+
+const execFileAsync = util.promisify(execFile);
 
 class SerialService {
   constructor() {
     this.activeProc = null;
     this.activePort = null;
     this.activeBaud = null;
+    this._listPortsPromise = null;
     this.pythonExe = this._resolvePython();
-    this.workerScript = path.join(__dirname, 'serialWorker.py');
+    this.workerScript = this._resolveWorkerScript();
+  }
+
+  _resolveWorkerScript() {
+    const defaultPath = path.join(__dirname, 'serialWorker.py');
+    if (defaultPath.includes('app.asar') && !defaultPath.includes('app.asar.unpacked')) {
+      const unpackedPath = defaultPath.replace(/app\.asar([\\/])/i, 'app.asar.unpacked$1');
+      if (fs.existsSync(unpackedPath)) return unpackedPath;
+    }
+    return defaultPath;
   }
 
   _resolvePython() {
@@ -23,41 +36,76 @@ class SerialService {
   }
 
   listPorts() {
-    // 1. Try python pyserial list_ports
-    try {
-      const code = "import serial.tools.list_ports as lp, json; print(json.dumps([{'port': p.device, 'description': p.description, 'manufacturer': p.manufacturer or ''} for p in lp.comports()]))";
-      const out = execSync(`"${this.pythonExe}" -c "${code}"`, {
-        windowsHide: true,
-        encoding: 'utf8',
-        timeout: 4000,
-      });
-      const parsed = JSON.parse(out.trim());
-      if (Array.isArray(parsed) && parsed.length > 0) {
-        return parsed;
-      }
-    } catch (e) {
-      console.warn('[SerialService] Python list_ports failed, trying PowerShell:', e.message);
+    if (this._listPortsPromise) {
+      return this._listPortsPromise;
     }
 
-    // 2. Windows PowerShell fallback via Registry
+    this._listPortsPromise = this._scanPortsAsync().finally(() => {
+      this._listPortsPromise = null;
+    });
+    return this._listPortsPromise;
+  }
+
+  isBluetoothPort(portInfo) {
+    const label = `${portInfo?.description || ''} ${portInfo?.manufacturer || ''}`;
+    return /bluetooth|bthmodem/i.test(label);
+  }
+
+  _sortPortsPreferUsb(ports) {
+    return [...ports].sort((a, b) => {
+      const aBt = this.isBluetoothPort(a) ? 1 : 0;
+      const bBt = this.isBluetoothPort(b) ? 1 : 0;
+      return aBt - bBt;
+    });
+  }
+
+  async _scanPortsAsync() {
+    // 1. Try python pyserial list_ports asynchronously (never block Electron main process)
+    try {
+      const code = "import serial.tools.list_ports as lp, json; print(json.dumps([{'port': p.device, 'description': p.description, 'manufacturer': p.manufacturer or ''} for p in lp.comports()]))";
+      const { stdout } = await execFileAsync(this.pythonExe, ['-c', code], {
+        windowsHide: true,
+        encoding: 'utf8',
+        timeout: 2500,
+      });
+      const parsed = JSON.parse((stdout || '').trim());
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        return this._sortPortsPreferUsb(parsed);
+      }
+    } catch (e) {
+      console.warn('[SerialService] Python list_ports failed, trying fast Windows registry query:', e.message);
+    }
+
+    // 2. Fast async Windows Registry fallback via reg.exe (avoids slow PowerShell cold start)
     if (process.platform === 'win32') {
       try {
-        const psCmd = 'Get-ItemProperty -Path "HKLM:\\HARDWARE\\DEVICEMAP\\SERIALCOMM" -ErrorAction SilentlyContinue | ForEach-Object { $_.PSObject.Properties } | Where-Object { $_.Name -notmatch "^(PS|PSPath|PSParentPath|PSChildName|PSDrive|PSProvider)$" } | ForEach-Object { $_.Value }';
-        const out = execSync(`powershell -NoProfile -Command "${psCmd}"`, {
-          windowsHide: true,
-          encoding: 'utf8',
-          timeout: 4000,
-        });
-        const ports = out.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+        const { stdout } = await execFileAsync(
+          'reg',
+          ['query', 'HKLM\\HARDWARE\\DEVICEMAP\\SERIALCOMM'],
+          { windowsHide: true, encoding: 'utf8', timeout: 2000 }
+        );
+        const ports = [];
+        const seen = new Set();
+        for (const line of (stdout || '').split(/\r?\n/)) {
+          const match = line.match(/^\s*(\S+)\s+REG_\w+\s+(COM\d+)/i);
+          if (match) {
+            const devName = match[1];
+            const portName = match[2].toUpperCase();
+            if (seen.has(portName)) continue;
+            seen.add(portName);
+            const isBt = /bthmodem|bluetooth/i.test(devName);
+            ports.push({
+              port: portName,
+              description: isBt ? `Bluetooth Serial Link (${portName})` : `USB/Serial Device (${portName})`,
+              manufacturer: isBt ? 'Bluetooth' : 'Generic',
+            });
+          }
+        }
         if (ports.length > 0) {
-          return ports.map((p) => ({
-            port: p,
-            description: `Serial Device (${p})`,
-            manufacturer: 'Generic',
-          }));
+          return this._sortPortsPreferUsb(ports);
         }
       } catch (e) {
-        console.warn('[SerialService] PowerShell list_ports failed:', e.message);
+        // Ignore when no serial ports exist in registry
       }
     }
 
@@ -138,7 +186,36 @@ class SerialService {
     return { disconnected: true };
   }
 
-  resetBoard(port) {
+  /**
+   * Disconnects and waits for the serial worker process to close so Windows COM handles are released before flashing.
+   */
+  async disconnectAsync(timeoutMs = 1500) {
+    const proc = this.activeProc;
+    const wasPort = this.activePort;
+    if (!proc) {
+      return { disconnected: true, port: wasPort };
+    }
+
+    await new Promise((resolve) => {
+      let settled = false;
+      const done = () => {
+        if (settled) return;
+        settled = true;
+        resolve();
+      };
+      const timer = setTimeout(done, timeoutMs);
+      proc.once('close', () => {
+        clearTimeout(timer);
+        done();
+      });
+      this.disconnect();
+    });
+
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    return { disconnected: true, port: wasPort };
+  }
+
+  async resetBoard(port) {
     const targetPort = port || this.activePort;
     if (!targetPort) {
       return { success: false, error: 'No serial port selected' };
@@ -153,7 +230,7 @@ class SerialService {
     ].join('; ');
 
     try {
-      execSync(`"${this.pythonExe}" -c "${code}"`, {
+      await execFileAsync(this.pythonExe, ['-c', code], {
         windowsHide: true,
         timeout: 4000,
       });

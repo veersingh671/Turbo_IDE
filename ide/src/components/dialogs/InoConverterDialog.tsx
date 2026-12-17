@@ -63,6 +63,9 @@ export const InoConverterDialog: React.FC = () => {
     if (inoConverterModalOpen) {
       setResult(null);
       setError(null);
+      const currentTree = useProjectStore.getState().fileTree;
+      const hasExistingProject = currentTree.some((item) => item.name === 'platformio.ini');
+      setAsNewProject(!hasExistingProject);
       const initial = inoConverterInitialPath || '';
       setSketchPath(initial);
       if (initial) {
@@ -74,11 +77,13 @@ export const InoConverterDialog: React.FC = () => {
   }, [inoConverterModalOpen, inoConverterInitialPath]);
 
   const handleAnalyze = async (filePath: string) => {
-    if (!filePath || !filePath.trim()) return;
+    const cleanedPath = filePath.trim().replace(/^["']|["']$/g, '');
+    if (!cleanedPath) return;
+    setSketchPath(cleanedPath);
     setAnalyzing(true);
     setError(null);
     try {
-      const res = await analyzeInoSketch(filePath.trim());
+      const res = await analyzeInoSketch(cleanedPath);
       if (res && res.success) {
         setAnalysis(res);
         setTargetEnv(res.detectedBoard || boardConfig.environment || 'esp32dev');
@@ -148,7 +153,7 @@ export const InoConverterDialog: React.FC = () => {
       }
 
       const res = await convertInoSketch({
-        inoPath: sketchPath,
+        inoPath: sketchPath.trim().replace(/^["']|["']$/g, ''),
         asNewProject,
         targetEnv,
         projectName: asNewProject ? projectName : undefined,
@@ -181,7 +186,7 @@ export const InoConverterDialog: React.FC = () => {
 
   const handleFinishAndOpen = async () => {
     setInoConverterModalOpen(false);
-    await openFileFromDisk('src/main.cpp');
+    await openFileFromDisk('src/main.cpp', { forceReload: true });
   };
 
   if (!inoConverterModalOpen) return null;

@@ -337,27 +337,38 @@ class InoConverter {
       .replace(/\/\/.*$/gm, '')
       .replace(/"(?:[^"\\]|\\.)*"/g, '""');
 
-    // Regex for function definitions (excluding control structures and setup/loop)
-    const funcRegex = /^[ \t]*([a-zA-Z_][a-zA-Z0-9_:*&<> ]*?\*?)[ \t]+([a-zA-Z_][a-zA-Z0-9_]*)[ \t]*\(([^)]*)\)[ \t]*(?:const)?[ \t]*\{/gm;
-    const reserved = new Set(['if', 'while', 'for', 'switch', 'catch', 'setup', 'loop']);
+    const reserved = new Set(['if', 'else', 'while', 'for', 'switch', 'catch', 'setup', 'loop']);
     const prototypes = [];
-    let match;
+    const lines = cleanCode.split(/\r?\n/);
+    let braceDepth = 0;
 
-    while ((match = funcRegex.exec(cleanCode)) !== null) {
-      const returnTypePart = match[1].trim();
-      const funcName = match[2].trim();
-      const params = match[3].trim();
+    for (const line of lines) {
+      if (braceDepth === 0) {
+        const match = line.match(
+          /^[ \t]*([a-zA-Z_][a-zA-Z0-9_:*&<> ]*?\*?)[ \t]+([a-zA-Z_][a-zA-Z0-9_]*)[ \t]*\(([^)]*)\)[ \t]*(?:const)?[ \t]*\{/
+        );
+        if (match) {
+          const returnTypePart = match[1].trim();
+          const funcName = match[2].trim();
+          const params = match[3].trim();
 
-      if (reserved.has(funcName)) continue;
-      if (
-        returnTypePart.includes('class') ||
-        returnTypePart.includes('struct') ||
-        returnTypePart.includes('namespace') ||
-        returnTypePart.includes('return')
-      )
-        continue;
+          if (
+            !reserved.has(funcName) &&
+            !returnTypePart.includes('class') &&
+            !returnTypePart.includes('struct') &&
+            !returnTypePart.includes('namespace') &&
+            !returnTypePart.includes('return') &&
+            !/\belse\b/.test(returnTypePart)
+          ) {
+            prototypes.push(`${returnTypePart} ${funcName}(${params});`);
+          }
+        }
+      }
 
-      prototypes.push(`${returnTypePart} ${funcName}(${params});`);
+      for (const ch of line) {
+        if (ch === '{') braceDepth += 1;
+        else if (ch === '}' && braceDepth > 0) braceDepth -= 1;
+      }
     }
 
     return prototypes;
@@ -436,10 +447,21 @@ class InoConverter {
       if (fs.existsSync(iniPath)) {
         try {
           const iniText = fs.readFileSync(iniPath, 'utf8');
+          let inLibDeps = false;
           for (const line of iniText.split(/\r?\n/)) {
             const trimmed = line.trim();
-            if (trimmed && !trimmed.startsWith(';') && !trimmed.startsWith('#') && !trimmed.startsWith('[')) {
-              existingLibDeps.add(trimmed.toLowerCase());
+            if (/^lib_deps\s*=/i.test(trimmed)) {
+              inLibDeps = true;
+              const inlineSpec = trimmed.slice(trimmed.indexOf('=') + 1).trim();
+              if (inlineSpec) existingLibDeps.add(inlineSpec.toLowerCase());
+              continue;
+            }
+            if (inLibDeps) {
+              if (trimmed.startsWith('[') || (line.length > 0 && !/^\s/.test(line) && trimmed.includes('='))) {
+                inLibDeps = false;
+              } else if (trimmed && !trimmed.startsWith(';') && !trimmed.startsWith('#')) {
+                existingLibDeps.add(trimmed.toLowerCase());
+              }
             }
           }
         } catch {}
@@ -904,16 +926,34 @@ class InoConverter {
 
     let insideStructOrEnum = false;
     let structBuffer = '';
+    let ppDepth = 0;
 
     for (const line of lines) {
-      if (/^[ \t]*#include[ \t]+[<"][^>"]+[>"]/.test(line)) {
+      if (/^[ \t]*#[ \t]*if(?:def|ndef)?\b/.test(line)) {
+        ppDepth += 1;
+        otherLines.push(line);
+        continue;
+      }
+      if (/^[ \t]*#[ \t]*endif\b/.test(line)) {
+        if (ppDepth > 0) ppDepth -= 1;
+        otherLines.push(line);
+        continue;
+      }
+
+      if (ppDepth === 0 && /^[ \t]*#include[ \t]+[<"][^>"]+[>"]/.test(line)) {
         if (!line.includes('Arduino.h')) {
           includeLines.push(line.trim());
         }
         continue;
       }
 
-      if (/^[ \t]*(?:typedef\s+)?(?:struct|enum)\b/.test(line) && !insideStructOrEnum) {
+      if (
+        ppDepth === 0 &&
+        !insideStructOrEnum &&
+        /^[ \t]*(?:typedef\s+)?(?:struct|enum)\b/.test(line) &&
+        !line.trimEnd().endsWith(';') &&
+        (line.includes('{') || !/\b[a-zA-Z_][a-zA-Z0-9_]*\s*$/.test(line.trim()))
+      ) {
         insideStructOrEnum = true;
         structBuffer = line;
         if (/\}\s*[a-zA-Z0-9_]*\s*;/.test(line)) {
@@ -1102,11 +1142,13 @@ class InoConverter {
     const copiedLocalLibs = [];
     if (autoCopyArduinoLibs && localLibsToCopy.length > 0) {
       for (const libInfo of localLibsToCopy) {
-        const targetLibFolder = path.join(libDir, libInfo.libName || libInfo.folderName);
+        const rawFolder = libInfo.libName || libInfo.folderName;
+        const safeFolder = String(rawFolder || 'LocalLibrary').replace(/[<>:"/\\|?*]+/g, '_');
+        const targetLibFolder = path.join(libDir, safeFolder);
         if (!fs.existsSync(targetLibFolder)) {
           try {
             this.copyRecursiveSync(libInfo.folderPath, targetLibFolder);
-            copiedLocalLibs.push(libInfo.libName || libInfo.folderName);
+            copiedLocalLibs.push(rawFolder);
           } catch (e) {
             console.error(`Failed to copy Arduino library ${libInfo.libName}:`, e);
           }

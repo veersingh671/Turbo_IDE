@@ -1,6 +1,54 @@
 import { BuildFailureExplanation } from '../types/project';
+import { ProblemItem } from '../types/editor';
 
 const stripAnsi = (value: string) => value.replace(/\u001b\[[0-9;]*m/g, '');
+
+export const parseBuildProblems = (
+  logs: string[],
+  error?: string,
+  workspacePath?: string
+): ProblemItem[] => {
+  const output = stripAnsi(`${logs.join('\n')}\n${error || ''}`);
+  const lines = output.split(/\r?\n/);
+  const problems: ProblemItem[] = [];
+  const seen = new Set<string>();
+  const normRoot = workspacePath ? workspacePath.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase() : '';
+
+  for (const line of lines) {
+    const match = line.match(
+      /^\s*((?:[A-Za-z]:)?[^:\r\n]+):(\d+):(\d+):\s*(fatal error|error|warning|note):\s*(.+)$/i
+    );
+    if (!match) continue;
+    const rawKind = match[4].toLowerCase();
+    if (rawKind === 'note') continue;
+
+    let file = match[1].trim().replace(/\\/g, '/');
+    if (normRoot && file.toLowerCase().startsWith(`${normRoot}/`)) {
+      file = file.slice(normRoot.length + 1);
+    }
+    const lineNumber = parseInt(match[2], 10) || 1;
+    const column = parseInt(match[3], 10) || 1;
+    const message = match[5].trim();
+    const severity: ProblemItem['severity'] = rawKind.includes('error') ? 'error' : 'warning';
+
+    const dedupeKey = `${severity}:${file}:${lineNumber}:${column}:${message}`;
+    if (seen.has(dedupeKey)) continue;
+    seen.add(dedupeKey);
+
+    problems.push({
+      id: `build-${problems.length + 1}`,
+      severity,
+      message,
+      file,
+      line: lineNumber,
+      column,
+      source: 'Compiler',
+    });
+    if (problems.length >= 100) break;
+  }
+
+  return problems;
+};
 
 export const explainBuildFailure = (
   logs: string[],
