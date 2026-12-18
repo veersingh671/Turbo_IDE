@@ -7,19 +7,28 @@ import { FolderGit2, X } from 'lucide-react';
 import { notificationService } from '../../services/notificationService';
 
 export const NewProjectDialog: React.FC = () => {
-  const { newProjectModalOpen, setNewProjectModalOpen } = useAppStore();
-  const { createNewProject } = useProjectStore();
-  const { openFileFromDisk } = useEditorStore();
+  const newProjectModalOpen = useAppStore((s) => s.newProjectModalOpen);
+  const setNewProjectModalOpen = useAppStore((s) => s.setNewProjectModalOpen);
+  const createNewProject = useProjectStore((s) => s.createNewProject);
+  const openFileFromDisk = useEditorStore((s) => s.openFileFromDisk);
   const [name, setName] = useState('My_ESP32_Firmware');
   const [board, setBoard] = useState('esp32dev');
   const [framework, setFramework] = useState('Arduino');
   const [template, setTemplate] = useState('blank');
+  const [isCreating, setIsCreating] = useState(false);
 
   if (!newProjectModalOpen) return null;
 
+  const trimmedName = name.trim();
+
   const handleCreate = async () => {
+    if (!trimmedName) {
+      notificationService.warning('Please enter a project name');
+      return;
+    }
+    setIsCreating(true);
     try {
-      const res = await createNewProject({ name, board, framework, template });
+      const res = await createNewProject({ name: trimmedName, board, framework, template });
       if (res && res.success) {
         notificationService.success(`Created project "${res.name}" for ${res.board}!`);
         await openFileFromDisk('src/main.cpp');
@@ -29,6 +38,8 @@ export const NewProjectDialog: React.FC = () => {
       }
     } catch (e: any) {
       notificationService.error(e.message);
+    } finally {
+      setIsCreating(false);
     }
   };
 
@@ -136,7 +147,7 @@ export const NewProjectDialog: React.FC = () => {
                     textAlign: 'left',
                     borderRadius: 'var(--radius-small)',
                     border: template === value ? '1px solid var(--accent-primary)' : '1px solid var(--border-primary)',
-                    backgroundColor: template === value ? 'rgba(33, 150, 243, 0.12)' : 'var(--bg-main)',
+                    backgroundColor: template === value ? 'color-mix(in srgb, var(--accent-bright) 14%, var(--bg-main))' : 'var(--bg-main)',
                     color: 'var(--text-primary)',
                     fontSize: '12.5px',
                     fontWeight: 500,
@@ -151,10 +162,10 @@ export const NewProjectDialog: React.FC = () => {
         </div>
 
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '8px' }}>
-          <Button variant="secondary" onClick={() => setNewProjectModalOpen(false)} style={{ height: '34px', fontSize: '13px' }}>
+          <Button variant="secondary" disabled={isCreating} onClick={() => setNewProjectModalOpen(false)} style={{ height: '34px', fontSize: '13px' }}>
             Cancel
           </Button>
-          <Button variant="primary" onClick={handleCreate} style={{ height: '34px', fontSize: '13px' }}>
+          <Button variant="primary" loading={isCreating} disabled={!trimmedName || isCreating} onClick={handleCreate} style={{ height: '34px', fontSize: '13px' }}>
             Create Project
           </Button>
         </div>

@@ -18,14 +18,26 @@ export const App: React.FC = () => {
   useTheme();
 
   React.useEffect(() => {
-    void useProjectStore.getState().syncWorkspaceFromBackend();
+    let cancelled = false;
     const defaultBaud = useSettingsStore.getState().defaultBaudRate;
     const device = useDeviceStore.getState();
     if (!device.connection.isConnected && defaultBaud && device.connection.baudRate !== defaultBaud) {
       device.setBaudRate(defaultBaud);
     }
-    const timer = window.setTimeout(() => setIsStarting(false), 1400);
-    return () => window.clearTimeout(timer);
+
+    const syncPromise = useProjectStore.getState().syncWorkspaceFromBackend();
+    const minPaint = new Promise((resolve) => window.setTimeout(resolve, 120));
+    Promise.allSettled([syncPromise, minPaint]).then(() => {
+      if (!cancelled) setIsStarting(false);
+    });
+    const fallbackTimer = window.setTimeout(() => {
+      if (!cancelled) setIsStarting(false);
+    }, 650);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(fallbackTimer);
+    };
   }, []);
 
   // Keep serial streaming active globally so switching between Monitor, Plotter, and Build never drops data.

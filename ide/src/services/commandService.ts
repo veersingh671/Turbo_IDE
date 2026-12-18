@@ -36,7 +36,12 @@ export const getCommandRegistry = (): CommandItem[] => {
         app.setBottomPanelVisible(true);
         notificationService.info('Starting Turbo IDE build for ' + project.boardConfig.environment + '...');
         await project.startBuild();
-        notificationService.success('Turbo IDE compilation completed successfully!');
+        const status = useProjectStore.getState().buildProgress.status;
+        if (status === 'success') {
+          notificationService.success('Turbo IDE compilation completed successfully!');
+        } else if (status === 'failed') {
+          notificationService.error('Turbo IDE build failed. Check Problems or Build Monitor.');
+        }
       },
     },
     {
@@ -47,9 +52,14 @@ export const getCommandRegistry = (): CommandItem[] => {
       action: async () => {
         panel.setActiveTab('build');
         app.setBottomPanelVisible(true);
-        notificationService.info('Uploading firmware to ' + project.boardConfig.port + '...');
+        notificationService.info('Uploading firmware to ' + (project.boardConfig.port || 'Auto') + '...');
         await project.startUpload();
-        notificationService.success('Firmware flashed successfully!');
+        const status = useProjectStore.getState().buildProgress.status;
+        if (status === 'success') {
+          notificationService.success('Firmware flashed successfully!');
+        } else if (status === 'failed') {
+          notificationService.error('Firmware upload failed. Check Build Monitor for details.');
+        }
       },
     },
     {

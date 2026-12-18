@@ -9,36 +9,13 @@ import { doesProblemMatchFile } from '../../utils/buildFailureExplainer';
 import {
   ArrowDown,
   ArrowUp,
-  Activity,
-  Blocks,
-  Bug,
-  CircuitBoard,
-  Command,
-  Cpu,
-  FileCode2,
-  FilePlus2,
-  FolderOpen,
-  GitBranch,
-  Library,
   Pause,
   Play,
-  Radio,
-  Rocket,
   RotateCcw,
-  Search,
   Square,
   StepForward,
-  Terminal,
-  Upload,
-  Wrench,
 } from 'lucide-react';
-import { notificationService } from '../../services/notificationService';
-import { useAppStore } from '../../stores/appStore';
 import { useProjectStore } from '../../stores/projectStore';
-import { usePanelStore } from '../../stores/panelStore';
-import { useDeviceStore } from '../../stores/deviceStore';
-import { useGitStore } from '../../stores/gitStore';
-import { TurboIdeLogo } from '../common/BrandLogo';
 
 const getMonacoTheme = (theme: string) =>
   theme === 'light' || theme === 'solarized'
@@ -50,20 +27,32 @@ const getMonacoTheme = (theme: string) =>
         : 'vs-dark';
 
 export const CodeEditor: React.FC = () => {
-  const { openFiles, activeFilePath, problems, updateFileContent, setCursorPosition } = useEditorStore();
-  const { theme, editorFontSize, editorLineHeight, minimap, lineNumbers, wordWrap, tabSize } = useSettingsStore();
-  const {
-    breakpoints,
-    activeLocation,
-    status: debugStatus,
-    continueExecution,
-    pauseExecution,
-    stepOver,
-    stepInto,
-    stepOut,
-    restartDebugging,
-    stopDebugging,
-  } = useDebugStore();
+  const openFiles = useEditorStore((s) => s.openFiles);
+  const activeFilePath = useEditorStore((s) => s.activeFilePath);
+  const problems = useEditorStore((s) => s.problems);
+  const updateFileContent = useEditorStore((s) => s.updateFileContent);
+  const setCursorPosition = useEditorStore((s) => s.setCursorPosition);
+
+  const theme = useSettingsStore((s) => s.theme);
+  const editorFontSize = useSettingsStore((s) => s.editorFontSize);
+  const editorLineHeight = useSettingsStore((s) => s.editorLineHeight);
+  const minimap = useSettingsStore((s) => s.minimap);
+  const lineNumbers = useSettingsStore((s) => s.lineNumbers);
+  const wordWrap = useSettingsStore((s) => s.wordWrap);
+  const tabSize = useSettingsStore((s) => s.tabSize);
+
+  const breakpoints = useDebugStore((s) => s.breakpoints);
+  const activeLocation = useDebugStore((s) => s.activeLocation);
+  const debugStatus = useDebugStore((s) => s.status);
+  const continueExecution = useDebugStore((s) => s.continueExecution);
+  const pauseExecution = useDebugStore((s) => s.pauseExecution);
+  const stepOver = useDebugStore((s) => s.stepOver);
+  const stepInto = useDebugStore((s) => s.stepInto);
+  const stepOut = useDebugStore((s) => s.stepOut);
+  const restartDebugging = useDebugStore((s) => s.restartDebugging);
+  const stopDebugging = useDebugStore((s) => s.stopDebugging);
+
+  const projectPath = useProjectStore((s) => s.projectPath);
 
   const activeFile = openFiles.find((f) => f.path === activeFilePath);
   const editorRef = useRef<any>(null);
@@ -73,20 +62,6 @@ export const CodeEditor: React.FC = () => {
   const pendingRevealRef = useRef<{ line: number; column?: number } | null>(null);
   const activeFilePathRef = useRef<string | null>(activeFilePath);
   activeFilePathRef.current = activeFilePath;
-
-  const {
-    setNewProjectModalOpen,
-    setInoConverterModalOpen,
-    setCommandPaletteOpen,
-    setActiveView,
-    setSidebarVisible,
-    setBottomPanelVisible,
-  } = useAppStore();
-  const { openProjectFolder, projectPath, boardConfig, buildProgress, startBuild, startUpload } = useProjectStore();
-  const { createNewFileTab } = useEditorStore();
-  const { setActiveTab } = usePanelStore();
-  const connection = useDeviceStore((state) => state.connection);
-  const branch = useGitStore((state) => state.branch);
 
   const syncProblemMarkersAndHighlights = (
     editorInstance: any,
@@ -322,10 +297,10 @@ export const CodeEditor: React.FC = () => {
           editor.getAction('editor.action.startFindReplaceAction')?.run();
           break;
         case 'cut':
-          document.execCommand('cut');
+          editor.trigger('menu', 'editor.action.clipboardCutAction', null);
           break;
         case 'copy':
-          document.execCommand('copy');
+          editor.trigger('menu', 'editor.action.clipboardCopyAction', null);
           break;
         case 'paste':
           navigator.clipboard?.readText().then((text) => {
@@ -398,292 +373,16 @@ export const CodeEditor: React.FC = () => {
     }
 
     decorationIdsRef.current = editor.deltaDecorations(decorationIdsRef.current, newDecorations);
-  }, [breakpoints, activeLocation, debugStatus, activeFilePath, activeFile?.content]);
+  }, [breakpoints, activeLocation, debugStatus, activeFilePath]);
 
   useEffect(() => {
-    syncProblemMarkersAndHighlights(editorRef.current, monacoRef.current, activeFilePath, problems, projectPath);
+    const timer = window.setTimeout(() => {
+      syncProblemMarkersAndHighlights(editorRef.current, monacoRef.current, activeFilePath, problems, projectPath);
+    }, 120);
+    return () => window.clearTimeout(timer);
   }, [problems, activeFilePath, activeFile?.content, projectPath]);
 
-  if (!activeFile) {
-    const errorCount = problems.filter((p) => p.severity === 'error').length;
-
-    return (
-      <div className="welcome-screen">
-        <div className="welcome-hero">
-          <div className="welcome-mark">
-            <TurboIdeLogo size={52} />
-          </div>
-          <div className="welcome-kicker">TURBO IDE · HARDWARE COMMAND DECK</div>
-          <h2 className="welcome-title">Build. Flash. Observe.</h2>
-          <p className="welcome-subtitle">
-            Every embedded workflow—code, compile, flash, serial telemetry, and RTOS inspection—organized in one click.
-          </p>
-
-          <div className="welcome-actions">
-            <button
-              type="button"
-              onClick={() => setNewProjectModalOpen(true)}
-              className="welcome-primary-action"
-            >
-              <Rocket size={15} />
-              New Project
-            </button>
-            <button
-              type="button"
-              onClick={openProjectFolder}
-              className="welcome-secondary-action"
-            >
-              <FolderOpen size={15} />
-              Open Folder
-            </button>
-            <button
-              type="button"
-              onClick={() => setInoConverterModalOpen(true)}
-              className="welcome-secondary-action"
-            >
-              <FileCode2 size={15} />
-              Import .ino
-            </button>
-            <button
-              type="button"
-              onClick={() => setCommandPaletteOpen(true)}
-              className="welcome-secondary-action"
-            >
-              <Command size={15} />
-              Commands
-            </button>
-          </div>
-
-          <div className="welcome-cli-strip" aria-label="Turbo CLI Quick Commands">
-            <Terminal size={12.5} style={{ color: 'var(--accent-bright)', flexShrink: 0 }} />
-            <span className="welcome-cli-label">CLI:</span>
-            {['turbo .', 'turbo build', 'turbo ports', 'turbo upload'].map((cmd) => (
-              <button
-                key={cmd}
-                type="button"
-                className="welcome-cli-chip"
-                title={`Copy "${cmd}" & open Terminal`}
-                onClick={() => {
-                  navigator.clipboard?.writeText(cmd).catch(() => {});
-                  setActiveTab('terminal');
-                  setBottomPanelVisible(true);
-                  notificationService.info(`Copied "${cmd}" — paste or run inside Terminal`);
-                }}
-              >
-                <code>{cmd}</code>
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {/* Live Hardware Telemetry Strip */}
-        <div className="welcome-telemetry-row">
-          <button
-            type="button"
-            className="welcome-stat-tile"
-            onClick={() => {
-              setActiveView('boards');
-              setSidebarVisible(true);
-            }}
-          >
-            <span className="welcome-stat-label">TARGET MCU</span>
-            <strong className="welcome-stat-value">{boardConfig.board}</strong>
-            <span className="welcome-stat-sub">env: {boardConfig.environment}</span>
-          </button>
-
-          <button
-            type="button"
-            className="welcome-stat-tile"
-            onClick={() => {
-              setActiveTab('serial');
-              setBottomPanelVisible(true);
-            }}
-          >
-            <span className="welcome-stat-label">SERIAL LINK</span>
-            <strong className="welcome-stat-value">
-              <span className={`welcome-live-dot ${connection.isConnected ? 'is-live' : ''}`} />
-              {connection.port || 'No Port'}
-            </strong>
-            <span className="welcome-stat-sub">
-              {connection.isConnected ? `${connection.baudRate} bps active` : 'Click to connect'}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            className="welcome-stat-tile"
-            onClick={() => {
-              setActiveTab(errorCount > 0 ? 'problems' : 'build');
-              setBottomPanelVisible(true);
-            }}
-          >
-            <span className="welcome-stat-label">DIAGNOSTICS</span>
-            <strong className="welcome-stat-value">
-              {errorCount > 0 ? `${errorCount} Build Error${errorCount > 1 ? 's' : ''}` : buildProgress.status.toUpperCase()}
-            </strong>
-            <span className="welcome-stat-sub">branch: {branch}</span>
-          </button>
-        </div>
-
-        {/* 3-Pillar Structured Feature Hub */}
-        <div className="welcome-pillars">
-          <div className="welcome-pillar-card">
-            <div className="welcome-pillar-head">
-              <span className="welcome-pillar-dot is-mint" />
-              <span>01 · Code &amp; Workspace</span>
-            </div>
-            <div className="welcome-pillar-actions">
-              <button type="button" className="welcome-action-row" onClick={() => void createNewFileTab()}>
-                <FilePlus2 size={14} />
-                <span>New C++ Source File</span>
-              </button>
-              <button
-                type="button"
-                className="welcome-action-row"
-                onClick={() => {
-                  setActiveView('search');
-                  setSidebarVisible(true);
-                }}
-              >
-                <Search size={14} />
-                <span>Search Across Project</span>
-              </button>
-              <button
-                type="button"
-                className="welcome-action-row"
-                onClick={() => {
-                  setActiveView('git');
-                  setSidebarVisible(true);
-                }}
-              >
-                <GitBranch size={14} />
-                <span>Source Control &amp; Git</span>
-              </button>
-              <button
-                type="button"
-                className="welcome-action-row"
-                onClick={() => {
-                  setActiveView('extensions');
-                  setSidebarVisible(true);
-                }}
-              >
-                <Blocks size={14} />
-                <span>Extensions &amp; Addons</span>
-              </button>
-            </div>
-          </div>
-
-          <div className="welcome-pillar-card">
-            <div className="welcome-pillar-head">
-              <span className="welcome-pillar-dot is-amber" />
-              <span>02 · Build &amp; Flash</span>
-            </div>
-            <div className="welcome-pillar-actions">
-              <button
-                type="button"
-                className="welcome-action-row"
-                onClick={() => {
-                  setActiveTab('build');
-                  setBottomPanelVisible(true);
-                  void startBuild();
-                }}
-              >
-                <Wrench size={14} />
-                <span>Verify / Compile Firmware</span>
-              </button>
-              <button
-                type="button"
-                className="welcome-action-row"
-                onClick={() => {
-                  setActiveTab('build');
-                  setBottomPanelVisible(true);
-                  void startUpload();
-                }}
-              >
-                <Upload size={14} />
-                <span>Flash Firmware to Board</span>
-              </button>
-              <button
-                type="button"
-                className="welcome-action-row"
-                onClick={() => {
-                  setActiveView('boards');
-                  setSidebarVisible(true);
-                }}
-              >
-                <CircuitBoard size={14} />
-                <span>Board &amp; Port Manager</span>
-              </button>
-              <button
-                type="button"
-                className="welcome-action-row"
-                onClick={() => {
-                  setActiveView('debug');
-                  setSidebarVisible(true);
-                }}
-              >
-                <Bug size={14} />
-                <span>Hardware GDB Debugger</span>
-              </button>
-            </div>
-          </div>
-
-          <div className="welcome-pillar-card">
-            <div className="welcome-pillar-head">
-              <span className="welcome-pillar-dot is-violet" />
-              <span>03 · Live Lab &amp; OS</span>
-            </div>
-            <div className="welcome-pillar-actions">
-              <button
-                type="button"
-                className="welcome-action-row"
-                onClick={() => {
-                  setActiveTab('serial');
-                  setBottomPanelVisible(true);
-                }}
-              >
-                <Radio size={14} />
-                <span>Serial Monitor Console</span>
-              </button>
-              <button
-                type="button"
-                className="welcome-action-row"
-                onClick={() => {
-                  setActiveTab('plotter');
-                  setBottomPanelVisible(true);
-                }}
-              >
-                <Activity size={14} />
-                <span>Real-Time Serial Plotter</span>
-              </button>
-              <button
-                type="button"
-                className="welcome-action-row"
-                onClick={() => {
-                  setActiveView('libraries');
-                  setSidebarVisible(true);
-                }}
-              >
-                <Library size={14} />
-                <span>Library Package Manager</span>
-              </button>
-              <button
-                type="button"
-                className="welcome-action-row"
-                onClick={() => {
-                  setActiveView('rtos');
-                  setSidebarVisible(true);
-                }}
-              >
-                <Cpu size={14} />
-                <span>FreeRTOS Dual-Core Studio</span>
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
-    );
-  }
+  if (!activeFile) return null;
 
   const isDebugActive =
     debugStatus === 'paused' || debugStatus === 'running' || debugStatus === 'starting';

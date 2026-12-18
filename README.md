@@ -4,7 +4,7 @@
 
 **Turbo IDE** is an all-in-one, lightweight desktop app for building, flashing, monitoring, and debugging microcontroller firmware (**ESP32, Arduino, STM32, Raspberry Pi Pico / RP2040, and AVR**) — without juggling five separate tools.
 
-[![Download Beta](https://img.shields.io/badge/download-v1.0.0--beta.1-7c3aed?style=flat-square)](https://github.com/veersingh671/Turbo_IDE/releases/tag/v1.0.0-beta.1)
+[![Download v1.2.0](https://img.shields.io/badge/release-v1.2.0-7c3aed?style=flat-square)](https://github.com/veersingh671/Turbo_IDE/releases/tag/v1.2.0)
 [![Platform](https://img.shields.io/badge/platform-Windows%20x64-fbbf24?style=flat-square)](#get-started-in-60-seconds)
 [![License: GPL v3](https://img.shields.io/badge/license-GPL--3.0-34d399?style=flat-square)](LICENSE)
 [![Tests](https://img.shields.io/badge/tests-21%2F21%20passing-34d399?style=flat-square)](#for-developers--testers)
@@ -85,7 +85,7 @@ Select from ESP32, ESP32-S3, ESP32-C3, Arduino Uno/Nano/Mega, Raspberry Pi Pico 
 ## Get Started in 60 Seconds
 
 ### For Users (Windows Installer)
-1. Download **`Turbo.IDE.Setup.1.0.0.exe`** from the [**Latest Release (`v1.0.0-beta.1`)**](https://github.com/veersingh671/Turbo_IDE/releases/tag/v1.0.0-beta.1).
+1. Download **`Turbo.IDE.Setup.1.2.0.exe`** from the [**Latest Release (`v1.2.0`)**](https://github.com/veersingh671/Turbo_IDE/releases/tag/v1.2.0).
 2. Double-click the installer and follow the quick setup wizard.
 3. Launch **Turbo IDE** from your Start Menu or Desktop shortcut and click **New Project** (or **Import `.ino`**).
 

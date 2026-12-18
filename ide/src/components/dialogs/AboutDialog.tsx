@@ -80,7 +80,7 @@ export const AboutDialog: React.FC = () => {
             gap: '6px',
           }}
         >
-          <div><strong style={{ color: 'var(--text-primary)' }}>Version:</strong> 1.0.0</div>
+          <div><strong style={{ color: 'var(--text-primary)' }}>Version:</strong> 1.2.0</div>
           <div><strong style={{ color: 'var(--text-primary)' }}>Build Engine:</strong> PlatformIO with incremental Turbo/Ninja engine</div>
           <div><strong style={{ color: 'var(--text-primary)' }}>Frontend:</strong> React 18 + TypeScript + Monaco Editor (Real-Time HMR)</div>
           <div><strong style={{ color: 'var(--text-primary)' }}>Desktop Runtime:</strong> Electron 33 + Hardware IPC Bridge</div>

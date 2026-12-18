@@ -6,15 +6,15 @@
     <title>Turbo IDE - Embedded Development Workspace</title>
     <link rel="icon" type="image/svg+xml" href="./turbo-ide.svg" />
   </head>
-  <body data-theme="darcula">
+  <body data-theme="dark">
     <script>
       try {
         const themeVersion = localStorage.getItem('ide-theme-version');
         let theme = localStorage.getItem('ide-theme') || 'dark';
-        if (themeVersion !== '4') {
+        if (themeVersion !== '6') {
           theme = 'dark';
           localStorage.setItem('ide-theme', 'dark');
-          localStorage.setItem('ide-theme-version', '4');
+          localStorage.setItem('ide-theme-version', '6');
         }
         document.body.setAttribute('data-theme', theme);
         document.documentElement.setAttribute('data-theme', theme);

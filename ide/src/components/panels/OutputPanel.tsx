@@ -1,16 +1,23 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { usePanelStore } from '../../stores/panelStore';
 import { Trash2, Copy, Download, Search } from 'lucide-react';
 import { IconButton } from '../common/IconButton';
 import { notificationService } from '../../services/notificationService';
 
 export const OutputPanel: React.FC = () => {
-  const { outputLogs, clearOutput } = usePanelStore();
+  const outputLogs = usePanelStore((s) => s.outputLogs);
+  const clearOutput = usePanelStore((s) => s.clearOutput);
   const [filterQuery, setFilterQuery] = useState('');
+  const logsContainerRef = useRef<HTMLDivElement>(null);
 
   const filteredLogs = outputLogs.filter((log) =>
     log.toLowerCase().includes(filterQuery.toLowerCase())
   );
+
+  useEffect(() => {
+    const el = logsContainerRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [filteredLogs.length]);
 
   const handleCopy = () => {
     navigator.clipboard.writeText(outputLogs.join('\n'));
@@ -24,6 +31,7 @@ export const OutputPanel: React.FC = () => {
     a.href = url;
     a.download = `turbo-ide-output-${Date.now()}.log`;
     a.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     notificationService.info('Exported output logs');
   };
 
@@ -74,6 +82,7 @@ export const OutputPanel: React.FC = () => {
 
       {/* Log lines */}
       <div
+        ref={logsContainerRef}
         style={{
           flex: 1,
           overflowY: 'auto',

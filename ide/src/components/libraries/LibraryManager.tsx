@@ -114,6 +114,8 @@ export const LibraryManager: React.FC = () => {
   const [showGithubInput, setShowGithubInput] = useState(false);
   const [githubUrl, setGithubUrl] = useState('');
   const [isCloningGit, setIsCloningGit] = useState(false);
+  const [isInstallingZip, setIsInstallingZip] = useState(false);
+  const [uninstallingId, setUninstallingId] = useState<string | null>(null);
   const [expandedExamplesId, setExpandedExamplesId] = useState<string | null>(null);
   const [examplesByLibrary, setExamplesByLibrary] = useState<Record<string, LibraryExample[]>>({});
   const [loadingExamplesId, setLoadingExamplesId] = useState<string | null>(null);
@@ -168,6 +170,7 @@ export const LibraryManager: React.FC = () => {
   const catalogItems = useMemo(() => filtered.filter((l) => !l.isInstalled), [filtered]);
 
   const handleInstallZip = async () => {
+    setIsInstallingZip(true);
     try {
       const res = await installZipLibrary();
       if (res && res.success) {
@@ -177,6 +180,8 @@ export const LibraryManager: React.FC = () => {
       }
     } catch (err: any) {
       notificationService.error(err.message);
+    } finally {
+      setIsInstallingZip(false);
     }
   };
 
@@ -219,6 +224,7 @@ export const LibraryManager: React.FC = () => {
   };
 
   const handleUninstall = async (libId: string, name: string) => {
+    setUninstallingId(libId);
     try {
       const res = await uninstallLibrary(libId);
       if (res && res.success) {
@@ -228,6 +234,8 @@ export const LibraryManager: React.FC = () => {
       }
     } catch (err: any) {
       notificationService.error(err.message);
+    } finally {
+      setUninstallingId(null);
     }
   };
 
@@ -440,6 +448,8 @@ export const LibraryManager: React.FC = () => {
                   <Button
                     size="sm"
                     variant="ghost"
+                    loading={uninstallingId === lib.id}
+                    disabled={uninstallingId === lib.id || installingId === lib.id}
                     title={`Uninstall ${lib.name}`}
                     onClick={() => void handleUninstall(lib.id, lib.name)}
                   >
@@ -552,12 +562,13 @@ export const LibraryManager: React.FC = () => {
         <div className="lib-quick-actions">
           <button
             type="button"
+            disabled={isInstallingZip}
             className="lib-quick-btn"
             onClick={() => void handleInstallZip()}
             title="Install library from .ZIP archive"
           >
             <FileArchive size={13} color="var(--accent-primary)" />
-            <span>Add .ZIP</span>
+            <span>{isInstallingZip ? 'Adding...' : 'Add .ZIP'}</span>
           </button>
           <button
             type="button"

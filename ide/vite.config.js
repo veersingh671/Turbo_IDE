@@ -22,6 +22,31 @@ export default defineConfig({
   },
   build: {
     outDir: 'dist',
-    sourcemap: true,
+    sourcemap: false,
+    chunkSizeWarningLimit: 1200,
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes('node_modules')) {
+            if (id.includes('monaco-editor') || id.includes('@monaco-editor')) {
+              return 'vendor-monaco';
+            }
+            if (id.includes('@xterm')) {
+              return 'vendor-xterm';
+            }
+            if (id.includes('uplot')) {
+              return 'vendor-uplot';
+            }
+            if (id.includes('lucide-react') || id.includes('simple-icons')) {
+              return 'vendor-icons';
+            }
+            if (id.includes('react-dom') || id.includes('react/') || id.includes('zustand')) {
+              return 'vendor-react';
+            }
+          }
+          return undefined;
+        },
+      },
+    },
   },
 });

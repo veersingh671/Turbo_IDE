@@ -752,7 +752,7 @@ export const GitView: React.FC = () => {
             variant="primary"
             icon={<Check size={13} />}
             onClick={() => commit()}
-            disabled={!commitMessage.trim()}
+            disabled={!commitMessage.trim() || isLoading || isPushing || isPulling}
             style={{ flex: 1, fontSize: '11px', padding: '6px 10px' }}
           >
             Commit
@@ -762,7 +762,7 @@ export const GitView: React.FC = () => {
             variant="secondary"
             icon={<Send size={12} />}
             onClick={() => commitAndPush()}
-            disabled={!commitMessage.trim()}
+            disabled={!commitMessage.trim() || isLoading || isPushing || isPulling}
             title="Commit & Push to GitHub in 1 click"
             style={{ fontSize: '11px', padding: '6px 10px' }}
           >
@@ -1054,8 +1054,12 @@ export const GitView: React.FC = () => {
                 onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = 'var(--bg-hover)')}
                 onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = 'transparent')}
                 onClick={() => {
-                  notificationService.info(`Commit: ${c.shortHash} - ${c.message}`);
+                  navigator.clipboard?.writeText(c.hash).then(
+                    () => notificationService.success(`Copied commit hash ${c.shortHash}`),
+                    () => notificationService.info(`${c.shortHash} · ${c.message}`)
+                  );
                 }}
+                title={`${c.hash}\n${c.message}\n(Click to copy full commit hash)`}
               >
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px' }}>
                   <span

@@ -1,10 +1,11 @@
 import React, { useCallback, useState } from 'react';
-import { Loader2, Search } from 'lucide-react';
+import { Loader2, Replace, Search } from 'lucide-react';
 import { useEditorStore } from '../../stores/editorStore';
 import { useProjectStore } from '../../stores/projectStore';
 import { FileTreeItemData } from '../../types/editor';
 import { SidebarViewHeader } from '../common/SidebarViewHeader';
 import { FileLanguageIcon } from './FileLanguageIcon';
+import { notificationService } from '../../services/notificationService';
 
 interface SearchMatch { line: number; text: string; }
 interface SearchResult { file: string; matches: SearchMatch[]; }
@@ -27,9 +28,16 @@ export const SearchView: React.FC = () => {
   const [useRegex, setUseRegex] = useState(false);
   const [results, setResults] = useState<SearchResult[]>([]);
   const [isSearching, setIsSearching] = useState(false);
+  const [isReplacing, setIsReplacing] = useState(false);
   const [error, setError] = useState('');
   const openFileFromDisk = useEditorStore((state) => state.openFileFromDisk);
+  const reloadOpenFilesFromDisk = useEditorStore((state) => state.reloadOpenFilesFromDisk);
   const fileTree = useProjectStore((state) => state.fileTree);
+
+  const buildMatcher = useCallback(() => {
+    const source = useRegex ? query : query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return new RegExp(wholeWord ? `\\b${source}\\b` : source, matchCase ? 'g' : 'gi');
+  }, [matchCase, query, useRegex, wholeWord]);
 
   const runSearch = useCallback(async () => {
     if (!query.trim()) { setResults([]); setError(''); return; }
@@ -37,8 +45,7 @@ export const SearchView: React.FC = () => {
     if (!ide?.fs?.readFile) { setError('Search is available when the IDE filesystem is connected.'); return; }
     let matcher: RegExp;
     try {
-      const source = useRegex ? query : query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      matcher = new RegExp(wholeWord ? `\\b${source}\\b` : source, matchCase ? 'g' : 'gi');
+      matcher = buildMatcher();
     } catch {
       setError('Invalid regular expression.');
       return;
@@ -66,7 +73,52 @@ export const SearchView: React.FC = () => {
     } finally {
       setIsSearching(false);
     }
-  }, [fileTree, matchCase, query, useRegex, wholeWord]);
+  }, [buildMatcher, fileTree, query]);
+
+  const runReplaceAll = useCallback(async () => {
+    if (!query.trim() || results.length === 0) return;
+    const ide = (window as any).ideBackend;
+    if (!ide?.fs?.readFile || !ide?.fs?.writeFile) {
+      setError('Replace is available when the IDE filesystem is connected.');
+      return;
+    }
+    let matcher: RegExp;
+    try {
+      matcher = buildMatcher();
+    } catch {
+      setError('Invalid regular expression.');
+      return;
+    }
+    setIsReplacing(true);
+    setError('');
+    try {
+      let replacedFiles = 0;
+      for (const result of results) {
+        const res = await ide.fs.readFile(result.file);
+        if (!res?.success || typeof res.content !== 'string') continue;
+        matcher.lastIndex = 0;
+        const nextContent = res.content.replace(matcher, replaceQuery);
+        if (nextContent !== res.content) {
+          const writeRes = await ide.fs.writeFile(result.file, nextContent);
+          if (writeRes?.success !== false) replacedFiles += 1;
+        }
+      }
+      await reloadOpenFilesFromDisk();
+      notificationService.success(`Replaced occurrences across ${replacedFiles} file${replacedFiles === 1 ? '' : 's'}`);
+      await runSearch();
+    } catch (replaceError: any) {
+      setError(replaceError?.message || 'Replace across files failed.');
+    } finally {
+      setIsReplacing(false);
+    }
+  }, [buildMatcher, query, reloadOpenFilesFromDisk, replaceQuery, results, runSearch]);
+
+  const openMatch = async (filePath: string, line: number) => {
+    await openFileFromDisk(filePath);
+    window.setTimeout(() => {
+      window.dispatchEvent(new CustomEvent('editor:reveal-line', { detail: { line, column: 1 } }));
+    }, 60);
+  };
 
   const totalMatches = results.reduce((total, result) => total + result.matches.length, 0);
   return (
@@ -76,14 +128,15 @@ export const SearchView: React.FC = () => {
         <div style={{ position: 'relative' }}>
           <input type="text" placeholder="Search" value={query} onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') void runSearch(); }} style={{ width: '100%', paddingRight: '80px', height: '28px', fontSize: '12.5px' }} aria-label="Search workspace" />
           <div style={{ position: 'absolute', right: '4px', top: '3px', display: 'flex', gap: '2px' }}>
-            <button onClick={() => setMatchCase(!matchCase)} title="Match Case" style={{ fontSize: '11px', padding: '2px 5px', borderRadius: '3px', backgroundColor: matchCase ? 'var(--accent-primary)' : 'transparent', color: matchCase ? '#fff' : 'var(--text-muted)' }}>Aa</button>
-            <button onClick={() => setWholeWord(!wholeWord)} title="Match Whole Word" style={{ fontSize: '11px', padding: '2px 5px', borderRadius: '3px', backgroundColor: wholeWord ? 'var(--accent-primary)' : 'transparent', color: wholeWord ? '#fff' : 'var(--text-muted)' }}>\b</button>
-            <button onClick={() => setUseRegex(!useRegex)} title="Use Regular Expression" style={{ fontSize: '11px', padding: '2px 5px', borderRadius: '3px', backgroundColor: useRegex ? 'var(--accent-primary)' : 'transparent', color: useRegex ? '#fff' : 'var(--text-muted)' }}>.*</button>
+            <button type="button" onClick={() => setMatchCase(!matchCase)} title="Match Case" style={{ fontSize: '11px', padding: '2px 5px', borderRadius: '3px', backgroundColor: matchCase ? 'var(--accent-primary)' : 'transparent', color: matchCase ? '#fff' : 'var(--text-muted)' }}>Aa</button>
+            <button type="button" onClick={() => setWholeWord(!wholeWord)} title="Match Whole Word" style={{ fontSize: '11px', padding: '2px 5px', borderRadius: '3px', backgroundColor: wholeWord ? 'var(--accent-primary)' : 'transparent', color: wholeWord ? '#fff' : 'var(--text-muted)' }}>\b</button>
+            <button type="button" onClick={() => setUseRegex(!useRegex)} title="Use Regular Expression" style={{ fontSize: '11px', padding: '2px 5px', borderRadius: '3px', backgroundColor: useRegex ? 'var(--accent-primary)' : 'transparent', color: useRegex ? '#fff' : 'var(--text-muted)' }}>.*</button>
           </div>
         </div>
-        <div style={{ display: 'flex', gap: '8px' }}>
-          <input type="text" placeholder="Replace" value={replaceQuery} onChange={(event) => setReplaceQuery(event.target.value)} style={{ width: '100%', height: '28px', fontSize: '12.5px' }} aria-label="Replace text" />
-          <button onClick={() => void runSearch()} title="Search workspace" aria-label="Search workspace" disabled={isSearching} className="sidebar-btn-secondary" style={{ minWidth: '32px', height: '28px', padding: 0 }}>{isSearching ? <Loader2 size={14} className="animate-spin" /> : <Search size={14} />}</button>
+        <div style={{ display: 'flex', gap: '6px' }}>
+          <input type="text" placeholder="Replace" value={replaceQuery} onChange={(event) => setReplaceQuery(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter' && event.ctrlKey) void runReplaceAll(); }} style={{ width: '100%', height: '28px', fontSize: '12.5px' }} aria-label="Replace text" />
+          <button type="button" onClick={() => void runSearch()} title="Search workspace" aria-label="Search workspace" disabled={isSearching} className="sidebar-btn-secondary" style={{ minWidth: '30px', height: '28px', padding: 0 }}>{isSearching ? <Loader2 size={14} className="animate-spin" /> : <Search size={14} />}</button>
+          <button type="button" onClick={() => void runReplaceAll()} title="Replace All in Results (Ctrl+Enter)" aria-label="Replace all in search results" disabled={isReplacing || results.length === 0} className="sidebar-btn-secondary" style={{ minWidth: '30px', height: '28px', padding: 0, opacity: results.length === 0 ? 0.5 : 1 }}>{isReplacing ? <Loader2 size={14} className="animate-spin" /> : <Replace size={14} />}</button>
         </div>
         {error && <div style={{ color: 'var(--error)', fontSize: '12px' }}>{error}</div>}
         {!error && query && !isSearching && <div style={{ fontSize: '11.5px', color: 'var(--text-muted)' }}>{totalMatches} results in {results.length} files</div>}
@@ -100,7 +153,7 @@ export const SearchView: React.FC = () => {
                 <span className="explorer-row-hint">{result.file}</span>
               </div>
               {result.matches.map((match) => (
-                <div key={`${result.file}:${match.line}`} onClick={() => void openFileFromDisk(result.file)} style={{ padding: '3px 8px 3px 22px', fontSize: '12px', color: 'var(--text-secondary)', cursor: 'pointer', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', borderRadius: '3px' }} onMouseEnter={(event) => (event.currentTarget.style.backgroundColor = 'var(--bg-hover)')} onMouseLeave={(event) => (event.currentTarget.style.backgroundColor = 'transparent')}>
+                <div key={`${result.file}:${match.line}`} onClick={() => void openMatch(result.file, match.line)} style={{ padding: '3px 8px 3px 22px', fontSize: '12px', color: 'var(--text-secondary)', cursor: 'pointer', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', borderRadius: '3px' }} onMouseEnter={(event) => (event.currentTarget.style.backgroundColor = 'var(--bg-hover)')} onMouseLeave={(event) => (event.currentTarget.style.backgroundColor = 'transparent')}>
                   <span style={{ color: 'var(--accent-primary)', marginRight: '6px' }}>{match.line}:</span>
                   <span>{match.text}</span>
                 </div>

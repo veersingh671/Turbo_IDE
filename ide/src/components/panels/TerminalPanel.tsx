@@ -127,9 +127,11 @@ const QUICK_SNIPPETS = [
 ];
 
 export const TerminalPanel: React.FC = () => {
-  const { theme } = useSettingsStore();
-  const { projectPath } = useProjectStore();
-  const { bottomPanelVisible, bottomPanelMaximized, toggleBottomPanelMaximized } = useAppStore();
+  const theme = useSettingsStore((s) => s.theme);
+  const projectPath = useProjectStore((s) => s.projectPath);
+  const bottomPanelVisible = useAppStore((s) => s.bottomPanelVisible);
+  const bottomPanelMaximized = useAppStore((s) => s.bottomPanelMaximized);
+  const toggleBottomPanelMaximized = useAppStore((s) => s.toggleBottomPanelMaximized);
   const activePanelTab = usePanelStore((state) => state.activeTab);
 
   const [sessions, setSessions] = useState<TerminalSessionState[]>([

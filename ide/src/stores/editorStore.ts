@@ -19,8 +19,8 @@ interface EditorStore {
   closeOtherFiles: (path: string) => void;
   closeAllFiles: () => void;
   updateFileContent: (path: string, content: string) => void;
-  saveFile: (path: string) => Promise<void>;
-  saveAll: () => Promise<void>;
+  saveFile: (path: string) => Promise<boolean>;
+  saveAll: () => Promise<boolean>;
   createNewFileTab: (fileName?: string) => Promise<void>;
   setActiveFile: (path: string) => void;
   setCursorPosition: (pos: CursorPosition) => void;
@@ -222,47 +222,50 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
 
   saveFile: async (path: string) => {
     const file = get().openFiles.find((f) => f.path === path);
-    if (file) {
-      const ide = (window as any).ideBackend;
-      if (ide && ide.fs && ide.fs.writeFile) {
-        try {
-          const result = await ide.fs.writeFile(file.path, file.content);
-          if (result && result.success === false) throw new Error(result.error || 'File write failed');
-        } catch (e) {
-          console.error('Failed writing file to disk:', e);
-          return;
-        }
-      } else if (!ide?.fs?.writeFile) {
-        console.warn('File save skipped: filesystem backend is unavailable');
-        return;
+    if (!file) return false;
+    const ide = (window as any).ideBackend;
+    if (ide && ide.fs && ide.fs.writeFile) {
+      try {
+        const result = await ide.fs.writeFile(file.path, file.content);
+        if (result && result.success === false) throw new Error(result.error || 'File write failed');
+      } catch (e) {
+        console.error('Failed writing file to disk:', e);
+        return false;
       }
-      set((state) => ({
-        openFiles: state.openFiles.map((f) =>
-          f.path === path ? { ...f, isDirty: false } : f
-        ),
-      }));
+    } else if (!ide?.fs?.writeFile) {
+      console.warn('File save skipped: filesystem backend is unavailable');
+      return false;
     }
+    set((state) => ({
+      openFiles: state.openFiles.map((f) =>
+        f.path === path ? { ...f, isDirty: false } : f
+      ),
+    }));
+    return true;
   },
 
   saveAll: async () => {
     const ide = (window as any).ideBackend;
-    for (const f of get().openFiles) {
-      if (f.isDirty) {
-        if (ide?.fs?.writeFile) {
-          try {
-            const result = await ide.fs.writeFile(f.path, f.content);
-            if (result && result.success === false) throw new Error(result.error || 'File write failed');
-            set((state) => ({
-              openFiles: state.openFiles.map((openFile) =>
-                openFile.path === f.path ? { ...openFile, isDirty: false } : openFile
-              ),
-            }));
-          } catch (e) {
-            console.error(`Failed writing ${f.path}:`, e);
-          }
-        }
+    const dirtyFiles = get().openFiles.filter((f) => f.isDirty);
+    if (dirtyFiles.length === 0) return true;
+    if (!ide?.fs?.writeFile) return false;
+
+    let allSaved = true;
+    for (const f of dirtyFiles) {
+      try {
+        const result = await ide.fs.writeFile(f.path, f.content);
+        if (result && result.success === false) throw new Error(result.error || 'File write failed');
+        set((state) => ({
+          openFiles: state.openFiles.map((openFile) =>
+            openFile.path === f.path ? { ...openFile, isDirty: false } : openFile
+          ),
+        }));
+      } catch (e) {
+        allSaved = false;
+        console.error(`Failed writing ${f.path}:`, e);
       }
     }
+    return allSaved;
   },
 
   setActiveFile: (path) => set({ activeFilePath: path }),

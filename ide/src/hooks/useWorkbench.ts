@@ -7,99 +7,120 @@ import { useSettingsStore } from '../stores/settingsStore';
 import { useDebugStore } from '../stores/debugStore';
 
 export const useWorkbench = () => {
-  const {
-    activeView,
-    sidebarVisible,
-    bottomPanelVisible,
-    commandPaletteOpen,
-    setActiveView,
-    toggleSidebar,
-    setSidebarVisible,
-    toggleBottomPanel,
-    setBottomPanelVisible,
-    setCommandPaletteOpen,
-  } = useAppStore();
-
-  const { activeFilePath, saveFile, saveAll } = useEditorStore();
-  const { uiFontSize, setUiFontSize, uiZoomLevel, setUiZoom, editorFontSize, setEditorFontSize, resetFontSizes } = useSettingsStore();
-  const { startBuild, startUpload } = useProjectStore();
-  const { setActiveTab } = usePanelStore();
-
-  // Keyboard shortcut listener for workbench commands
+  // Single global keyboard shortcut listener reading live store state without subscribing root App to store churn.
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       const ide = (window as any).ideBackend;
       const commandKey = e.ctrlKey || e.metaKey;
+      const key = e.key.toLowerCase();
+      const target = e.target as HTMLElement | null;
+      const isPlainInput =
+        target &&
+        (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT') &&
+        !target.closest('.monaco-editor') &&
+        !target.closest('.xterm');
 
-      // Font & zoom controls: adjust the interface and Monaco editor together.
-      if (commandKey && e.shiftKey && e.key.toLowerCase() === 'm') {
+      const app = useAppStore.getState();
+      const editor = useEditorStore.getState();
+      const settings = useSettingsStore.getState();
+      const project = useProjectStore.getState();
+      const panel = usePanelStore.getState();
+
+      // Skip bare function/toggle shortcuts when user is typing in modal/panel inputs (allow Ctrl combos & Esc).
+      if (isPlainInput && !commandKey) {
+        return;
+      }
+
+      if (commandKey && e.shiftKey && key === 'm') {
         e.preventDefault();
         ide?.windowMaximize?.();
-      }
-      else if (commandKey && (e.key === '=' || e.key === '+')) {
+      } else if (commandKey && (e.key === '=' || e.key === '+')) {
         e.preventDefault();
-        setUiFontSize(uiFontSize + 1);
-        setEditorFontSize(editorFontSize + 1);
-        setUiZoom(uiZoomLevel + 0.08);
-      }
-      else if (commandKey && (e.key === '-' || e.key === '_')) {
+        settings.setUiFontSize(settings.uiFontSize + 1);
+        settings.setEditorFontSize(settings.editorFontSize + 1);
+        settings.setUiZoom(settings.uiZoomLevel + 0.08);
+      } else if (commandKey && (e.key === '-' || e.key === '_')) {
         e.preventDefault();
-        setUiFontSize(uiFontSize - 1);
-        setEditorFontSize(editorFontSize - 1);
-        setUiZoom(uiZoomLevel - 0.08);
-      }
-      else if (commandKey && e.key === '0') {
+        settings.setUiFontSize(settings.uiFontSize - 1);
+        settings.setEditorFontSize(settings.editorFontSize - 1);
+        settings.setUiZoom(settings.uiZoomLevel - 0.08);
+      } else if (commandKey && e.key === '0') {
         e.preventDefault();
-        resetFontSizes();
-      }
-      // Ctrl+Shift+P -> Command Palette
-      else if (commandKey && e.shiftKey && e.key.toLowerCase() === 'p') {
+        settings.resetFontSizes();
+      } else if (commandKey && e.shiftKey && key === 'p') {
         e.preventDefault();
-        setCommandPaletteOpen(!commandPaletteOpen);
-      }
-      // Ctrl+B -> Toggle Sidebar
-      else if (commandKey && e.key.toLowerCase() === 'b' && !e.shiftKey) {
+        app.setCommandPaletteOpen(!app.commandPaletteOpen);
+      } else if (commandKey && !e.shiftKey && key === 'n') {
         e.preventDefault();
-        toggleSidebar();
-      }
-      // Ctrl+` -> Toggle Terminal / Panel
-      else if (commandKey && e.key === '`') {
+        void editor.createNewFileTab();
+      } else if (commandKey && e.shiftKey && key === 'o') {
         e.preventDefault();
-        setActiveTab('terminal');
-        toggleBottomPanel();
-      }
-      // Ctrl+S -> Save
-      else if (commandKey && e.key.toLowerCase() === 's' && !e.shiftKey) {
+        if (ide?.openFile) {
+          void ide.openFile().then((file: any) => {
+            if (!file?.path) return;
+            if (file.isIno) {
+              editor.openFile({
+                path: file.path,
+                name: file.name,
+                language: 'cpp',
+                content: file.content,
+                isDirty: false,
+              });
+            } else {
+              void editor.openFileFromDisk(file.path);
+            }
+          });
+        }
+      } else if (commandKey && !e.shiftKey && key === 'o') {
         e.preventDefault();
-        if (activeFilePath) saveFile(activeFilePath);
-      }
-      // Ctrl+Shift+S -> Save All
-      else if (commandKey && e.shiftKey && e.key.toLowerCase() === 's') {
+        void project.openProjectFolder();
+      } else if (commandKey && !e.shiftKey && e.key === ',') {
         e.preventDefault();
-        saveAll();
-      }
-      // Ctrl+Shift+B or Ctrl+R (Arduino IDE Verify / Compile)
-      else if (commandKey && ((e.shiftKey && e.key.toLowerCase() === 'b') || (!e.shiftKey && e.key.toLowerCase() === 'r'))) {
+        app.setSettingsModalOpen(true);
+      } else if (commandKey && e.shiftKey && key === 'e') {
         e.preventDefault();
-        setActiveTab('build');
-        setBottomPanelVisible(true);
-        startBuild();
-      }
-      // Ctrl+Shift+U or Ctrl+U (Arduino IDE Upload)
-      else if (commandKey && e.key.toLowerCase() === 'u') {
+        app.setActiveView('explorer');
+        app.setSidebarVisible(true);
+      } else if (commandKey && e.shiftKey && key === 'f') {
         e.preventDefault();
-        setActiveTab('build');
-        setBottomPanelVisible(true);
-        startUpload();
-      }
-      // Ctrl+Shift+D -> Open Run and Debug sidebar view
-      else if (commandKey && e.shiftKey && e.key.toLowerCase() === 'd') {
+        app.setActiveView('search');
+        app.setSidebarVisible(true);
+      } else if (commandKey && e.shiftKey && key === 'g') {
         e.preventDefault();
-        setActiveView('debug');
-        setSidebarVisible(true);
-      }
-      // F5 / Shift+F5 / Ctrl+Shift+F5 -> Start / Continue / Stop / Restart Debugging
-      else if (e.key === 'F5') {
+        app.setActiveView('git');
+        app.setSidebarVisible(true);
+      } else if (commandKey && e.shiftKey && key === 'x') {
+        e.preventDefault();
+        app.setActiveView('extensions');
+        app.setSidebarVisible(true);
+      } else if (commandKey && !e.shiftKey && key === 'b') {
+        e.preventDefault();
+        app.toggleSidebar();
+      } else if (commandKey && e.key === '`') {
+        e.preventDefault();
+        panel.setActiveTab('terminal');
+        app.toggleBottomPanel();
+      } else if (commandKey && !e.shiftKey && key === 's') {
+        e.preventDefault();
+        if (editor.activeFilePath) void editor.saveFile(editor.activeFilePath);
+      } else if (commandKey && e.shiftKey && key === 's') {
+        e.preventDefault();
+        void editor.saveAll();
+      } else if (commandKey && ((e.shiftKey && key === 'b') || (!e.shiftKey && key === 'r'))) {
+        e.preventDefault();
+        panel.setActiveTab('build');
+        app.setBottomPanelVisible(true);
+        void project.startBuild();
+      } else if (commandKey && key === 'u') {
+        e.preventDefault();
+        panel.setActiveTab('build');
+        app.setBottomPanelVisible(true);
+        void project.startUpload();
+      } else if (commandKey && e.shiftKey && key === 'd') {
+        e.preventDefault();
+        app.setActiveView('debug');
+        app.setSidebarVisible(true);
+      } else if (e.key === 'F5') {
         e.preventDefault();
         const dbg = useDebugStore.getState();
         if (commandKey && e.shiftKey) {
@@ -111,27 +132,18 @@ export const useWorkbench = () => {
         } else if (dbg.status === 'idle' || dbg.status === 'stopped' || dbg.status === 'error') {
           void dbg.startDebugging();
         }
-      }
-      // F6 -> Pause Debugging
-      else if (e.key === 'F6') {
+      } else if (e.key === 'F6') {
         e.preventDefault();
         useDebugStore.getState().pauseExecution();
-      }
-      // F9 -> Toggle Breakpoint at current editor cursor line
-      else if (e.key === 'F9') {
+      } else if (e.key === 'F9') {
         e.preventDefault();
-        const editor = useEditorStore.getState();
         if (editor.activeFilePath && editor.cursorPosition.lineNumber) {
           useDebugStore.getState().toggleBreakpoint(editor.activeFilePath, editor.cursorPosition.lineNumber);
         }
-      }
-      // F10 -> Step Over
-      else if (e.key === 'F10') {
+      } else if (e.key === 'F10') {
         e.preventDefault();
         useDebugStore.getState().stepOver();
-      }
-      // F11 / Shift+F11 -> Step Into / Step Out
-      else if (e.key === 'F11') {
+      } else if (e.key === 'F11') {
         e.preventDefault();
         if (e.shiftKey) {
           useDebugStore.getState().stepOut();
@@ -143,37 +155,5 @@ export const useWorkbench = () => {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [
-    commandPaletteOpen,
-    activeFilePath,
-    setCommandPaletteOpen,
-    toggleSidebar,
-    toggleBottomPanel,
-    setActiveTab,
-    setBottomPanelVisible,
-    saveFile,
-    saveAll,
-    startBuild,
-    startUpload,
-    uiFontSize,
-    setUiFontSize,
-    uiZoomLevel,
-    setUiZoom,
-    editorFontSize,
-    setEditorFontSize,
-    resetFontSizes,
-  ]);
-
-  return {
-    activeView,
-    sidebarVisible,
-    bottomPanelVisible,
-    commandPaletteOpen,
-    setActiveView,
-    toggleSidebar,
-    setSidebarVisible,
-    toggleBottomPanel,
-    setBottomPanelVisible,
-    setCommandPaletteOpen,
-  };
+  }, []);
 };

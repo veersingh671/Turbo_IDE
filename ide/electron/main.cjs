@@ -301,9 +301,10 @@ function createWindow() {
     minWidth: 1000,
     minHeight: 650,
     icon: resolveWindowIcon(),
-    backgroundColor: '#1E1E1E',
+    backgroundColor: '#000000',
+    frame: false,
     autoHideMenuBar: true,
-    show: false, // Show once ready-to-show to prevent white flash
+    show: false, // Show once ready-to-show to prevent flash
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
       nodeIntegration: false,

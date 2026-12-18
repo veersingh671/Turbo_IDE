@@ -78,7 +78,10 @@ export const ToastContainer: React.FC = () => {
               {toast.action && (
                 <button
                   type="button"
-                  onClick={toast.action.onClick}
+                  onClick={() => {
+                    toast.action?.onClick();
+                    removeToast(toast.id);
+                  }}
                   style={{
                     marginTop: '4px',
                     alignSelf: 'flex-start',
@@ -93,6 +96,8 @@ export const ToastContainer: React.FC = () => {
             </div>
             <button
               type="button"
+              aria-label="Dismiss notification"
+              title="Dismiss"
               onClick={() => removeToast(toast.id)}
               style={{ color: 'var(--text-muted)', cursor: 'pointer' }}
             >

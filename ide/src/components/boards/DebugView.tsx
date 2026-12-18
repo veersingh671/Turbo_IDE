@@ -110,9 +110,17 @@ export const DebugView: React.FC = () => {
   const [newPinNumber, setNewPinNumber] = useState('18');
   const [newPinValue, setNewPinValue] = useState('1500');
 
+  const [toolBusy, setToolBusy] = useState<'ini' | 'elf' | null>(null);
+
   useEffect(() => {
     void refreshCapabilities();
-  }, [boardConfig.environment, buildProgress.status, refreshCapabilities]);
+  }, [boardConfig.environment, refreshCapabilities]);
+
+  useEffect(() => {
+    if (buildProgress.status === 'success') {
+      void refreshCapabilities();
+    }
+  }, [buildProgress.status, refreshCapabilities]);
 
   useEffect(() => {
     if (capabilities?.debugTool) {
@@ -915,19 +923,25 @@ export const DebugView: React.FC = () => {
         )}
 
         {/* TOOLCHAIN & HARDWARE PROBE SECTION */}
-        <button type="button" className="debug-accordion-header" onClick={() => toggleSection('toolchain')}>
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+        <div className="debug-accordion-header" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+          <button
+            type="button"
+            onClick={() => toggleSection('toolchain')}
+            style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', flex: 1, textAlign: 'left', font: 'inherit', color: 'inherit' }}
+          >
             {openSections.toolchain ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
             TOOLCHAIN &amp; PROBE
-          </span>
-          <RefreshCw
-            size={11}
-            onClick={(e) => {
-              e.stopPropagation();
-              void refreshCapabilities();
-            }}
-          />
-        </button>
+          </button>
+          <button
+            type="button"
+            className="sidebar-icon-action"
+            title="Refresh debug toolchain capabilities"
+            aria-label="Refresh debug toolchain capabilities"
+            onClick={() => void refreshCapabilities()}
+          >
+            <RefreshCw size={11} />
+          </button>
+        </div>
         {openSections.toolchain && (
           <div style={{ padding: '8px 10px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
             <div className="sidebar-kv-list">
@@ -986,21 +1000,29 @@ export const DebugView: React.FC = () => {
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '5px' }}>
               <button
                 type="button"
+                disabled={toolBusy !== null}
                 className="sidebar-btn-secondary"
-                style={{ height: '25px', fontSize: '11px' }}
-                onClick={() => void handleConfigureHardware()}
+                style={{ height: '25px', fontSize: '11px', opacity: toolBusy === 'ini' ? 0.65 : 1 }}
+                onClick={async () => {
+                  setToolBusy('ini');
+                  try { await handleConfigureHardware(); } finally { setToolBusy(null); }
+                }}
               >
                 <Wrench size={11} />
-                <span>Apply to .ini</span>
+                <span>{toolBusy === 'ini' ? 'Applying...' : 'Apply to .ini'}</span>
               </button>
               <button
                 type="button"
+                disabled={toolBusy !== null}
                 className="sidebar-btn-secondary"
-                style={{ height: '25px', fontSize: '11px' }}
-                onClick={() => void handleInspectElf()}
+                style={{ height: '25px', fontSize: '11px', opacity: toolBusy === 'elf' ? 0.65 : 1 }}
+                onClick={async () => {
+                  setToolBusy('elf');
+                  try { await handleInspectElf(); } finally { setToolBusy(null); }
+                }}
               >
                 <Radio size={11} />
-                <span>Inspect ELF</span>
+                <span>{toolBusy === 'elf' ? 'Inspecting...' : 'Inspect ELF'}</span>
               </button>
             </div>
           </div>

@@ -62,23 +62,46 @@ const EXTENSIONS: ExtensionItem[] = [
   },
 ];
 
+const EXTENSION_STORAGE_KEY = 'turbo-ide-extensions-v1';
+
+function loadSavedExtensions(): ExtensionItem[] {
+  try {
+    const raw = localStorage.getItem(EXTENSION_STORAGE_KEY);
+    if (!raw) return EXTENSIONS;
+    const saved = JSON.parse(raw) as Record<string, boolean>;
+    return EXTENSIONS.map((item) =>
+      typeof saved[item.id] === 'boolean' ? { ...item, installed: saved[item.id] } : item
+    );
+  } catch {
+    return EXTENSIONS;
+  }
+}
+
 export const ExtensionManager: React.FC = () => {
-  const [list, setList] = useState<ExtensionItem[]>(EXTENSIONS);
+  const [list, setList] = useState<ExtensionItem[]>(loadSavedExtensions);
   const [query, setQuery] = useState('');
 
   const toggleInstall = (id: string) => {
-    setList((prev) =>
-      prev.map((item) => {
+    setList((prev) => {
+      const updated = prev.map((item) => {
         if (item.id === id) {
           const next = !item.installed;
           notificationService.info(
-            `${next ? 'Installed' : 'Uninstalled'} extension ${item.name}`
+            `${next ? 'Enabled' : 'Disabled'} extension ${item.name}`
           );
           return { ...item, installed: next };
         }
         return item;
-      })
-    );
+      });
+      try {
+        const stateMap: Record<string, boolean> = {};
+        updated.forEach((item) => {
+          stateMap[item.id] = item.installed;
+        });
+        localStorage.setItem(EXTENSION_STORAGE_KEY, JSON.stringify(stateMap));
+      } catch {}
+      return updated;
+    });
   };
 
   const filtered = list.filter((ext) =>

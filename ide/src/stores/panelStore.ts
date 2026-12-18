@@ -18,6 +18,7 @@ interface PanelStore {
   addOutputLog: (log: string) => void;
   clearOutput: () => void;
   addSerialLog: (text: string, type?: 'rx' | 'tx' | 'system') => void;
+  addSerialBatch: (lines: string[]) => void;
   clearSerialLogs: () => void;
   addPlotDataPoint: (point: PlotDataPoint) => void;
   clearPlotData: () => void;
@@ -78,6 +79,37 @@ export const usePanelStore = create<PanelStore>((set, get) => ({
     }));
   },
 
+  addSerialBatch: (lines) => {
+    if (!lines.length) return;
+    const now = Date.now();
+    const baseTime = new Date(now).toTimeString().split(' ')[0];
+    const timestamp = `${baseTime}.${String(now % 1000).padStart(3, '0')}`;
+    const newLogs: { timestamp: string; text: string; type: 'rx' | 'tx' | 'system' }[] = [];
+    const newPoints: PlotDataPoint[] = [];
+    const plotterRunning = get().isPlotterRunning;
+
+    for (const line of lines) {
+      if (!line && lines.length > 1) continue;
+      newLogs.push({ timestamp, text: line, type: 'rx' });
+      if (plotterRunning) {
+        const numbers = line
+          .trim()
+          .split(/[,;\t ]+/)
+          .map((value) => parseFloat(value))
+          .filter((value) => !isNaN(value));
+        if (numbers.length > 0) {
+          newPoints.push({ time: now, values: numbers });
+        }
+      }
+    }
+
+    if (newLogs.length === 0 && newPoints.length === 0) return;
+    set((state) => ({
+      ...(newLogs.length > 0 ? { serialLogs: [...state.serialLogs, ...newLogs].slice(-500) } : {}),
+      ...(newPoints.length > 0 ? { plotData: [...state.plotData, ...newPoints].slice(-200) } : {}),
+    }));
+  },
+
   clearSerialLogs: () => {
     serialRxBuffer = '';
     pausedSerialLines = [];
@@ -98,8 +130,7 @@ export const usePanelStore = create<PanelStore>((set, get) => ({
     if (!paused && pausedSerialLines.length > 0) {
       const pending = pausedSerialLines;
       pausedSerialLines = [];
-      const { addSerialLog, addPlotDataPoint, isPlotterRunning } = get();
-      emitSerialLines(pending, addSerialLog, addPlotDataPoint, isPlotterRunning);
+      get().addSerialBatch(pending);
     }
   },
 
@@ -109,11 +140,11 @@ export const usePanelStore = create<PanelStore>((set, get) => ({
     serialRxBuffer = lines.pop() || '';
     if (lines.length === 0) return;
 
-    const { isSerialPaused, addSerialLog, addPlotDataPoint, isPlotterRunning } = get();
+    const { isSerialPaused, addSerialBatch } = get();
     if (isSerialPaused) {
       pausedSerialLines = [...pausedSerialLines, ...lines].slice(-2000);
     } else {
-      emitSerialLines(lines, addSerialLog, addPlotDataPoint, isPlotterRunning);
+      addSerialBatch(lines);
     }
   },
 
@@ -121,11 +152,11 @@ export const usePanelStore = create<PanelStore>((set, get) => ({
     if (!serialRxBuffer) return;
     const remaining = serialRxBuffer;
     serialRxBuffer = '';
-    const { isSerialPaused, addSerialLog, addPlotDataPoint, isPlotterRunning } = get();
+    const { isSerialPaused, addSerialBatch } = get();
     if (isSerialPaused) {
       pausedSerialLines = [...pausedSerialLines, remaining].slice(-2000);
     } else {
-      emitSerialLines([remaining], addSerialLog, addPlotDataPoint, isPlotterRunning);
+      addSerialBatch([remaining]);
     }
   },
 

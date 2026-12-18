@@ -1,15 +1,8 @@
-import React from 'react';
+import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { usePanelStore } from '../../stores/panelStore';
 import { useAppStore } from '../../stores/appStore';
 import { useEditorStore } from '../../stores/editorStore';
 import { BottomPanelTab } from '../../types/workbench';
-import { ProblemsPanel } from '../panels/ProblemsPanel';
-import { OutputPanel } from '../panels/OutputPanel';
-import { TerminalPanel } from '../panels/TerminalPanel';
-import { SerialMonitor } from '../panels/SerialMonitor';
-import { SerialPlotter } from '../panels/SerialPlotter';
-import { BuildMonitor } from '../panels/BuildMonitor';
-import { DebugConsole } from '../panels/DebugConsole';
 import {
   X,
   AlertCircle,
@@ -24,6 +17,14 @@ import {
 } from 'lucide-react';
 import { IconButton } from '../common/IconButton';
 
+const ProblemsPanel = lazy(() => import('../panels/ProblemsPanel').then((m) => ({ default: m.ProblemsPanel })));
+const OutputPanel = lazy(() => import('../panels/OutputPanel').then((m) => ({ default: m.OutputPanel })));
+const TerminalPanel = lazy(() => import('../panels/TerminalPanel').then((m) => ({ default: m.TerminalPanel })));
+const SerialMonitor = lazy(() => import('../panels/SerialMonitor').then((m) => ({ default: m.SerialMonitor })));
+const SerialPlotter = lazy(() => import('../panels/SerialPlotter').then((m) => ({ default: m.SerialPlotter })));
+const BuildMonitor = lazy(() => import('../panels/BuildMonitor').then((m) => ({ default: m.BuildMonitor })));
+const DebugConsole = lazy(() => import('../panels/DebugConsole').then((m) => ({ default: m.DebugConsole })));
+
 interface TabItem {
   id: BottomPanelTab;
   label: string;
@@ -31,9 +32,20 @@ interface TabItem {
 }
 
 export const BottomPanel: React.FC = () => {
-  const { activeTab, setActiveTab } = usePanelStore();
-  const { bottomPanelVisible, toggleBottomPanel, bottomPanelMaximized, toggleBottomPanelMaximized } = useAppStore();
+  const activeTab = usePanelStore((s) => s.activeTab);
+  const setActiveTab = usePanelStore((s) => s.setActiveTab);
+  const bottomPanelVisible = useAppStore((s) => s.bottomPanelVisible);
+  const toggleBottomPanel = useAppStore((s) => s.toggleBottomPanel);
+  const bottomPanelMaximized = useAppStore((s) => s.bottomPanelMaximized);
+  const toggleBottomPanelMaximized = useAppStore((s) => s.toggleBottomPanelMaximized);
   const problems = useEditorStore((state) => state.problems);
+  const [terminalActivated, setTerminalActivated] = useState(activeTab === 'terminal');
+
+  useEffect(() => {
+    if (bottomPanelVisible && activeTab === 'terminal') {
+      setTerminalActivated(true);
+    }
+  }, [bottomPanelVisible, activeTab]);
 
   if (!bottomPanelVisible) return null;
 
@@ -111,10 +123,20 @@ export const BottomPanel: React.FC = () => {
       </div>
 
       <div style={{ flex: 1, minHeight: 0, position: 'relative' }}>
-        <div style={{ display: activeTab === 'terminal' ? 'block' : 'none', height: '100%', width: '100%' }}>
-          <TerminalPanel />
-        </div>
-        {activeTab !== 'terminal' && renderNonTerminalTabContent()}
+        <Suspense
+          fallback={
+            <div style={{ padding: '12px', color: 'var(--text-muted)', fontSize: '12px' }}>
+              Loading panel...
+            </div>
+          }
+        >
+          {terminalActivated && (
+            <div style={{ display: activeTab === 'terminal' ? 'block' : 'none', height: '100%', width: '100%' }}>
+              <TerminalPanel />
+            </div>
+          )}
+          {activeTab !== 'terminal' && renderNonTerminalTabContent()}
+        </Suspense>
       </div>
     </div>
   );

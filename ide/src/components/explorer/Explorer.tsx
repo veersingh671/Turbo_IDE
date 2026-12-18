@@ -118,25 +118,26 @@ function parseFileOutline(content: string): OutlineSymbol[] {
 }
 
 export const Explorer: React.FC = () => {
-  const {
-    fileTree,
-    loadFileTree,
-    loadDirectoryChildren,
-    openProjectFolder,
-    projectPath,
-    projectName,
-  } = useProjectStore();
-  const { setNewProjectModalOpen } = useAppStore();
-  const {
-    openFiles,
-    activeFilePath,
-    setActiveFile,
-    openFileFromDisk,
-    closeFile,
-    closeAllFiles,
-    saveAll,
-  } = useEditorStore();
-  const { staged, unstaged, untracked, commits } = useGitStore();
+  const fileTree = useProjectStore((s) => s.fileTree);
+  const loadFileTree = useProjectStore((s) => s.loadFileTree);
+  const loadDirectoryChildren = useProjectStore((s) => s.loadDirectoryChildren);
+  const openProjectFolder = useProjectStore((s) => s.openProjectFolder);
+  const projectPath = useProjectStore((s) => s.projectPath);
+  const projectName = useProjectStore((s) => s.projectName);
+  const setNewProjectModalOpen = useAppStore((s) => s.setNewProjectModalOpen);
+
+  const openFiles = useEditorStore((s) => s.openFiles);
+  const activeFilePath = useEditorStore((s) => s.activeFilePath);
+  const setActiveFile = useEditorStore((s) => s.setActiveFile);
+  const openFileFromDisk = useEditorStore((s) => s.openFileFromDisk);
+  const closeFile = useEditorStore((s) => s.closeFile);
+  const closeAllFiles = useEditorStore((s) => s.closeAllFiles);
+  const saveAll = useEditorStore((s) => s.saveAll);
+
+  const staged = useGitStore((s) => s.staged);
+  const unstaged = useGitStore((s) => s.unstaged);
+  const untracked = useGitStore((s) => s.untracked);
+  const commits = useGitStore((s) => s.commits);
 
   // Section toggles (VS Code style)
   const [showOpenEditorsSection, setShowOpenEditorsSection] = useState(true);
@@ -228,8 +229,8 @@ export const Explorer: React.FC = () => {
   );
 
   const outlineSymbols = useMemo(
-    () => (activeFile ? parseFileOutline(activeFile.content) : []),
-    [activeFile]
+    () => (outlineExpanded && activeFile ? parseFileOutline(activeFile.content) : []),
+    [outlineExpanded, activeFile]
   );
 
   const handleRefresh = useCallback(() => {

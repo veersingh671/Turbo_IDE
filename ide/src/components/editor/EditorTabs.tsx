@@ -6,14 +6,12 @@ import { IconButton } from '../common/IconButton';
 import { notificationService } from '../../services/notificationService';
 
 export const EditorTabs: React.FC = () => {
-  const {
-    openFiles,
-    activeFilePath,
-    saveAll,
-    createNewFileTab,
-    closeOtherFiles,
-    closeAllFiles,
-  } = useEditorStore();
+  const openFiles = useEditorStore((s) => s.openFiles);
+  const activeFilePath = useEditorStore((s) => s.activeFilePath);
+  const saveAll = useEditorStore((s) => s.saveAll);
+  const createNewFileTab = useEditorStore((s) => s.createNewFileTab);
+  const closeOtherFiles = useEditorStore((s) => s.closeOtherFiles);
+  const closeAllFiles = useEditorStore((s) => s.closeAllFiles);
 
   const dirtyCount = openFiles.filter((f) => f.isDirty).length;
 
@@ -52,11 +50,15 @@ export const EditorTabs: React.FC = () => {
               type="button"
               className="editor-tabs-save-pill"
               title={`Save ${dirtyCount} unsaved file${dirtyCount > 1 ? 's' : ''} (Ctrl+Shift+S)`}
-              onClick={() => {
-                void saveAll();
-                notificationService.success(
-                  `Saved ${dirtyCount} file${dirtyCount > 1 ? 's' : ''}`
-                );
+              onClick={async () => {
+                const ok = await saveAll();
+                if (ok) {
+                  notificationService.success(
+                    `Saved ${dirtyCount} file${dirtyCount > 1 ? 's' : ''}`
+                  );
+                } else {
+                  notificationService.error('Could not save one or more files');
+                }
               }}
             >
               <Save size={12.5} />

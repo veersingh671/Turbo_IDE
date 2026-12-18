@@ -11,6 +11,7 @@ export const BoardManager: React.FC = () => {
   const { openFileFromDisk } = useEditorStore();
   const { availablePorts, connection, setPort } = useDeviceStore();
   const [envDraft, setEnvDraft] = useState(boardConfig.environment);
+  const [inoBusy, setInoBusy] = useState(false);
 
   useEffect(() => {
     setEnvDraft(boardConfig.environment);
@@ -60,6 +61,7 @@ export const BoardManager: React.FC = () => {
   };
 
   const handleConvertInoNewProject = async () => {
+    setInoBusy(true);
     try {
       const res = await convertInoSketch({ asNewProject: true });
       if (res && res.success) {
@@ -72,10 +74,13 @@ export const BoardManager: React.FC = () => {
       }
     } catch (e: any) {
       notificationService.error(e.message);
+    } finally {
+      setInoBusy(false);
     }
   };
 
   const handleConvertInoInplace = async () => {
+    setInoBusy(true);
     try {
       const res = await convertInoSketch({ asNewProject: false });
       if (res && res.success) {
@@ -88,10 +93,13 @@ export const BoardManager: React.FC = () => {
       }
     } catch (e: any) {
       notificationService.error(e.message);
+    } finally {
+      setInoBusy(false);
     }
   };
 
   const handleRestoreFirmware = async () => {
+    setInoBusy(true);
     try {
       const res = await restoreOriginalFirmware();
       if (res && res.success) {
@@ -102,6 +110,8 @@ export const BoardManager: React.FC = () => {
       }
     } catch (e: any) {
       notificationService.error(e.message);
+    } finally {
+      setInoBusy(false);
     }
   };
 
@@ -257,6 +267,7 @@ export const BoardManager: React.FC = () => {
           ARDUINO TO TURBO IDE CONVERTER
         </span>
         <button
+          disabled={inoBusy}
           onClick={handleConvertInoNewProject}
           style={{
             width: '100%',
@@ -265,7 +276,8 @@ export const BoardManager: React.FC = () => {
             color: '#fff',
             border: 'none',
             borderRadius: 'var(--radius-small)',
-            cursor: 'pointer',
+            cursor: inoBusy ? 'wait' : 'pointer',
+            opacity: inoBusy ? 0.65 : 1,
             fontSize: '12px',
             fontWeight: 500,
             display: 'flex',
@@ -276,9 +288,10 @@ export const BoardManager: React.FC = () => {
           }}
         >
           <Sparkles size={14} />
-          Convert .ino to New Project (Recommended)
+          {inoBusy ? 'Processing...' : 'Convert .ino to New Project (Recommended)'}
         </button>
         <button
+          disabled={inoBusy}
           onClick={handleConvertInoInplace}
           style={{
             width: '100%',
@@ -287,7 +300,8 @@ export const BoardManager: React.FC = () => {
             color: 'var(--text-primary)',
             border: '1px solid var(--border-primary)',
             borderRadius: 'var(--radius-small)',
-            cursor: 'pointer',
+            cursor: inoBusy ? 'wait' : 'pointer',
+            opacity: inoBusy ? 0.65 : 1,
             fontSize: '11px',
             fontWeight: 500,
             display: 'flex',
@@ -301,6 +315,7 @@ export const BoardManager: React.FC = () => {
           Convert In-Place in Current Workspace
         </button>
         <button
+          disabled={inoBusy}
           onClick={handleRestoreFirmware}
           style={{
             width: '100%',
@@ -309,7 +324,8 @@ export const BoardManager: React.FC = () => {
             color: 'var(--text-secondary)',
             border: '1px solid var(--border-secondary)',
             borderRadius: 'var(--radius-small)',
-            cursor: 'pointer',
+            cursor: inoBusy ? 'wait' : 'pointer',
+            opacity: inoBusy ? 0.65 : 1,
             fontSize: '11px',
             fontWeight: 500,
             display: 'flex',

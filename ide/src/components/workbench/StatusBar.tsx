@@ -18,13 +18,22 @@ import { useGitStore } from '../../stores/gitStore';
 import { useDebugStore } from '../../stores/debugStore';
 
 export const StatusBar: React.FC = () => {
-  const { cursorPosition, problems, activeFilePath, openFiles } = useEditorStore();
-  const { boardConfig } = useProjectStore();
-  const { connection } = useDeviceStore();
-  const { setActiveTab } = usePanelStore();
-  const { setActiveView, setSidebarVisible, setBottomPanelVisible } = useAppStore();
-  const { branch, ahead, behind } = useGitStore();
-  const { status: debugStatus, activeLocation } = useDebugStore();
+  const cursorPosition = useEditorStore((s) => s.cursorPosition);
+  const problems = useEditorStore((s) => s.problems);
+  const activeFilePath = useEditorStore((s) => s.activeFilePath);
+  const openFiles = useEditorStore((s) => s.openFiles);
+
+  const boardConfig = useProjectStore((s) => s.boardConfig);
+  const connection = useDeviceStore((s) => s.connection);
+  const setActiveTab = usePanelStore((s) => s.setActiveTab);
+  const setActiveView = useAppStore((s) => s.setActiveView);
+  const setSidebarVisible = useAppStore((s) => s.setSidebarVisible);
+  const setBottomPanelVisible = useAppStore((s) => s.setBottomPanelVisible);
+  const branch = useGitStore((s) => s.branch);
+  const ahead = useGitStore((s) => s.ahead);
+  const behind = useGitStore((s) => s.behind);
+  const debugStatus = useDebugStore((s) => s.status);
+  const activeLocation = useDebugStore((s) => s.activeLocation);
 
   const errorCount = problems.filter((p) => p.severity === 'error').length;
   const warningCount = problems.filter((p) => p.severity === 'warning').length;

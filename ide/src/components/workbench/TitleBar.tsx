@@ -168,8 +168,9 @@ export const TitleBar: React.FC = () => {
       shortcut: 'Ctrl+S',
       action: async () => {
         if (activeFilePath) {
-          await saveFile(activeFilePath);
-          notificationService.success('File saved');
+          const ok = await saveFile(activeFilePath);
+          if (ok) notificationService.success('File saved');
+          else notificationService.error('Could not save file');
         }
       },
     },
@@ -177,8 +178,9 @@ export const TitleBar: React.FC = () => {
       label: 'Save All',
       shortcut: 'Ctrl+Shift+S',
       action: async () => {
-        await saveAll();
-        notificationService.success('All open files saved');
+        const ok = await saveAll();
+        if (ok) notificationService.success('All open files saved');
+        else notificationService.error('Could not save one or more files');
       },
     },
     { isSeparator: true },
@@ -312,7 +314,10 @@ export const TitleBar: React.FC = () => {
     { isSeparator: true },
     {
       label: `Target: ${boardConfig.board} (${boardConfig.port || 'Auto'})`,
-      action: () => notificationService.info(`Board: ${boardConfig.board} · Port: ${boardConfig.port || 'Auto'}`),
+      action: () => {
+        setActiveView('boards');
+        setSidebarVisible(true);
+      },
     },
   ];
 
@@ -379,7 +384,7 @@ export const TitleBar: React.FC = () => {
               setBottomPanelVisible(true);
               startBuild();
             }}
-            disabled={isBuilding}
+            disabled={isBuilding || isUploading}
             title="Verify / Compile (Ctrl+R / Ctrl+Shift+B)"
             className="titlebar-primary-btn"
           >
@@ -394,7 +399,7 @@ export const TitleBar: React.FC = () => {
               setBottomPanelVisible(true);
               startUpload();
             }}
-            disabled={isUploading}
+            disabled={isBuilding || isUploading}
             title="Upload Firmware (Ctrl+U / Ctrl+Shift+U)"
             className="titlebar-secondary-btn"
           >

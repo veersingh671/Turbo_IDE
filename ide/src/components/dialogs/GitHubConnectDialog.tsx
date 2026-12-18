@@ -100,12 +100,11 @@ export const GitHubConnectDialog: React.FC = () => {
         left: 0,
         width: '100vw',
         height: '100vh',
-        backgroundColor: 'rgba(0, 0, 0, 0.65)',
+        backgroundColor: 'rgba(0, 0, 0, 0.72)',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
         zIndex: 9999,
-        backdropFilter: 'blur(3px)',
       }}
       onClick={() => setGitModalOpen(false)}
     >

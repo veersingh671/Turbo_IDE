@@ -25,11 +25,19 @@ interface ActivityItem {
 }
 
 export const ActivityBar: React.FC = () => {
-  const { activeView, setActiveView, sidebarVisible, setSettingsModalOpen } = useAppStore();
-  const { staged, unstaged, untracked } = useGitStore();
+  const activeView = useAppStore((s) => s.activeView);
+  const setActiveView = useAppStore((s) => s.setActiveView);
+  const sidebarVisible = useAppStore((s) => s.sidebarVisible);
+  const setSettingsModalOpen = useAppStore((s) => s.setSettingsModalOpen);
+
+  const stagedCount = useGitStore((s) => s.staged.length);
+  const unstagedCount = useGitStore((s) => s.unstaged.length);
+  const untrackedCount = useGitStore((s) => s.untracked.length);
   const isSerialConnected = useDeviceStore((state) => state.connection.isConnected);
-  const { connected, account, refresh: refreshAccount } = useAccountStore();
-  const gitBadgeCount = staged.length + unstaged.length + untracked.length;
+  const connected = useAccountStore((s) => s.connected);
+  const account = useAccountStore((s) => s.account);
+  const refreshAccount = useAccountStore((s) => s.refresh);
+  const gitBadgeCount = stagedCount + unstagedCount + untrackedCount;
 
   useEffect(() => {
     refreshAccount();

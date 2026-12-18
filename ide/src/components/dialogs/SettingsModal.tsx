@@ -228,13 +228,13 @@ export const SettingsModal: React.FC = () => {
                   <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, marginBottom: '6px' }}>
                     Interface Font
                   </label>
-                  <input type="text" readOnly value="Segoe UI" style={{ width: '220px', opacity: 0.8 }} />
+                  <input type="text" readOnly value="Segoe UI Variable Text, Segoe UI" style={{ width: '260px', opacity: 0.85 }} />
                 </div>
                 <div>
                   <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, marginBottom: '6px' }}>
                     Code Font
                   </label>
-                  <input type="text" readOnly value="Consolas, Courier New" style={{ width: '220px', opacity: 0.8 }} />
+                  <input type="text" readOnly value="Cascadia Code, Cascadia Mono, Consolas" style={{ width: '260px', opacity: 0.85 }} />
                 </div>
                 <button
                   type="button"

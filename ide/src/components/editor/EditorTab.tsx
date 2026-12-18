@@ -12,8 +12,10 @@ interface EditorTabProps {
 }
 
 export const EditorTab: React.FC<EditorTabProps> = ({ file, isActive }) => {
-  const { setActiveFile, closeFile, problems } = useEditorStore();
-  const { projectPath } = useProjectStore();
+  const setActiveFile = useEditorStore((s) => s.setActiveFile);
+  const closeFile = useEditorStore((s) => s.closeFile);
+  const problems = useEditorStore((s) => s.problems);
+  const projectPath = useProjectStore((s) => s.projectPath);
   const fileProblems = problems.filter((p) => doesProblemMatchFile(p.file, file.path, projectPath));
   const errorCount = fileProblems.filter((p) => p.severity === 'error').length;
   const warningCount = fileProblems.filter((p) => p.severity === 'warning').length;

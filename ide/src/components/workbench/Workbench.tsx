@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { Suspense, lazy, useRef, useState } from 'react';
 import {
   PanelGroup,
   Panel,
@@ -13,21 +13,26 @@ import { EditorArea } from './EditorArea';
 import { BottomPanel } from './BottomPanel';
 import { StatusBar } from './StatusBar';
 import { useAppStore } from '../../stores/appStore';
-import { CommandPalette } from '../menus/CommandPalette';
 import { ToastContainer } from '../notifications/ToastContainer';
-import { NewProjectDialog } from '../dialogs/NewProjectDialog';
-import { AboutDialog } from '../dialogs/AboutDialog';
-import { SettingsModal } from '../dialogs/SettingsModal';
-import { GitHubConnectDialog } from '../dialogs/GitHubConnectDialog';
-import { InoConverterDialog } from '../dialogs/InoConverterDialog';
+
+const CommandPalette = lazy(() => import('../menus/CommandPalette').then((m) => ({ default: m.CommandPalette })));
+const NewProjectDialog = lazy(() => import('../dialogs/NewProjectDialog').then((m) => ({ default: m.NewProjectDialog })));
+const AboutDialog = lazy(() => import('../dialogs/AboutDialog').then((m) => ({ default: m.AboutDialog })));
+const SettingsModal = lazy(() => import('../dialogs/SettingsModal').then((m) => ({ default: m.SettingsModal })));
+const GitHubConnectDialog = lazy(() => import('../dialogs/GitHubConnectDialog').then((m) => ({ default: m.GitHubConnectDialog })));
+const InoConverterDialog = lazy(() => import('../dialogs/InoConverterDialog').then((m) => ({ default: m.InoConverterDialog })));
 
 export const Workbench: React.FC = () => {
-  const {
-    sidebarVisible,
-    setSidebarVisible,
-    bottomPanelVisible,
-    bottomPanelMaximized,
-  } = useAppStore();
+  const sidebarVisible = useAppStore((s) => s.sidebarVisible);
+  const setSidebarVisible = useAppStore((s) => s.setSidebarVisible);
+  const bottomPanelVisible = useAppStore((s) => s.bottomPanelVisible);
+  const bottomPanelMaximized = useAppStore((s) => s.bottomPanelMaximized);
+  const commandPaletteOpen = useAppStore((s) => s.commandPaletteOpen);
+  const newProjectModalOpen = useAppStore((s) => s.newProjectModalOpen);
+  const aboutModalOpen = useAppStore((s) => s.aboutModalOpen);
+  const settingsModalOpen = useAppStore((s) => s.settingsModalOpen);
+  const gitModalOpen = useAppStore((s) => s.gitModalOpen);
+  const inoConverterModalOpen = useAppStore((s) => s.inoConverterModalOpen);
   const showEditor = !(bottomPanelVisible && bottomPanelMaximized);
   const sidebarPanelRef = useRef<ImperativePanelHandle | null>(null);
   const [sidebarSize, setSidebarSize] = useState<number>(22);
@@ -163,13 +168,15 @@ export const Workbench: React.FC = () => {
 
       <StatusBar />
 
-      <CommandPalette />
       <ToastContainer />
-      <NewProjectDialog />
-      <AboutDialog />
-      <SettingsModal />
-      <GitHubConnectDialog />
-      <InoConverterDialog />
+      <Suspense fallback={null}>
+        {commandPaletteOpen && <CommandPalette />}
+        {newProjectModalOpen && <NewProjectDialog />}
+        {aboutModalOpen && <AboutDialog />}
+        {settingsModalOpen && <SettingsModal />}
+        {gitModalOpen && <GitHubConnectDialog />}
+        {inoConverterModalOpen && <InoConverterDialog />}
+      </Suspense>
     </div>
   );
 };

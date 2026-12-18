@@ -86,6 +86,7 @@ export const RTOSStudio: React.FC = () => {
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
   const [coreFilter, setCoreFilter] = useState<number | 'all'>('all');
   const [explanationOpen, setExplanationOpen] = useState(true);
+  const [isInjecting, setIsInjecting] = useState(false);
 
   const core0Tasks = tasks.filter((t) => t.core === 0);
   const core1Tasks = tasks.filter((t) => t.core === 1);
@@ -112,9 +113,14 @@ export const RTOSStudio: React.FC = () => {
   };
 
   const handleInjectProject = async () => {
-    const success = await injectIntoProject();
-    if (success) {
-      setCodeExportModalOpen(false);
+    setIsInjecting(true);
+    try {
+      const success = await injectIntoProject();
+      if (success) {
+        setCodeExportModalOpen(false);
+      }
+    } finally {
+      setIsInjecting(false);
     }
   };
 
@@ -488,6 +494,39 @@ export const RTOSStudio: React.FC = () => {
                 </div>
               </div>
             </div>
+
+            {unpinnedTasks.length > 0 && (
+              <div
+                style={{
+                  backgroundColor: 'var(--bg-panel)',
+                  border: '1px solid var(--border-secondary)',
+                  borderRadius: '6px',
+                  padding: '8px',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '6px',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                  <span style={{ fontSize: '10.5px', fontWeight: 700, color: 'var(--text-secondary)' }}>
+                    UNPINNED TASKS (ANY CORE / DYNAMIC)
+                  </span>
+                  <span style={{ fontSize: '10px', color: 'var(--text-muted)' }}>{unpinnedTasks.length} Tasks</span>
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '5px' }}>
+                  {unpinnedTasks.map((t) => (
+                    <TaskMiniCard
+                      key={t.id}
+                      task={t}
+                      mode={mode}
+                      onToggle={() => toggleTask(t.id)}
+                      onMove={() => moveTaskToCore(t.id, 1)}
+                      onEdit={() => setTaskModalOpen(true, t)}
+                    />
+                  ))}
+                </div>
+              </div>
+            )}
 
             {/* Inter-Core IPC Bridge Summary */}
             <div
@@ -1206,7 +1245,7 @@ export const RTOSStudio: React.FC = () => {
                 <Button variant="secondary" icon={<Copy size={13} />} onClick={copyGeneratedCode}>
                   Copy Code
                 </Button>
-                <Button variant="primary" icon={<ExternalLink size={13} />} onClick={handleInjectProject}>
+                <Button variant="primary" loading={isInjecting} disabled={isInjecting} icon={<ExternalLink size={13} />} onClick={handleInjectProject}>
                   Inject into Project (src & include)
                 </Button>
               </div>
@@ -1477,20 +1516,26 @@ const TaskFormModal: React.FC<{
       return;
     }
     const cleanName = name.trim().replace(/[^a-zA-Z0-9_]/g, '');
+    if (!cleanName) {
+      notificationService.warning('Task name must contain letters, numbers, or underscores');
+      return;
+    }
     onSave({
       name: cleanName,
       functionName: `v${cleanName}`,
       core,
-      priority,
-      stackDepthBytes: stackBytes,
-      periodMs,
+      priority: Number.isFinite(priority) ? Math.min(24, Math.max(0, priority)) : 3,
+      stackDepthBytes: Number.isFinite(stackBytes) ? stackBytes : 4096,
+      periodMs: Number.isFinite(periodMs) ? Math.max(1, periodMs) : 20,
       delayType,
       wdtEnabled,
       category,
       description,
-      enabled: true,
-      useQueue: false,
-      useMutex: false,
+      enabled: task?.enabled ?? true,
+      useQueue: task?.useQueue ?? false,
+      queueName: task?.queueName,
+      useMutex: task?.useMutex ?? false,
+      mutexName: task?.mutexName,
     });
   };
 
@@ -1575,7 +1620,10 @@ const TaskFormModal: React.FC<{
                 min={0}
                 max={24}
                 value={priority}
-                onChange={(e) => setPriority(parseInt(e.target.value, 10))}
+                onChange={(e) => {
+                  const val = parseInt(e.target.value, 10);
+                  setPriority(Number.isFinite(val) ? Math.min(24, Math.max(0, val)) : 0);
+                }}
                 style={{ width: '100%', fontSize: '12px', padding: '6px', borderRadius: '4px', border: '1px solid var(--border-secondary)', backgroundColor: 'var(--bg-main)', color: 'var(--text-primary)' }}
               />
             </div>
@@ -1606,7 +1654,10 @@ const TaskFormModal: React.FC<{
                 min={1}
                 max={10000}
                 value={periodMs}
-                onChange={(e) => setPeriodMs(parseInt(e.target.value, 10))}
+                onChange={(e) => {
+                  const val = parseInt(e.target.value, 10);
+                  setPeriodMs(Number.isFinite(val) ? Math.max(1, val) : 1);
+                }}
                 style={{ width: '100%', fontSize: '12px', padding: '6px', borderRadius: '4px', border: '1px solid var(--border-secondary)', backgroundColor: 'var(--bg-main)', color: 'var(--text-primary)' }}
               />
             </div>
@@ -1755,7 +1806,17 @@ const QueueFormModal: React.FC<{
           </div>
           <div>
             <label style={{ display: 'block', fontSize: '11px', color: 'var(--text-secondary)' }}>Queue Buffer Depth</label>
-            <input type="number" min={1} max={256} value={length} onChange={(e) => setLength(parseInt(e.target.value, 10))} style={{ width: '100%', fontSize: '12px', padding: '6px' }} />
+            <input
+              type="number"
+              min={1}
+              max={256}
+              value={length}
+              onChange={(e) => {
+                const val = parseInt(e.target.value, 10);
+                setLength(Number.isFinite(val) ? Math.min(256, Math.max(1, val)) : 1);
+              }}
+              style={{ width: '100%', fontSize: '12px', padding: '6px' }}
+            />
           </div>
           <div>
             <label style={{ display: 'block', fontSize: '11px', color: 'var(--text-secondary)' }}>Description</label>

@@ -1,20 +1,25 @@
-import React from 'react';
+import React, { Suspense, lazy } from 'react';
 import { EditorTabs } from '../editor/EditorTabs';
-import { CodeEditor } from '../editor/CodeEditor';
+import { WelcomeView } from '../editor/WelcomeView';
 import { useEditorStore } from '../../stores/editorStore';
 import { useAppStore } from '../../stores/appStore';
 import { useProjectStore } from '../../stores/projectStore';
 import { usePanelStore } from '../../stores/panelStore';
 import { doesProblemMatchFile } from '../../utils/buildFailureExplainer';
 import { AlertCircle, AlertTriangle, ChevronRight, Cpu, HardDrive, Sparkles } from 'lucide-react';
-import { SketchOverview } from '../explorer/SketchOverview';
 import { FileLanguageIcon } from '../explorer/FileLanguageIcon';
 
+const CodeEditor = lazy(() => import('../editor/CodeEditor').then((m) => ({ default: m.CodeEditor })));
+const SketchOverview = lazy(() => import('../explorer/SketchOverview').then((m) => ({ default: m.SketchOverview })));
+
 export const EditorArea: React.FC = () => {
-  const { activeFilePath, problems } = useEditorStore();
-  const { setInoConverterModalOpen, setBottomPanelVisible } = useAppStore();
-  const { projectPath, buildProgress } = useProjectStore();
-  const { setActiveTab } = usePanelStore();
+  const activeFilePath = useEditorStore((s) => s.activeFilePath);
+  const problems = useEditorStore((s) => s.problems);
+  const setInoConverterModalOpen = useAppStore((s) => s.setInoConverterModalOpen);
+  const setBottomPanelVisible = useAppStore((s) => s.setBottomPanelVisible);
+  const projectPath = useProjectStore((s) => s.projectPath);
+  const buildProgress = useProjectStore((s) => s.buildProgress);
+  const setActiveTab = usePanelStore((s) => s.setActiveTab);
 
   const parts = activeFilePath ? activeFilePath.replace(/\\/g, '/').split('/').filter(Boolean) : [];
   const isIno = activeFilePath ? /\.ino$/i.test(activeFilePath) : false;
@@ -175,7 +180,19 @@ export const EditorArea: React.FC = () => {
       )}
 
       <div style={{ flex: 1, minHeight: 0, position: 'relative' }}>
-        {isSketchOverview ? <SketchOverview filePath={activeFilePath} /> : <CodeEditor />}
+        {!activeFilePath ? (
+          <WelcomeView />
+        ) : (
+          <Suspense
+            fallback={
+              <div style={{ padding: '16px', color: 'var(--text-muted)', fontSize: '12px' }}>
+                Loading workspace editor...
+              </div>
+            }
+          >
+            {isSketchOverview ? <SketchOverview filePath={activeFilePath} /> : <CodeEditor />}
+          </Suspense>
+        )}
       </div>
     </div>
   );
