@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React from 'react';
 import {
   Bug,
   PanelBottom,
@@ -12,7 +12,6 @@ import {
   Loader2,
   Radio,
   Terminal,
-  Palette,
 } from 'lucide-react';
 import { DropdownMenu, MenuItemConfig } from '../menus/DropdownMenu';
 import { TurboIdeLogo } from '../common/BrandLogo';
@@ -20,11 +19,9 @@ import { useAppStore } from '../../stores/appStore';
 import { useProjectStore } from '../../stores/projectStore';
 import { useEditorStore } from '../../stores/editorStore';
 import { usePanelStore } from '../../stores/panelStore';
-import { useSettingsStore } from '../../stores/settingsStore';
 import { useGitStore } from '../../stores/gitStore';
 import { useDeviceStore } from '../../stores/deviceStore';
 import { useDebugStore } from '../../stores/debugStore';
-import { THEME_DEFINITIONS } from '../../themes/themeRegistry';
 import { notificationService } from '../../services/notificationService';
 
 export const TitleBar: React.FC = () => {
@@ -73,22 +70,6 @@ export const TitleBar: React.FC = () => {
   const connection = useDeviceStore((state) => state.connection);
   const { status: debugStatus, startDebugging, stopDebugging } = useDebugStore();
   const { activeTab, setActiveTab } = usePanelStore();
-  const { theme, setTheme } = useSettingsStore();
-  const [vibeMenuOpen, setVibeMenuOpen] = useState(false);
-  const vibeMenuRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!vibeMenuOpen) return;
-    const onPointerDown = (e: MouseEvent) => {
-      if (vibeMenuRef.current && !vibeMenuRef.current.contains(e.target as Node)) {
-        setVibeMenuOpen(false);
-      }
-    };
-    window.addEventListener('mousedown', onPointerDown);
-    return () => window.removeEventListener('mousedown', onPointerDown);
-  }, [vibeMenuOpen]);
-
-  const currentThemeDef = THEME_DEFINITIONS.find((t) => t.id === theme) || THEME_DEFINITIONS[0];
 
   const fileMenuItems: MenuItemConfig[] = [
     {
@@ -466,63 +447,8 @@ export const TitleBar: React.FC = () => {
           </button>
         </div>
 
-        {/* Layout Toggles & Visual Vibe Switcher */}
+        {/* Layout Toggles */}
         <div className="titlebar-layout-toggles">
-          <div ref={vibeMenuRef} className="titlebar-vibe-wrap">
-            <button
-              type="button"
-              onClick={() => setVibeMenuOpen((v) => !v)}
-              title={`Switch Theme (${currentThemeDef.name})`}
-              aria-expanded={vibeMenuOpen}
-              className={`titlebar-vibe-btn ${vibeMenuOpen ? 'is-open' : ''}`}
-            >
-              <span
-                className="titlebar-vibe-dot"
-                style={{ background: currentThemeDef.swatches[2] }}
-              />
-              <Palette size={13} style={{ color: 'var(--accent-bright)' }} />
-              <span className="titlebar-vibe-label">{currentThemeDef.name}</span>
-            </button>
-
-            {vibeMenuOpen && (
-              <div className="vibe-popover animate-fadeIn" role="menu" aria-label="Choose IDE Theme">
-                <div className="vibe-popover-header">
-                  <span>Workspace Vibe</span>
-                  <small>{THEME_DEFINITIONS.length} themes</small>
-                </div>
-                <div className="vibe-popover-list">
-                  {THEME_DEFINITIONS.map((def) => {
-                    const selected = def.id === theme;
-                    return (
-                      <button
-                        key={def.id}
-                        type="button"
-                        role="menuitemradio"
-                        aria-checked={selected}
-                        className={`vibe-option ${selected ? 'is-selected' : ''}`}
-                        onClick={() => {
-                          setTheme(def.id);
-                          setVibeMenuOpen(false);
-                          notificationService.info(`Theme: ${def.name}`);
-                        }}
-                      >
-                        <span className="vibe-swatches">
-                          {def.swatches.map((color, idx) => (
-                            <span key={idx} style={{ backgroundColor: color }} />
-                          ))}
-                        </span>
-                        <span className="vibe-copy">
-                          <strong>{def.name}</strong>
-                          <small>{def.note}</small>
-                        </span>
-                        {selected && <Check size={13} style={{ color: 'var(--accent-bright)' }} />}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-          </div>
           <button
             type="button"
             onClick={toggleSidebar}
