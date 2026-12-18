@@ -1,624 +1,154 @@
 # Turbo IDE
 
-**Turbo IDE** is a lightweight, high-performance desktop workstation for designing, building, debugging, flashing, and monitoring embedded systems across multiple microcontroller families.
+**Build Hardware. Forge Reality.**
 
-**Tagline:** *Build Hardware. Forge Reality.*
+**Turbo IDE** is an all-in-one, lightweight desktop app for building, flashing, monitoring, and debugging microcontroller firmware (**ESP32, Arduino, STM32, Raspberry Pi Pico / RP2040, and AVR**) — without juggling five separate tools.
 
-The name represents the complete engineering flow: transforming electrical circuits, firmware, and system ideas into working embedded products.
+[![Download Beta](https://img.shields.io/badge/download-v1.0.0--beta.1-7c3aed?style=flat-square)](https://github.com/veersingh671/Turbo_IDE/releases/tag/v1.0.0-beta.1)
+[![Platform](https://img.shields.io/badge/platform-Windows%20x64-fbbf24?style=flat-square)](#get-started-in-60-seconds)
+[![License: GPL v3](https://img.shields.io/badge/license-GPL--3.0-34d399?style=flat-square)](LICENSE)
+[![Tests](https://img.shields.io/badge/tests-21%2F21%20passing-34d399?style=flat-square)](#for-developers--testers)
 
-The repository contains:
-
-- A React + TypeScript + Electron desktop IDE prototype (`ide/`)
-- A PlatformIO-compatible embedded workspace (`src/`, `include/`, `lib/`, `platformio.ini`)
-- An experimental incremental Ninja build engine (`ide/electron/turboEngine.cjs`)
-- Board, library, serial, terminal, Git, and `.ino` transpilation tools
-- Architecture and developer documentation (`docs/`)
-
-The project is being developed as a universal all-in-one embedded engineering platform rather than as an ESP32-only application.
+![Turbo IDE Welcome Page](docs/images/turbo-welcome.png)
 
 ---
 
-## Platform Vision
+## What Is Turbo IDE?
 
-Most embedded tools solve only part of the workflow. This project aims to combine the complete workflow in one environment:
+Think of **Turbo IDE** as a complete hardware cockpit on your PC. Whether you are flashing your first blinking LED on an Arduino Uno, building an IoT sensor node on an ESP32, or inspecting dual-core FreeRTOS tasks, Turbo IDE gives you everything in one clean OLED dark workspace:
 
-```text
-Board selection
-     |
-     v
-Project and environment creation
-     |
-     v
-Source editor and embedded libraries
-     |
-     v
-Fast build and static diagnostics
-     |
-     v
-Flash and hardware reset
-     |
-     v
-Serial, RTOS, register, and sensor analysis
-     |
-     v
-Test, package, document, and deploy
-```
-
-The target engineering experience is:
-
-- Open a sketch or complete project
-- Select a board and framework
-- Build with a fast local engine
-- Flash to one or more supported devices
-- Debug and observe the running hardware
-- Import, export, share, and reproduce the environment
+- A **modern code editor** (powered by the same editor core & syntax colors as VS Code)
+- A **real built-in Windows Terminal** (`PowerShell`, `CMD`, `Git Bash`, `WSL`)
+- A **one-click Verify & Upload pipeline** with incremental Ninja builds
+- A **live Serial Monitor & Real-Time Waveform Plotter**
+- A **Board Manager, Library Manager, Arduino `.ino` Converter, Debugger, and GitHub Sync**
 
 ---
 
-## Current Project Status
+## What Is It For?
 
-| Area | Current status |
+Use Turbo IDE whenever you are creating or maintaining hardware firmware:
+
+- **IoT & Smart Home Projects:** Write Wi-Fi/MQTT firmware for ESP32/ESP32-S3/ESP32-C3, track live heap/voltage logs, and plot sensor curves in real time.
+- **Robotics & Embedded Systems:** Organize clean C++ headers (`src/` & `include/`), manage FreeRTOS dual-core tasks, and step through hardware breakpoints with GDB/OpenOCD.
+- **Upgrading Legacy Arduino Sketches:** Automatically convert single-file `.ino` sketches into multi-file C++ projects with libraries preserved — with automatic backup/restore if you ever want to revert.
+- **Student Labs & Fast Prototyping:** Pick your board, plug in USB, detect the COM port automatically, and flash in seconds.
+
+---
+
+## Why Use Turbo IDE? (Why It Matters)
+
+Traditional embedded workflows force makers and engineers to waste time stitching tools together:
+
+| Everyday Problem | How Turbo IDE Solves It |
 |---|---|
-| PlatformIO project configuration | Implemented |
-| Electron desktop shell | Implemented |
-| Tauri native shell | Planned |
-| Rust build core | Planned |
-| React/TypeScript workbench | Implemented |
-| Monaco-based source editor | Implemented |
-| Language-specific Explorer icons | Implemented |
-| Integrated terminal | Implemented |
-| Serial monitor | Implemented |
-| Arduino `.ino` conversion | Implemented |
-| Board presets | Prototype/partially implemented |
-| Local library manager | Implemented |
-| Git integration | Implemented |
-| PlatformIO build/upload integration | Implemented |
-| Incremental Turbo/Ninja engine | Experimental and currently ESP32-focused |
-| Generic all-MCU build engine | Planned |
-| On-chip hardware debugger | Planned |
-| RTOS thread visualization | Planned |
-| Remote and cloud build service | Planned |
-| VS Code and web frontends | Planned |
-
-Electron is the current development prototype. The target distribution will use Tauri 2 with a Rust core so the application can remain small, fast, cross-platform, and independent of the IDE interface.
-
-Some UI labels describe planned or prototype capabilities. Features marked **planned** should not be assumed to work until their implementation and tests are documented.
+| **Slow compiles & scattered windows** (code in one app, terminal in another, plotter in a third) | Everything lives inside one fast window, with **incremental Ninja compilation** (`TurboEngine`) for faster rebuilds. |
+| **Cluttered UI that strains your eyes** | Ultra-dark **Void Amethyst** OLED canvas (`#000000` / `#030305`) paired with familiar **VS Code Dark+** code syntax, `Cascadia Code` ligatures, and `Segoe UI Variable` fonts. |
+| **Confusion on first launch** | Every fresh installation opens cleanly on the **Welcome Page** — no random leftover folders — ready for **New Project**, **Open Folder**, or **Import `.ino`**. |
+| **Broken `.ino` sketches when moving to pro workflows** | Built-in **Arduino `.ino` Transpiler** extracts prototypes, respects `#ifdef` guards, generates `platformio.ini`, and keeps backup copies. |
+| **Complex CLI flags to compile or flash** | Simple **`turbo`** terminal commands (`turbo`, `turbo build`, `turbo upload COM5`, `turbo ports`, `turbo monitor`) work from any Windows shell. |
 
 ---
 
-## IDE Features
+## Inside the App (Interface Tour)
 
-### Implemented Desktop Workbench
+### 1. Clean Welcome Page — Start in One Click
+Every new install launches straight into the **Hardware Command Deck**, giving beginners and pros immediate access to **New Project**, **Open Folder**, **Import `.ino`**, live target board / COM link cards, and clickable `turbo` CLI shortcuts.
 
-- VS Code-style title bar, activity bar, sidebar, editor, and bottom panels
-- Monaco source editing
-- Language-brand file icons for common firmware, programming, and configuration files
-- Tabs and unsaved-file state
-- File explorer
-- Search view
-- Integrated PowerShell/CMD/bash terminal
-- Build output and problem panels
-- Serial monitor and plotter components
-- Board configuration UI
-- Library manager
-- Git status and operation UI
-- GitHub account integration
-- Arduino `.ino` to PlatformIO project conversion
-- Project and standalone-file opening
-- Theme and settings support
-- VS Code-inspired Dark Modern palette with Segoe UI interface text and Consolas code font
-
-### Planned All-in-One Engineering Features
-
-| Category | Capability |
-|---|---|
-| Projects | Arduino, PlatformIO, ESP-IDF, STM32Cube, Zephyr, Make, CMake, and vendor project import |
-| Board setup | Automatic board detection, MCU profile selection, framework setup, pin mapping, and environment creation |
-| Editing | Language servers, embedded C/C++, Rust, Python, headers, assembly, linker scripts, and generated code |
-| Building | Incremental Ninja builds, Rust-managed cache, PCH, framework archives, and reproducible build profiles |
-| Libraries | Offline package cache, registry search, Git/ZIP imports, version locking, and dependency resolution |
-| Flashing | Universal flash profiles, board reset, bootloader recovery, drag-and-drop images, and multi-device queues |
-| Debugging | GDB, OpenOCD, pyOCD, vendor probes, breakpoints, registers, memory, disassembly, and core dumps |
-| RTOS | FreeRTOS, Zephyr, and vendor RTOS thread, stack, queue, semaphore, and timing views |
-| Analysis | Serial plotting, waveform capture, power profiling, memory maps, ELF statistics, and binary comparison |
-| Hardware | Pin conflict detection, peripheral clock and DMA maps, schematic metadata, and board reset control |
-| Collaboration | Git, GitHub, pull requests, build sharing, issue linking, and environment lock files |
-| Automation | CLI, CI/CD, remote build agents, scripts, test runners, package signing, and firmware deployment |
-| AI assistance | MCU-aware code completion, peripheral APIs, pin constraints, compiler explanation, and documentation search |
-| Distribution | Windows, macOS, Linux, ARM Linux, portable CLI, browser IDE, and VS Code integration |
-
-### Build and Flash
-
-The main build path uses the PlatformIO package environment installed under the user's PlatformIO profile.
-
-The experimental Turbo engine uses:
-
-- PlatformIO environment metadata
-- Ninja for parallel compilation
-- Cached framework archives
-- Incremental object compilation
-- Project and library source scanning
-- ESP32-specific linking and image generation
-
-The standard PlatformIO build remains the compatibility and fallback path.
-
-### Serial and Hardware
-
-- Serial-port discovery
-- Configurable baud rate
-- Bidirectional serial communication
-- Line-ending options
-- Build/serial-port conflict handling
-- DTR/RTS hardware reset support in applicable drivers
+![Turbo IDE Welcome Hub](docs/images/turbo-welcome.png)
 
 ---
 
-## Architecture
+### 2. Code Editor + Real Windows Terminal Side by Side
+Write firmware with familiar **VS Code Dark+** colors, ligature operators (`>=`, `!=`, `->`), clickable file breadcrumbs, and live error/warning highlighting — right above a genuine interactive **Windows PowerShell (`ConPTY`)** terminal.
 
-### Current Prototype Architecture
-
-```mermaid
-flowchart TB
-    subgraph Renderer["Electron Renderer"]
-        React["React 18 UI"]
-        Monaco["Monaco Editor"]
-        Xterm["Xterm Terminal"]
-        Stores["Zustand State"]
-    end
-
-    subgraph Bridge["Secure Electron Bridge"]
-        Preload["preload.cjs"]
-    end
-
-    subgraph Main["Electron Main Process"]
-        IPC["IPC and Workspace Services"]
-        PIO["PlatformIO Service"]
-        Turbo["Turbo/Ninja Engine"]
-        Serial["Serial Service"]
-        Terminal["Terminal Service"]
-        Library["Library Service"]
-        Git["Git Service"]
-        Ino["Arduino Converter"]
-    end
-
-    subgraph External["Host and Hardware"]
-        Toolchains["GCC and MCU Toolchains"]
-        Ninja["Ninja"]
-        PlatformIO["PlatformIO Core"]
-        Device["Microcontroller"]
-    end
-
-    React --> Preload
-    Monaco --> Stores
-    Xterm --> Preload
-    Preload --> IPC
-    IPC --> PIO
-    IPC --> Turbo
-    IPC --> Serial
-    IPC --> Terminal
-    IPC --> Library
-    IPC --> Git
-    IPC --> Ino
-    PIO --> PlatformIO
-    Turbo --> Ninja
-    PlatformIO --> Toolchains
-    Ninja --> Toolchains
-    Toolchains --> Device
-    Serial --> Device
-```
-
-### Target Turbo IDE Architecture
-
-```mermaid
-flowchart TB
-    subgraph Clients["User Interfaces"]
-        Desktop["Tauri Desktop Application"]
-        Web["Browser IDE"]
-        VSCode["VS Code / Editor Extension"]
-        CLI["Turbo IDE CLI"]
-    end
-
-    subgraph Core["Rust Turbo IDE Core"]
-        API["Unified Embedded API"]
-        Projects["Project Resolver"]
-        Boards["Board and Pin Profiles"]
-        Build["Build Graph and Cache"]
-        Packages["Toolchain and Library Manager"]
-        Flash["Flash and Bootloader Engine"]
-        Debug["Debugger and Probe Manager"]
-        Telemetry["Serial and Telemetry Service"]
-    end
-
-    subgraph Adapters["Backend Adapters"]
-        PIO["PlatformIO"]
-        Arduino["Arduino CLI"]
-        ESP["ESP-IDF"]
-        Cube["STM32Cube"]
-        Zephyr["Zephyr"]
-        Vendor["Vendor SDKs"]
-        GDB["GDB / OpenOCD / pyOCD"]
-    end
-
-    subgraph Hardware["Hardware"]
-        MCU["Microcontroller"]
-        Probe["SWD / JTAG Probe"]
-        SerialPort["Serial and USB"]
-    end
-
-    Desktop --> API
-    Web --> API
-    VSCode --> API
-    CLI --> API
-
-    API --> Projects
-    API --> Boards
-    API --> Build
-    API --> Packages
-    API --> Flash
-    API --> Debug
-    API --> Telemetry
-
-    Build --> PIO
-    Build --> Arduino
-    Build --> ESP
-    Build --> Cube
-    Build --> Zephyr
-    Build --> Vendor
-    Flash --> PIO
-    Flash --> Arduino
-    Flash --> Vendor
-    Debug --> GDB
-    Telemetry --> SerialPort
-
-    PIO --> MCU
-    Arduino --> MCU
-    ESP --> MCU
-    Cube --> MCU
-    Zephyr --> MCU
-    Vendor --> MCU
-    GDB --> Probe
-    Probe --> MCU
-    SerialPort --> MCU
-```
-
-The Rust core owns embedded behavior and platform operations. React handles presentation, while Monaco handles source editing. The same core is intended to serve desktop, CLI, browser, CI/CD, remote, and editor clients.
-
-### Repository Structure
-
-### Current Repository Layout
-
-```text
-IOT IDE/
-├── ide/
-│   ├── src/
-│   │   ├── app/                 React application composition
-│   │   ├── components/          Workbench UI components
-│   │   ├── hooks/               React integration hooks
-│   │   ├── services/            Frontend-to-backend adapters
-│   │   ├── stores/              Zustand application state
-│   │   ├── types/               Shared TypeScript contracts
-│   │   └── themes/              IDE themes
-│   └── electron/
-│       ├── main.cjs             IPC and desktop process
-│       ├── preload.cjs          Context-isolated renderer bridge
-│       ├── serialService.cjs    Serial-port communication
-│       ├── terminalService.cjs  Interactive host terminal
-│       ├── turboEngine.cjs      Experimental build engine
-│       └── libraryService.cjs   Library operations
-├── src/                         Active firmware sources
-├── include/                     Firmware configuration (`project_config.h`)
-├── lib/                         Vendor libraries
-├── sketches/                    Standalone sketch examples
-├── docs/                        Technical documentation
-├── platformio.ini               Active PlatformIO environment
-└── bin/, ide.ps1, ide.cmd       Windows launch and utility scripts
-```
-
-### Target Product Layout
-
-```text
-turbo-ide/
-├── app/                         Tauri application and native commands
-├── frontend/                    React, Monaco, Zustand, and themes
-├── core/                        Rust build, project, and hardware engine
-├── adapters/
-│   ├── platformio/              PlatformIO compatibility adapter
-│   ├── arduino/                 Arduino CLI adapter
-│   ├── esp-idf/                 ESP-IDF adapter
-│   ├── stm32cube/               STM32Cube and vendor adapter
-│   ├── zephyr/                  Zephyr adapter
-│   └── vendor/                  Vendor SDK and tool adapters
-├── boards/                      MCU, board, pin, and debugger profiles
-├── packages/                    Offline and online toolchain/package registry
-├── debugger/                    GDB, OpenOCD, pyOCD, and probe adapters
-├── protocols/                   IPC, JSON-RPC, CLI, and API schemas
-├── clients/
-│   ├── desktop/                 Tauri desktop shell
-│   ├── cli/                     Headless build and flash CLI
-│   ├── browser/                 Browser frontend
-│   └── vscode/                  VS Code extension
-├── tests/                       Unit and hardware integration tests
-└── docs/                        Architecture and developer guides
-```
+![Turbo IDE Code Editor and Windows Terminal](docs/images/turbo-workbench.png)
 
 ---
 
-## Universal MCU Architecture
+### 3. Board Manager, Port Selector & Adjustable Sidebar
+Select from ESP32, ESP32-S3, ESP32-C3, Arduino Uno/Nano/Mega, Raspberry Pi Pico (RP2040), or STM32 BluePill presets, pick your COM port, convert `.ino` sketches, and resize or minimize the sidebar effortlessly using the edge arrow handle (`‹` / `›`).
 
-The IDE should not embed ESP32-specific paths in its UI or build workflow. The target architecture uses board and toolchain adapters behind one common API.
-
-```text
-IDE Frontend
-     |
-     v
-Unified Embedded API
-     |
-     +-- Project Adapter
-     +-- Board Adapter
-     +-- Toolchain Adapter
-     +-- Build Adapter
-     +-- Flash Adapter
-     +-- Debug Adapter
-     +-- Serial/Telemetry Adapter
-```
-
-### Common Project Model
-
-Every project should provide the same normalized information:
-
-- Project root
-- Source directories
-- Include directories
-- Libraries
-- Active board
-- Environment/profile
-- Framework
-- Toolchain
-- Compiler and linker flags
-- Flash command
-- Debug protocol
-- Serial configuration
-- Build artifacts
-
-### Example Target Adapters
-
-| MCU family | Typical framework/toolchain | Flash/debug |
-|---|---|---|
-| ESP32 / ESP8266 | Arduino, ESP-IDF, PlatformIO | esptool, JTAG |
-| AVR | Arduino, AVR-GCC | AVRDUDE |
-| STM32 | Arduino, STM32Cube, Zephyr | ST-LINK, OpenOCD |
-| RP2040 | Arduino, Pico SDK | UF2, picotool, SWD |
-| Nordic nRF | Arduino, nRF SDK, Zephyr | nrfjprog, OpenOCD |
-| RISC-V | PlatformIO, vendor SDK | Vendor tools, OpenOCD |
-
-New MCU families should require an adapter and board description, not changes to every IDE component.
+![Turbo IDE Board Manager and Workspace Controls](docs/images/turbo-boards-view.png)
 
 ---
 
-## Custom Build Engine
+## Key Features at a Glance
 
-The long-term build engine should outperform standard PlatformIO without replacing platform compatibility.
-
-### Recommended Design
-
-```text
-IDE or CLI
-     |
-     v
-Rust build daemon
-  ├─ PlatformIO environment parser
-  ├─ Board and toolchain resolver
-  ├─ Dependency graph
-  ├─ Source and object cache
-  ├─ Framework archive cache
-  ├─ PCH cache
-  ├─ Ninja build graph
-  ├─ Flash/upload adapters
-  └─ Debug protocol adapters
-```
-
-### Performance Techniques
-
-- Keep a resident daemon alive between builds
-- Generate and reuse Ninja dependency graphs
-- Cache objects using content hashes
-- Precompile large framework headers
-- Watch source and project files using OS-native events
-- Discover compiler and framework metadata once
-- Keep framework archives resident
-- Execute toolchains directly instead of through repeated shell startup
-- Stream diagnostics and build progress through IPC
-- Fall back to `pio run` for unsupported build configurations
-
-### Output Compatibility
-
-The custom engine should preserve standard artifacts when possible:
-
-```text
-.pio/
-  build/<environment>/firmware.elf
-  build/<environment>/firmware.bin
-  build/<environment>/firmware.hex
-  build/<environment>/firmware.map
-  turbo/build.ninja
-  turbo_metadata.json
-```
-
-### Targeted Speed
-
-The benchmark and target goals documented in [`docs/BUILD_ENGINE_GUIDE.md`](docs/BUILD_ENGINE_GUIDE.md) provide an engineering baseline. Final performance claims require reproducible benchmarks on the same machine, project, and toolchain.
+- **Clean Workbench & 9 Built-In Themes:** Default **Void Amethyst** OLED dark mode plus 8 additional themes (`Coastal Light`, `Forest`, `Monokai`, `Darcula`, `Solarized`, `Nord`, `Midnight`, `Abyss Ocean`).
+- **Simple `turbo` Shortcut Command:** Open any folder directly from your terminal (`turbo` or `turbo .`), build (`turbo build`), flash (`turbo upload COM5`), list ports (`turbo ports`), or monitor serial output (`turbo monitor`).
+- **Smart Hardware Tools:** Live COM port auto-discovery, configurable baud rates & DTR/RTS hardware reset, real-time `uPlot` Serial Plotter, FreeRTOS Dual-Core Studio, and Local/ZIP/Git Library Manager.
+- **Built-In Git & GitHub Sync:** Connect your project to any repository simply by pasting a GitHub link (`Git -> Connect to GitHub Link...` or Source Control `Ctrl+Shift+G`), clone projects directly, switch branches, commit, and push.
 
 ---
 
-## Turbo IDE Independence
+## Get Started in 60 Seconds
 
-Turbo IDE is not intended to remain an Electron-only application.
+### For Users (Windows Installer)
+1. Download **`Turbo.IDE.Setup.1.0.0.exe`** from the [**Latest Release (`v1.0.0-beta.1`)**](https://github.com/veersingh671/Turbo_IDE/releases/tag/v1.0.0-beta.1).
+2. Double-click the installer and follow the quick setup wizard.
+3. Launch **Turbo IDE** from your Start Menu or Desktop shortcut and click **New Project** (or **Import `.ino`**).
 
-The target native shell is **Tauri 2**, with the embedded engine implemented in **Rust**. Tauri uses the platform web renderer while native operations run through a small Rust process, reducing memory and startup cost compared with Electron.
-
-The build, board, and hardware backend must remain usable outside the desktop shell.
-
-Long-term clients should include:
-
-- Desktop workbench
-- VS Code extension
-- Browser IDE
-- CLI
-- CI/CD runner
-- Remote build agent
-- AI coding assistant
-- Mobile or tablet monitor
-
-All clients should communicate with the same embedded service API rather than duplicating firmware logic.
-
----
-
-## Getting Started
-
-### Requirements
-
-- Windows 10 or Windows 11 for the current launcher and Electron shell
-- Node.js and npm
-- PlatformIO Core
-- A supported board and USB cable
-- Python only where required by the installed PlatformIO toolchain
-
-Install the IDE dependencies:
+### Using the `turbo` Terminal Command
+Once `Turbo_IDE\bin` is in your Windows `Path`, you can run simple commands from anywhere:
 
 ```powershell
-cd ide
+turbo                   # Launch Turbo IDE in the current folder
+turbo D:\MyProject      # Open a specific firmware project in Turbo IDE
+turbo build             # Compile the active project
+turbo upload COM5       # Flash firmware to COM5
+turbo run COM5          # Compile + flash in one command
+turbo ports             # List connected USB & COM ports
+turbo monitor COM5      # View live serial output in terminal
+```
+
+---
+
+## For Developers & Testers
+
+Requirements: **Windows 10/11**, **Node.js & npm**, **Git**, and **PlatformIO Core** (for hardware builds).
+
+```powershell
+git clone https://github.com/veersingh671/Turbo_IDE.git
+cd Turbo_IDE\ide
 npm install
-```
-
-Launch Electron in development mode:
-
-```powershell
-npm run dev
-npm run dev:electron
-```
-
-Launch the prototype desktop application with one command from the repository root:
-
-```powershell
-.\ide.ps1
-```
-
-or:
-
-```cmd
-ide
-```
-
-The launcher starts the Vite development server, waits until it responds, then opens the Electron workbench with hot reload enabled. Closing the workbench also stops the server. No installer or manual second terminal is needed during prototyping.
-
-Build the renderer:
-
-```powershell
-cd ide
 npm run build
+npm test
 ```
 
-### Build the Current ESP32 Project
-
-```powershell
-pio run -e esp32dev
-pio run -e esp32dev -t upload
-pio device monitor -b 115200
-```
+- Run in development mode from the repo root: `.\ide.ps1`
+- Automated suite (`node --test electron/*.test.cjs`): **21/21 unit tests passing** ([`betaReadiness.test.cjs`](ide/electron/betaReadiness.test.cjs), [`terminalService.test.cjs`](ide/electron/terminalService.test.cjs)).
+- Roadmap & deep architecture docs live in [`ARCHITECTURE.md`](ARCHITECTURE.md), [`docs/BUILD_ENGINE_GUIDE.md`](docs/BUILD_ENGINE_GUIDE.md), [`docs/MICRO_IDE_GUIDE.md`](docs/MICRO_IDE_GUIDE.md), [`docs/RTOS_DUAL_CORE_GUIDE.md`](docs/RTOS_DUAL_CORE_GUIDE.md), and [`docs/GITHUB_AUTOMATION.md`](docs/GITHUB_AUTOMATION.md).
 
 ---
 
-## Arduino Sketch Conversion
+## Open-Source Credits & Acknowledgments
 
-The IDE can convert a standalone `.ino` sketch into a PlatformIO project or transpile it into the active workspace.
+Turbo IDE is made possible by these open-source projects and hardware communities:
 
-The converter is responsible for:
+### Application, Editor & Interface
+- **[Electron](https://www.electronjs.org/)** & **[electron-builder](https://www.electron.build/)** — Cross-platform desktop shell and Windows NSIS installer packaging
+- **[React](https://react.dev/)**, **[TypeScript](https://www.typescriptlang.org/)**, and **[Vite](https://vitejs.dev/)** — Component UI, type safety, and production bundling
+- **[Monaco Editor](https://microsoft.github.io/monaco-editor/)** (`monaco-editor`, `@monaco-editor/react`) — Code editing, syntax highlighting, and inline error markers
+- **[xterm.js](https://xtermjs.org/)** (`@xterm/xterm`, `@xterm/addon-fit`) & **[node-pty](https://github.com/microsoft/node-pty)** — Real interactive ConPTY Windows terminal emulation
+- **[uPlot](https://github.com/leeoniya/uPlot)** — High-speed real-time serial waveform plotting
+- **[Zustand](https://zustand-demo.pmnd.rs/)** — Fast, minimal state management
+- **[react-resizable-panels](https://github.com/bvaughn/react-resizable-panels)** — Flexible split panes and sidebar resizing
+- **[Lucide Icons](https://lucide.dev/)** & **[Simple Icons](https://simpleicons.org/)** — Clean UI icons and file-type badges
 
-- Locating the selected sketch
-- Extracting function prototypes
-- Creating `src/main.cpp`
-- Generating `platformio.ini`
-- Selecting the target board environment
-- Preserving an existing firmware backup when appropriate
+### Embedded Compilers, Flashers & Tooling
+- **[PlatformIO Core](https://platformio.org/)** & **[Arduino](https://www.arduino.cc/)** — Embedded project ecosystem, frameworks, and board definitions
+- **[Ninja](https://ninja-build.org/)** — Fast incremental build engine behind `TurboEngine`
+- **[GNU GCC & GDB Toolchains](https://gcc.gnu.org/)** — Embedded C/C++ compilers and hardware debugging (`xtensa`, `riscv32`, `arm-none-eabi`, `avr`)
+- **[OpenOCD](https://openocd.org/)** — On-chip SWD/JTAG debugging bridge
+- **[esptool](https://github.com/espressif/esptool)** — Espressif bootloader firmware flashing utility
+- **[Python](https://www.python.org/) & [pyserial](https://github.com/pyserial/pyserial)** — Serial port discovery and live device communication
+- **[Git](https://git-scm.com/) & [GitHub CLI (`gh`)](https://cli.github.com/)** — Version control and repository automation
 
----
-
-## Architecture Roadmap
-
-### Phase 1: Stable Universal PlatformIO Integration
-
-- Replace ESP32-only build handlers with environment-based commands
-- Move board metadata into profiles
-- Detect and validate serial ports dynamically
-- Normalize build results and logs
-- Add project and environment tests
-
-### Phase 2: Generic Build Graph
-
-- Abstract board, framework, toolchain, compiler, linker, and uploader adapters
-- Keep PlatformIO Core as a compatibility backend
-- Add source cache and object-cache databases
-- Add incremental dependency tracking
-- Add resident build service
-
-### Phase 3: Tauri and Native Accelerated Engine
-
-- Implement the Rust build and hardware core
-- Create Tauri commands and secure IPC
-- Move the React workbench into a Tauri shell
-- Use OS-native file watching
-- Generate Ninja graphs
-- Cache precompiled headers
-- Provide CLI and JSON-RPC APIs
-- Add benchmark and cache diagnostics
-
-### Phase 4: Hardware Intelligence
-
-- Board and pin mapper
-- Peripheral configuration editor
-- Memory and partition map
-- SWD/JTAG debugging
-- RTOS thread and stack visualization
-- Live serial plotting
-- Register and breakpoint inspection
-
-### Phase 5: Distribution and Ecosystem
-
-- Reusable CLI
-- VS Code extension
-- Web IDE
-- Cloud builds
-- Community board database
-- Signed toolchain and library packages
-- CI/CD templates
-
----
-
-## Documentation
-
-- [`ARCHITECTURE.md`](ARCHITECTURE.md): full repository architecture & language map
-- [`docs/MICRO_IDE_GUIDE.md`](docs/MICRO_IDE_GUIDE.md): IDE capabilities
-- [`docs/BUILD_ENGINE_GUIDE.md`](docs/BUILD_ENGINE_GUIDE.md): Turbo build-engine design
-- [`docs/RTOS_DUAL_CORE_GUIDE.md`](docs/RTOS_DUAL_CORE_GUIDE.md): dual-core RTOS task design
-- [`docs/GITHUB_AUTOMATION.md`](docs/GITHUB_AUTOMATION.md): GitHub workflow automation
-- [`docs/frontend.md`](docs/frontend.md): frontend implementation notes
-
----
-
-## Contributing
-
-Contributions should follow these principles:
-
-1. Keep the IDE independent of one MCU or vendor.
-2. Put board-specific behavior behind adapters and profiles.
-3. Preserve PlatformIO project compatibility.
-4. Separate UI state from process and hardware operations.
-5. Keep build and upload operations observable and cancellable.
-6. Add tests for project creation, board selection, build fallback, cache behavior, serial ports, and upload conflicts.
-7. Document experimental features separately from verified behavior.
+*(All third-party libraries and toolchains remain subject to their respective open-source licenses.)*
 
 ---
 
 ## License
 
-Add a project license before distributing binaries or accepting external contributions.
+Turbo IDE is open-source software released under the **GNU General Public License v3.0 (`GPL-3.0`)**. See [`LICENSE`](LICENSE) for full terms.
