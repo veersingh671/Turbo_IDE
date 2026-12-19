@@ -71,6 +71,8 @@ export const Button: React.FC<ButtonProps> = ({
         gap: '6px',
         borderRadius: 'var(--radius-small)',
         fontWeight: 500,
+        whiteSpace: 'nowrap',
+        flexShrink: 0,
         transition: 'all 150ms ease',
         cursor: disabled || loading ? 'not-allowed' : 'pointer',
         opacity: disabled ? 0.5 : 1,

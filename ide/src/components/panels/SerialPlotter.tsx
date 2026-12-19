@@ -139,19 +139,21 @@ export const SerialPlotter: React.FC = () => {
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
+          flexWrap: 'wrap',
           padding: '4px 10px',
           borderBottom: '1px solid var(--border-secondary)',
           backgroundColor: 'var(--bg-sidebar)',
           gap: '8px',
+          flexShrink: 0,
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', minWidth: 0 }}>
           <span style={{ fontSize: '11px', color: 'var(--text-secondary)', fontWeight: 600 }}>
             SERIAL PLOTTER (uPlot Engine)
           </span>
 
           {/* Channel Legend & Toggles */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
             {plotChannels.map((name, i) => (
               <div
                 key={name}

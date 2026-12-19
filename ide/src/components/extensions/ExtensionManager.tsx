@@ -144,18 +144,18 @@ export const ExtensionManager: React.FC = () => {
               gap: '4px',
             }}
           >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span style={{ fontWeight: 600, fontSize: '13px', color: 'var(--text-primary)' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
+              <span style={{ fontWeight: 600, fontSize: '13px', color: 'var(--text-primary)', minWidth: 0 }}>
                 {ext.name}
               </span>
-              <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>v{ext.version}</span>
+              <span style={{ fontSize: '11px', color: 'var(--text-muted)', flexShrink: 0 }}>v{ext.version}</span>
             </div>
 
             <p style={{ fontSize: '11px', color: 'var(--text-secondary)', lineHeight: '1.3' }}>
               {ext.description}
             </p>
 
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '4px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '6px', marginTop: '4px' }}>
               <span style={{ fontSize: '10px', color: 'var(--text-muted)' }}>
                 {ext.publisher} • {ext.downloads} installs
               </span>

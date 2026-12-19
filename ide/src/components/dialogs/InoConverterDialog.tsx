@@ -209,7 +209,8 @@ export const InoConverterDialog: React.FC = () => {
     >
       <div
         style={{
-          width: '680px',
+          width: '700px',
+          maxWidth: 'calc(100vw - 24px)',
           maxHeight: '90vh',
           backgroundColor: 'var(--bg-sidebar)',
           border: '1px solid var(--border-primary)',
@@ -230,10 +231,12 @@ export const InoConverterDialog: React.FC = () => {
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
-            backgroundColor: 'var(--bg-secondary)',
+            gap: '12px',
+            flexShrink: 0,
+            backgroundColor: 'var(--bg-panel)',
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
             <div
               style={{
                 width: '32px',
@@ -244,13 +247,14 @@ export const InoConverterDialog: React.FC = () => {
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
+                flexShrink: 0,
               }}
             >
               <Cpu size={18} />
             </div>
-            <div>
+            <div style={{ minWidth: 0 }}>
               <div style={{ fontSize: '15px', fontWeight: 600, color: 'var(--text-primary)' }}>
-                Arduino Sketch (.ino) Converter & Library Setup
+                Arduino Sketch (.ino) Converter &amp; Library Setup
               </div>
               <div style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>
                 Effortlessly convert Arduino sketches into Turbo IDE projects with automatic library resolution
@@ -258,6 +262,7 @@ export const InoConverterDialog: React.FC = () => {
             </div>
           </div>
           <button
+            type="button"
             onClick={() => setInoConverterModalOpen(false)}
             style={{
               background: 'transparent',
@@ -265,6 +270,7 @@ export const InoConverterDialog: React.FC = () => {
               color: 'var(--text-muted)',
               cursor: 'pointer',
               padding: '4px',
+              flexShrink: 0,
             }}
           >
             <X size={18} />
@@ -276,12 +282,12 @@ export const InoConverterDialog: React.FC = () => {
           style={{
             padding: '20px',
             overflowY: 'auto',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: '18px',
+            overflowX: 'hidden',
             flex: 1,
+            minHeight: 0,
           }}
         >
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
           {/* Result view when conversion completes */}
           {result ? (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', alignItems: 'center', padding: '10px 0' }}>
@@ -300,11 +306,11 @@ export const InoConverterDialog: React.FC = () => {
                 <CheckCircle2 size={32} />
               </div>
 
-              <div style={{ textAlign: 'center' }}>
+              <div style={{ textAlign: 'center', maxWidth: '100%' }}>
                 <div style={{ fontSize: '18px', fontWeight: 600, color: 'var(--text-primary)' }}>
                   Sketch Converted Successfully!
                 </div>
-                <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginTop: '4px' }}>
+                <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginTop: '4px', wordBreak: 'break-word' }}>
                   {result.isNewProject
                     ? `New standalone project created at: ${result.projectDir}`
                     : `Active workspace updated with transpiled C++ and all dependencies`}
@@ -320,33 +326,33 @@ export const InoConverterDialog: React.FC = () => {
                   borderRadius: 'var(--radius-small)',
                   padding: '14px',
                   display: 'grid',
-                  gridTemplateColumns: 'repeat(2, 1fr)',
+                  gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
                   gap: '12px',
                   fontSize: '12px',
                 }}
               >
-                <div>
+                <div style={{ minWidth: 0 }}>
                   <span style={{ color: 'var(--text-secondary)' }}>Target Board:</span>
                   <div style={{ fontWeight: 600, color: 'var(--text-primary)', marginTop: '2px' }}>
                     {result.boardProfile?.name || 'ESP32'}
                   </div>
                 </div>
 
-                <div>
+                <div style={{ minWidth: 0 }}>
                   <span style={{ color: 'var(--text-secondary)' }}>Function Prototypes:</span>
                   <div style={{ fontWeight: 600, color: 'var(--text-primary)', marginTop: '2px' }}>
                     {result.prototypesExtracted} generated
                   </div>
                 </div>
 
-                <div>
+                <div style={{ minWidth: 0 }}>
                   <span style={{ color: 'var(--text-secondary)' }}>Libraries in platformio.ini:</span>
                   <div style={{ fontWeight: 600, color: '#4caf50', marginTop: '2px' }}>
                     {result.librariesAddedToIni?.length || 0} configured
                   </div>
                 </div>
 
-                <div>
+                <div style={{ minWidth: 0 }}>
                   <span style={{ color: 'var(--text-secondary)' }}>Local Libraries in lib/:</span>
                   <div style={{ fontWeight: 600, color: '#2196f3', marginTop: '2px' }}>
                     {result.librariesCopiedToLib?.length || 0} copied
@@ -354,20 +360,20 @@ export const InoConverterDialog: React.FC = () => {
                 </div>
 
                 {result.accompanyingFilesImported?.length > 0 && (
-                  <div style={{ gridColumn: 'span 2' }}>
+                  <div style={{ gridColumn: '1 / -1', minWidth: 0 }}>
                     <span style={{ color: 'var(--text-secondary)' }}>Imported Sketch Files:</span>
-                    <div style={{ fontWeight: 500, color: 'var(--text-primary)', marginTop: '2px' }}>
+                    <div style={{ fontWeight: 500, color: 'var(--text-primary)', marginTop: '2px', wordBreak: 'break-word' }}>
                       {result.accompanyingFilesImported.map((f: any) => f.name).join(', ')}
                     </div>
                   </div>
                 )}
               </div>
 
-              <div style={{ display: 'flex', gap: '10px', width: '100%', marginTop: '10px' }}>
-                <Button variant="primary" style={{ flex: 1, padding: '10px' }} onClick={handleFinishAndOpen}>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', width: '100%', marginTop: '10px' }}>
+                <Button variant="primary" style={{ flex: '1 1 200px', height: '36px' }} onClick={handleFinishAndOpen}>
                   Open src/main.cpp in Editor
                 </Button>
-                <Button variant="secondary" style={{ padding: '10px 18px' }} onClick={() => setResult(null)}>
+                <Button variant="secondary" style={{ height: '36px', padding: '0 18px' }} onClick={() => setResult(null)}>
                   Convert Another
                 </Button>
               </div>
@@ -379,10 +385,11 @@ export const InoConverterDialog: React.FC = () => {
                 <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '6px' }}>
                   Arduino Sketch File (.ino)
                 </label>
-                <div style={{ display: 'flex', gap: '8px' }}>
+                <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
                   <div
                     style={{
-                      flex: 1,
+                      flex: '1 1 240px',
+                      minWidth: 0,
                       position: 'relative',
                       display: 'flex',
                       alignItems: 'center',
@@ -396,7 +403,8 @@ export const InoConverterDialog: React.FC = () => {
                       onBlur={() => handleAnalyze(sketchPath)}
                       style={{
                         width: '100%',
-                        padding: '8px 12px',
+                        height: '34px',
+                        padding: '4px 12px',
                         fontSize: '12px',
                         backgroundColor: 'var(--bg-main)',
                         border: '1px solid var(--border-primary)',
@@ -405,8 +413,12 @@ export const InoConverterDialog: React.FC = () => {
                       }}
                     />
                   </div>
-                  <Button variant="secondary" onClick={handleBrowseSketch} style={{ fontSize: '12px', padding: '0 14px' }}>
-                    <FileCode size={14} style={{ marginRight: '6px' }} />
+                  <Button
+                    variant="secondary"
+                    icon={<FileCode size={14} />}
+                    onClick={handleBrowseSketch}
+                    style={{ height: '34px', fontSize: '12px', padding: '0 14px' }}
+                  >
                     Browse...
                   </Button>
                 </div>
@@ -456,12 +468,12 @@ export const InoConverterDialog: React.FC = () => {
                       fontSize: '12px',
                     }}
                   >
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 600, color: 'var(--text-primary)' }}>
-                        <Layers size={15} color="var(--accent-primary)" />
-                        <span>Sketch: {analysis.sketchName}</span>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '6px' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 600, color: 'var(--text-primary)', minWidth: 0 }}>
+                        <Layers size={15} color="var(--accent-primary)" style={{ flexShrink: 0 }} />
+                        <span style={{ wordBreak: 'break-word' }}>Sketch: {analysis.sketchName}</span>
                       </div>
-                      <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
+                      <span style={{ fontSize: '11px', color: 'var(--text-muted)', flexShrink: 0 }}>
                         {analysis.lineCount} lines total
                       </span>
                     </div>
@@ -518,11 +530,12 @@ export const InoConverterDialog: React.FC = () => {
                     <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '6px' }}>
                       Destination Project Mode
                     </label>
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '10px' }}>
                       {/* Option 1: Current Project */}
                       <div
                         onClick={() => setAsNewProject(false)}
                         style={{
+                          minWidth: 0,
                           border: !asNewProject ? '2px solid var(--accent-primary)' : '1px solid var(--border-primary)',
                           backgroundColor: !asNewProject ? 'rgba(33, 150, 243, 0.08)' : 'var(--bg-main)',
                           borderRadius: 'var(--radius-small)',
@@ -534,10 +547,10 @@ export const InoConverterDialog: React.FC = () => {
                         }}
                       >
                         <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontWeight: 600, fontSize: '12px', color: 'var(--text-primary)' }}>
-                          <FolderInput size={15} color={!asNewProject ? 'var(--accent-primary)' : 'var(--text-muted)'} />
+                          <FolderInput size={15} color={!asNewProject ? 'var(--accent-primary)' : 'var(--text-muted)'} style={{ flexShrink: 0 }} />
                           <span>Convert into Current Project</span>
                         </div>
-                        <div style={{ fontSize: '11px', color: 'var(--text-muted)', lineHeight: '1.4' }}>
+                        <div style={{ fontSize: '11px', color: 'var(--text-muted)', lineHeight: '1.4', wordBreak: 'break-word' }}>
                           Transpiles into active workspace ({currentProjectName || 'Current'}) and auto-adds all libraries into current project.
                         </div>
                       </div>
@@ -546,6 +559,7 @@ export const InoConverterDialog: React.FC = () => {
                       <div
                         onClick={() => setAsNewProject(true)}
                         style={{
+                          minWidth: 0,
                           border: asNewProject ? '2px solid var(--accent-primary)' : '1px solid var(--border-primary)',
                           backgroundColor: asNewProject ? 'rgba(33, 150, 243, 0.08)' : 'var(--bg-main)',
                           borderRadius: 'var(--radius-small)',
@@ -557,7 +571,7 @@ export const InoConverterDialog: React.FC = () => {
                         }}
                       >
                         <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontWeight: 600, fontSize: '12px', color: 'var(--text-primary)' }}>
-                          <FolderPlus size={15} color={asNewProject ? 'var(--accent-primary)' : 'var(--text-muted)'} />
+                          <FolderPlus size={15} color={asNewProject ? 'var(--accent-primary)' : 'var(--text-muted)'} style={{ flexShrink: 0 }} />
                           <span>Create New Standalone Project</span>
                         </div>
                         <div style={{ fontSize: '11px', color: 'var(--text-muted)', lineHeight: '1.4' }}>
@@ -568,8 +582,8 @@ export const InoConverterDialog: React.FC = () => {
                   </div>
 
                   {/* Target Board Selector */}
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
-                    <div>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '12px' }}>
+                    <div style={{ minWidth: 0 }}>
                       <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '4px' }}>
                         Target Microcontroller Board
                       </label>
@@ -578,7 +592,9 @@ export const InoConverterDialog: React.FC = () => {
                         onChange={(e) => setTargetEnv(e.target.value)}
                         style={{
                           width: '100%',
-                          padding: '8px',
+                          minWidth: 0,
+                          height: '34px',
+                          padding: '4px 10px',
                           backgroundColor: 'var(--bg-main)',
                           border: '1px solid var(--border-primary)',
                           borderRadius: 'var(--radius-small)',
@@ -596,7 +612,7 @@ export const InoConverterDialog: React.FC = () => {
                     </div>
 
                     {asNewProject && (
-                      <div>
+                      <div style={{ minWidth: 0 }}>
                         <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '4px' }}>
                           New Project Name
                         </label>
@@ -606,7 +622,9 @@ export const InoConverterDialog: React.FC = () => {
                           onChange={(e) => setProjectName(e.target.value)}
                           style={{
                             width: '100%',
-                            padding: '8px 12px',
+                            minWidth: 0,
+                            height: '34px',
+                            padding: '4px 12px',
                             backgroundColor: 'var(--bg-main)',
                             border: '1px solid var(--border-primary)',
                             borderRadius: 'var(--radius-small)',
@@ -620,10 +638,10 @@ export const InoConverterDialog: React.FC = () => {
 
                   {/* Detected Libraries Section (Beginner Friendly) */}
                   <div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '6px', marginBottom: '6px' }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', fontWeight: 600, color: 'var(--text-secondary)' }}>
-                        <Library size={15} color="#00bfa5" />
-                        <span>Detected Libraries & Dependencies</span>
+                        <Library size={15} color="#00bfa5" style={{ flexShrink: 0 }} />
+                        <span>Detected Libraries &amp; Dependencies</span>
                         <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
                           ({analysis.detectedLibraries?.length || 0} found)
                         </span>
@@ -638,7 +656,7 @@ export const InoConverterDialog: React.FC = () => {
                         backgroundColor: 'var(--bg-main)',
                         border: '1px solid var(--border-primary)',
                         borderRadius: 'var(--radius-small)',
-                        maxHeight: '160px',
+                        maxHeight: '190px',
                         overflowY: 'auto',
                         display: 'flex',
                         flexDirection: 'column',
@@ -678,31 +696,33 @@ export const InoConverterDialog: React.FC = () => {
                                 display: 'flex',
                                 alignItems: 'center',
                                 justifyContent: 'space-between',
+                                gap: '10px',
                                 fontSize: '12px',
+                                flexShrink: 0,
                                 backgroundColor: isInstallable && isChecked ? 'rgba(0, 191, 165, 0.03)' : 'transparent',
                               }}
                             >
-                              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                              <div style={{ display: 'flex', alignItems: 'flex-start', gap: '10px', minWidth: 0, flex: 1 }}>
                                 {isInstallable ? (
                                   <input
                                     type="checkbox"
                                     checked={isChecked}
                                     onChange={() => toggleLibrarySelection(lib.header)}
-                                    style={{ cursor: 'pointer' }}
+                                    style={{ cursor: 'pointer', marginTop: '3px' }}
                                   />
                                 ) : (
-                                  <Check size={14} color="#4caf50" />
+                                  <Check size={14} color="#4caf50" style={{ flexShrink: 0, marginTop: '2px' }} />
                                 )}
-                                <div>
-                                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                <div style={{ minWidth: 0, flex: 1 }}>
+                                  <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '4px 8px' }}>
                                     <span style={{ fontWeight: 600, color: 'var(--text-primary)' }}>
                                       {lib.name}
                                     </span>
-                                    <code style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
+                                    <code style={{ fontSize: '11px', color: 'var(--text-muted)', wordBreak: 'break-all' }}>
                                       &lt;{lib.header}&gt;
                                     </code>
                                   </div>
-                                  <div style={{ fontSize: '10px', color: 'var(--text-muted)' }}>
+                                  <div style={{ fontSize: '10.5px', color: 'var(--text-muted)', lineHeight: 1.35, marginTop: '2px', wordBreak: 'break-word' }}>
                                     {lib.description}
                                   </div>
                                 </div>
@@ -717,6 +737,7 @@ export const InoConverterDialog: React.FC = () => {
                                   color: badgeColor,
                                   fontWeight: 500,
                                   whiteSpace: 'nowrap',
+                                  flexShrink: 0,
                                 }}
                               >
                                 {lib.categoryLabel || lib.category}
@@ -731,14 +752,18 @@ export const InoConverterDialog: React.FC = () => {
                   {/* Automated Options Checklist */}
                   <div
                     style={{
+                      backgroundColor: 'var(--bg-main)',
+                      border: '1px solid var(--border-primary)',
+                      borderRadius: 'var(--radius-small)',
+                      padding: '10px 12px',
                       display: 'grid',
-                      gridTemplateColumns: 'repeat(2, 1fr)',
-                      gap: '8px',
-                      fontSize: '11px',
+                      gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))',
+                      gap: '10px 14px',
+                      fontSize: '11.5px',
                       color: 'var(--text-secondary)',
                     }}
                   >
-                    <label style={{ display: 'flex', alignItems: 'center', gap: '6px', cursor: 'pointer' }}>
+                    <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', minWidth: 0, lineHeight: 1.35 }}>
                       <input
                         type="checkbox"
                         checked={autoAddLibraries}
@@ -747,7 +772,7 @@ export const InoConverterDialog: React.FC = () => {
                       <span>Auto-add packages to platformio.ini</span>
                     </label>
 
-                    <label style={{ display: 'flex', alignItems: 'center', gap: '6px', cursor: 'pointer' }}>
+                    <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', minWidth: 0, lineHeight: 1.35 }}>
                       <input
                         type="checkbox"
                         checked={autoCopyArduinoLibs}
@@ -756,7 +781,7 @@ export const InoConverterDialog: React.FC = () => {
                       <span>Auto-copy Arduino libraries to lib/</span>
                     </label>
 
-                    <label style={{ display: 'flex', alignItems: 'center', gap: '6px', cursor: 'pointer' }}>
+                    <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', minWidth: 0, lineHeight: 1.35 }}>
                       <input
                         type="checkbox"
                         checked={importAccompanyingFiles}
@@ -766,7 +791,7 @@ export const InoConverterDialog: React.FC = () => {
                     </label>
 
                     {!asNewProject && (
-                      <label style={{ display: 'flex', alignItems: 'center', gap: '6px', cursor: 'pointer' }}>
+                      <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', minWidth: 0, lineHeight: 1.35 }}>
                         <input
                           type="checkbox"
                           checked={isolateSketch}
@@ -780,6 +805,7 @@ export const InoConverterDialog: React.FC = () => {
               )}
             </>
           )}
+          </div>
         </div>
 
         {/* Footer Actions */}
@@ -791,7 +817,10 @@ export const InoConverterDialog: React.FC = () => {
               display: 'flex',
               justifyContent: 'space-between',
               alignItems: 'center',
-              backgroundColor: 'var(--bg-secondary)',
+              flexWrap: 'wrap',
+              gap: '10px',
+              flexShrink: 0,
+              backgroundColor: 'var(--bg-panel)',
             }}
           >
             <div style={{ fontSize: '11px', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: '4px' }}>

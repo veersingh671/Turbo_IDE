@@ -150,6 +150,8 @@ export const Explorer: React.FC = () => {
   const [outlineExpanded, setOutlineExpanded] = useState(false);
   const [timelineExpanded, setTimelineExpanded] = useState(false);
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
+  const [moreMenuPos, setMoreMenuPos] = useState<{ top: number; left: number }>({ top: 80, left: 80 });
+  const moreBtnRef = useRef<HTMLButtonElement>(null);
 
   // Tree navigation, expansion, filtering & inline editing
   const [expandedPaths, setExpandedPaths] = useState<Set<string>>(() => new Set(['src']));
@@ -464,11 +466,19 @@ export const Explorer: React.FC = () => {
         actions={
           <div style={{ position: 'relative' }}>
             <button
+              ref={moreBtnRef}
               type="button"
               className="sidebar-icon-action"
               title="Views and More Actions..."
               onClick={(event) => {
                 event.stopPropagation();
+                if (!moreMenuOpen && moreBtnRef.current) {
+                  const rect = moreBtnRef.current.getBoundingClientRect();
+                  setMoreMenuPos({
+                    top: Math.min(rect.bottom + 4, window.innerHeight - 220),
+                    left: Math.max(8, Math.min(rect.right - 216, window.innerWidth - 224)),
+                  });
+                }
                 setMoreMenuOpen((open) => !open);
               }}
             >
@@ -477,7 +487,7 @@ export const Explorer: React.FC = () => {
             {moreMenuOpen && (
               <div
                 className="explorer-context-menu"
-                style={{ position: 'absolute', right: 0, top: '26px', left: 'auto' }}
+                style={{ position: 'fixed', top: moreMenuPos.top, left: moreMenuPos.left }}
                 onClick={(event) => event.stopPropagation()}
               >
                 <button

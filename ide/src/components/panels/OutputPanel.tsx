@@ -43,12 +43,15 @@ export const OutputPanel: React.FC = () => {
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
+          flexWrap: 'wrap',
+          gap: '8px',
           padding: '4px 10px',
           borderBottom: '1px solid var(--border-secondary)',
           backgroundColor: 'var(--bg-panel)',
+          flexShrink: 0,
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', minWidth: 0 }}>
           <span style={{ fontSize: '11px', color: 'var(--text-secondary)', fontWeight: 600 }}>
             CHANNEL: Turbo IDE Build Core
           </span>
@@ -62,7 +65,7 @@ export const OutputPanel: React.FC = () => {
                 height: '22px',
                 padding: '2px 6px 2px 22px',
                 fontSize: '11px',
-                width: '180px',
+                width: 'min(180px, 100%)',
               }}
             />
             <Search
@@ -85,6 +88,7 @@ export const OutputPanel: React.FC = () => {
         ref={logsContainerRef}
         style={{
           flex: 1,
+          minHeight: 0,
           overflowY: 'auto',
           padding: '8px 12px',
           fontFamily: 'var(--font-code)',

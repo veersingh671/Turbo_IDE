@@ -27,6 +27,9 @@ export const AboutDialog: React.FC = () => {
       <div
         style={{
           width: '480px',
+          maxWidth: 'calc(100vw - 24px)',
+          maxHeight: '90vh',
+          overflowY: 'auto',
           backgroundColor: 'var(--bg-sidebar)',
           border: '1px solid var(--border-primary)',
           borderRadius: 'var(--radius-medium)',

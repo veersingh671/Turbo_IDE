@@ -497,10 +497,11 @@ export const LibraryManager: React.FC = () => {
                     display: 'flex',
                     alignItems: 'center',
                     gap: '6px',
+                    minWidth: 0,
                   }}
                 >
-                  <FileCode size={12} color="var(--accent-primary)" />
-                  <span>{example.name}</span>
+                  <FileCode size={12} color="var(--accent-primary)" style={{ flexShrink: 0 }} />
+                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{example.name}</span>
                 </button>
               ))
             )}
@@ -628,7 +629,7 @@ export const LibraryManager: React.FC = () => {
                   if (e.key === 'Enter') void handleInstallGit();
                   if (e.key === 'Escape') setShowGithubInput(false);
                 }}
-                style={{ flex: 1, fontSize: '11.5px', height: '26px', padding: '0 8px' }}
+                style={{ flex: 1, minWidth: 0, fontSize: '11.5px', height: '26px', padding: '0 8px' }}
               />
               <Button
                 size="sm"

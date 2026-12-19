@@ -97,6 +97,8 @@ export const SettingsModal: React.FC = () => {
               display: 'flex',
               flexDirection: 'column',
               gap: '4px',
+              overflowY: 'auto',
+              flexShrink: 0,
             }}
           >
             <button
@@ -155,7 +157,7 @@ export const SettingsModal: React.FC = () => {
           </div>
 
           {/* Settings Fields */}
-          <div className="settings-content" style={{ flex: 1, padding: '16px', overflowY: 'auto' }}>
+          <div className="settings-content" style={{ flex: 1, minWidth: 0, minHeight: 0, padding: '16px', overflowY: 'auto' }}>
             {activeCategory === 'appearance' && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
                 <div>
@@ -186,7 +188,7 @@ export const SettingsModal: React.FC = () => {
                   <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, marginBottom: '6px' }}>
                     Interface Zoom Scale ({Math.round((uiZoomLevel || 1) * 100)}%)
                   </label>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
                     <select
                       value={String(uiZoomLevel || 1)}
                       onChange={(e) => setUiZoom(Number(e.target.value))}
@@ -209,7 +211,7 @@ export const SettingsModal: React.FC = () => {
                   <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, marginBottom: '6px' }}>
                     Interface Font Size ({uiFontSize}px)
                   </label>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
                     <input
                       type="number"
                       min={12}
@@ -228,13 +230,13 @@ export const SettingsModal: React.FC = () => {
                   <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, marginBottom: '6px' }}>
                     Interface Font
                   </label>
-                  <input type="text" readOnly value="Segoe UI Variable Text, Segoe UI" style={{ width: '260px', opacity: 0.85 }} />
+                  <input type="text" readOnly value="Segoe UI Variable Text, Segoe UI" style={{ width: 'min(260px, 100%)', opacity: 0.85 }} />
                 </div>
                 <div>
                   <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, marginBottom: '6px' }}>
                     Code Font
                   </label>
-                  <input type="text" readOnly value="Cascadia Code, Cascadia Mono, Consolas" style={{ width: '260px', opacity: 0.85 }} />
+                  <input type="text" readOnly value="Cascadia Code, Cascadia Mono, Consolas" style={{ width: 'min(260px, 100%)', opacity: 0.85 }} />
                 </div>
                 <button
                   type="button"
@@ -351,6 +353,7 @@ export const SettingsModal: React.FC = () => {
             justifyContent: 'flex-end',
             padding: '10px 16px',
             borderTop: '1px solid var(--border-primary)',
+            flexShrink: 0,
           }}
         >
           <Button variant="primary" onClick={() => setSettingsModalOpen(false)}>

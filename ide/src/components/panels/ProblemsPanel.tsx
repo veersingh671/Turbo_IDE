@@ -55,6 +55,7 @@ export const ProblemsPanel: React.FC = () => {
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
+            gap: '12px',
             padding: '4px 8px',
             borderRadius: 'var(--radius-small)',
             cursor: 'pointer',
@@ -63,13 +64,13 @@ export const ProblemsPanel: React.FC = () => {
           onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = 'var(--bg-hover)')}
           onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = 'transparent')}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            {getSeverityIcon(prob.severity)}
-            <span style={{ color: 'var(--text-primary)' }}>{prob.message}</span>
-            <span style={{ color: 'var(--text-muted)', fontSize: '11px' }}>[{prob.source}]</span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0, flex: 1 }}>
+            <span style={{ flexShrink: 0, display: 'inline-flex' }}>{getSeverityIcon(prob.severity)}</span>
+            <span style={{ color: 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{prob.message}</span>
+            <span style={{ color: 'var(--text-muted)', fontSize: '11px', flexShrink: 0 }}>[{prob.source}]</span>
           </div>
 
-          <div style={{ color: 'var(--text-secondary)', fontSize: '11px' }}>
+          <div style={{ color: 'var(--text-secondary)', fontSize: '11px', flexShrink: 0 }}>
             {prob.file} [{prob.line}, {prob.column}]
           </div>
         </div>

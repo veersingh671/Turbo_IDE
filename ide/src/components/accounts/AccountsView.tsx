@@ -221,6 +221,8 @@ export const AccountsView: React.FC = () => {
                     border: '1px solid var(--border-primary)',
                     borderRadius: '5px',
                     padding: '8px 12px',
+                    maxWidth: '100%',
+                    wordBreak: 'break-all',
                   }}
                 >
                   {deviceCode}

@@ -63,13 +63,15 @@ export const EditorArea: React.FC = () => {
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: '8px',
             fontSize: '13px',
             color: 'var(--text-primary)',
             flexShrink: 0,
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <Sparkles size={16} style={{ color: 'var(--accent-secondary)' }} />
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
+            <Sparkles size={16} style={{ color: 'var(--accent-secondary)', flexShrink: 0 }} />
             <span>
               <strong>Arduino Sketch (.ino) detected:</strong> Convert to auto-resolve libraries, generate C++ headers, and compile.
             </span>
@@ -89,6 +91,8 @@ export const EditorArea: React.FC = () => {
               display: 'flex',
               alignItems: 'center',
               gap: '6px',
+              flexShrink: 0,
+              whiteSpace: 'nowrap',
             }}
           >
             <Cpu size={14} />

@@ -285,9 +285,10 @@ export const BoardManager: React.FC = () => {
             justifyContent: 'center',
             gap: '6px',
             marginBottom: '6px',
+            textAlign: 'center',
           }}
         >
-          <Sparkles size={14} />
+          <Sparkles size={14} style={{ flexShrink: 0 }} />
           {inoBusy ? 'Processing...' : 'Convert .ino to New Project (Recommended)'}
         </button>
         <button
@@ -309,9 +310,10 @@ export const BoardManager: React.FC = () => {
             justifyContent: 'center',
             gap: '6px',
             marginBottom: '6px',
+            textAlign: 'center',
           }}
         >
-          <FolderPlus size={13} />
+          <FolderPlus size={13} style={{ flexShrink: 0 }} />
           Convert In-Place in Current Workspace
         </button>
         <button
@@ -332,9 +334,10 @@ export const BoardManager: React.FC = () => {
             alignItems: 'center',
             justifyContent: 'center',
             gap: '6px',
+            textAlign: 'center',
           }}
         >
-          <RotateCcw size={13} />
+          <RotateCcw size={13} style={{ flexShrink: 0 }} />
           Restore Original Multi-file Firmware
         </button>
         <span style={{ display: 'block', fontSize: '10px', color: 'var(--text-muted)', marginTop: '4px' }}>

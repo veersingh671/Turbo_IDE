@@ -23,7 +23,7 @@ button:focus-visible, input:focus-visible, select:focus-visible {
   outline: 1px solid var(--border-focus);
 }
 
-input, select {
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select {
   background-color: var(--bg-main);
   border: 1px solid var(--border-primary);
   color: var(--text-primary);
@@ -31,6 +31,17 @@ input, select {
   border-radius: var(--radius-small);
   font-size: var(--ui-font-size, 14px);
   height: var(--input-height, 30px);
+}
+
+input[type="checkbox"],
+input[type="radio"] {
+  width: auto;
+  height: auto;
+  padding: 0;
+  margin: 0;
+  accent-color: var(--accent-primary);
+  cursor: pointer;
+  flex-shrink: 0;
 }
 
 input:focus, select:focus {
@@ -192,6 +203,7 @@ input:focus, select:focus {
   align-items: center;
   gap: 10px;
   min-width: 0;
+  flex-shrink: 0;
 }
 .titlebar-logo-lockup {
   display: inline-flex;
@@ -233,7 +245,8 @@ input:focus, select:focus {
   border: 1px solid var(--border-primary) !important;
   border-radius: 10px;
   padding: 4px 10px 4px 12px;
-  min-width: 260px;
+  flex: 1 1 160px;
+  min-width: 120px;
   max-width: 420px;
   height: 30px;
   cursor: pointer;
@@ -413,6 +426,7 @@ input:focus, select:focus {
   align-items: center;
   gap: 7px;
   min-width: 0;
+  flex-shrink: 0;
 }
 .titlebar-actions > *,
 .titlebar-capsule > *,
@@ -552,6 +566,7 @@ input:focus, select:focus {
   display: flex;
   align-items: center;
   gap: 2px;
+  flex-shrink: 0;
 }
 .titlebar-win-btn {
   width: 34px;
@@ -584,7 +599,14 @@ input:focus, select:focus {
   padding: 8px 5px;
   user-select: none;
   flex-shrink: 0;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: none;
   gap: 8px;
+}
+.activity-bar::-webkit-scrollbar {
+  display: none;
 }
 .activity-primary,
 .activity-secondary {
@@ -592,6 +614,7 @@ input:focus, select:focus {
   display: flex;
   flex-direction: column;
   align-items: center;
+  flex-shrink: 0;
   gap: 8px;
 }
 .activity-group {
@@ -725,6 +748,10 @@ input:focus, select:focus {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+  overflow-x: hidden;
+}
+.sidebar-panel-scroll > * {
+  flex-shrink: 0;
 }
 .sidebar-view-header {
   height: var(--sidebar-header-height, 35px);
@@ -732,6 +759,7 @@ input:focus, select:focus {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
   flex-shrink: 0;
   border-bottom: 1px solid var(--border-secondary);
 }
@@ -739,6 +767,7 @@ input:focus, select:focus {
   display: flex;
   align-items: center;
   gap: 8px;
+  flex: 1;
   min-width: 0;
   font-family: var(--font-tech);
   font-size: 11.5px;
@@ -771,6 +800,7 @@ input:focus, select:focus {
   display: flex;
   align-items: center;
   gap: 2px;
+  flex-shrink: 0;
 }
 .sidebar-icon-action {
   display: inline-flex;
@@ -780,6 +810,7 @@ input:focus, select:focus {
   height: 22px;
   border-radius: 4px;
   color: var(--text-secondary);
+  flex-shrink: 0;
   transition: background-color 120ms ease, color 120ms ease;
 }
 .sidebar-icon-action:hover {
@@ -878,6 +909,7 @@ input:focus, select:focus {
 }
 .workspace-section.is-expanded {
   flex: 1;
+  min-height: 96px;
 }
 .explorer-accordion-header {
   width: 100%;
@@ -899,6 +931,7 @@ input:focus, select:focus {
   color: var(--text-primary);
 }
 .explorer-accordion-title {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -913,12 +946,14 @@ input:focus, select:focus {
   font-weight: 600;
   background: var(--bg-hover);
   color: var(--text-muted);
+  flex-shrink: 0;
 }
 .explorer-section-actions {
   margin-left: auto;
   display: flex;
   align-items: center;
   gap: 1px;
+  flex-shrink: 0;
   opacity: 0;
   transition: opacity 120ms ease;
 }
@@ -929,7 +964,7 @@ input:focus, select:focus {
 .explorer-accordion-body {
   display: flex;
   flex-direction: column;
-  max-height: 180px;
+  max-height: min(180px, 24vh);
   overflow-y: auto;
   padding-bottom: 2px;
 }
@@ -942,6 +977,7 @@ input:focus, select:focus {
 }
 .explorer-filter-bar input {
   flex: 1;
+  min-width: 0;
   height: 24px;
   font-size: 12px;
   padding: 2px 8px;
@@ -1116,6 +1152,8 @@ input:focus, select:focus {
   margin-top: auto;
   border-top: 1px solid var(--border-secondary);
   flex-shrink: 0;
+  max-height: 44%;
+  overflow-y: auto;
 }
 .explorer-subpanel-scroll {
   max-height: 150px;
@@ -1254,15 +1292,22 @@ input:focus, select:focus {
   align-items: flex-end;
   gap: 2px;
   overflow-x: auto;
+  overflow-y: hidden;
+  min-width: 0;
   height: 100%;
   flex: 1;
   padding-top: 4px;
+  scrollbar-width: thin;
+}
+.editor-tabs-scroll::-webkit-scrollbar {
+  height: 3px;
 }
 .editor-tabs-actions {
   display: flex;
   align-items: center;
   gap: 3px;
   padding-left: 6px;
+  flex-shrink: 0;
 }
 .editor-tab-new-btn {
   display: inline-flex;
@@ -1292,6 +1337,8 @@ input:focus, select:focus {
   color: var(--accent-bright);
   font-size: 11px;
   font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 .editor-tabs-save-pill:hover {
   background: color-mix(in srgb, var(--accent-bright) 24%, transparent);
@@ -1381,7 +1428,14 @@ input:focus, select:focus {
   align-items: center;
   height: 100%;
   gap: 4px;
+  flex: 1;
+  min-width: 0;
   overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+.bottom-panel-tabs::-webkit-scrollbar {
+  height: 3px;
 }
 .bottom-panel-tab {
   display: inline-flex;
@@ -1394,6 +1448,7 @@ input:focus, select:focus {
   font-weight: 500;
   color: var(--text-secondary);
   white-space: nowrap;
+  flex-shrink: 0;
 }
 .bottom-panel-tab:hover {
   background: var(--bg-hover);
@@ -1422,6 +1477,8 @@ input:focus, select:focus {
   display: flex;
   align-items: center;
   gap: 4px;
+  flex-shrink: 0;
+  margin-left: 8px;
 }
 
 .statusbar-shell {
@@ -1434,17 +1491,25 @@ input:focus, select:focus {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
   padding: 0 8px;
   font-size: 11.5px;
   user-select: none;
   flex-shrink: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
   z-index: 50;
+}
+.statusbar-shell::-webkit-scrollbar {
+  display: none;
 }
 .statusbar-group {
   display: flex;
   align-items: center;
   gap: 4px;
   height: 100%;
+  flex-shrink: 0;
 }
 .statusbar-pill {
   display: inline-flex;
@@ -1519,7 +1584,12 @@ input:focus, select:focus {
   gap: 4px;
   color: var(--text-muted);
   min-width: 0;
-  overflow: hidden;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+.editor-breadcrumbs::-webkit-scrollbar {
+  display: none;
 }
 .editor-breadcrumb-dir {
   white-space: nowrap;
@@ -1550,6 +1620,8 @@ input:focus, select:focus {
   color: var(--text-secondary);
   font-size: 11px;
   font-weight: 500;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 .editor-telemetry-pill:hover {
   border-color: var(--accent-bright);
@@ -1582,7 +1654,6 @@ input:focus, select:focus {
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
   height: 100%;
   padding: 24px;
   gap: 18px;
@@ -1593,6 +1664,13 @@ input:focus, select:focus {
     var(--bg-main) !important;
   background-size: auto, auto, 22px 22px, auto !important;
   overflow-y: auto;
+  overflow-x: hidden;
+}
+.welcome-screen > :first-child {
+  margin-top: auto;
+}
+.welcome-screen > :last-child {
+  margin-bottom: auto;
 }
 .welcome-telemetry-row {
   display: grid;
@@ -2061,10 +2139,12 @@ input:focus, select:focus {
   border-bottom: 1px solid var(--border-secondary);
   background: var(--bg-sidebar);
   flex-shrink: 0;
+  max-height: 55%;
+  overflow-y: auto;
 }
 .lib-quick-actions {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(76px, 1fr));
   gap: 6px;
 }
 .lib-quick-btn {
@@ -2074,6 +2154,7 @@ input:focus, select:focus {
   gap: 5px;
   height: 28px;
   padding: 0 8px;
+  min-width: 0;
   border-radius: var(--radius-small);
   background: var(--bg-main);
   border: 1px solid var(--border-primary);
@@ -2081,6 +2162,8 @@ input:focus, select:focus {
   font-size: 11.5px;
   font-weight: 500;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .lib-quick-btn:hover,
 .lib-quick-btn.is-active {
@@ -2218,8 +2301,9 @@ input:focus, select:focus {
   border-top: 1px solid var(--border-secondary);
   flex-wrap: wrap;
 }
-@media (max-width: 1280px) { .command-center-kbd { display: none; } .titlebar-vibe-label { display: none; } .command-center { min-width: 200px !important; } }
-@media (max-width: 1020px) { .titlebar-brand-name { display: none; } .titlebar-dock-btn span { display: none; } }
+@media (max-width: 1280px) { .command-center-kbd { display: none; } .titlebar-vibe-label { display: none; } .command-center { min-width: 140px !important; } }
+@media (max-width: 1140px) { .titlebar-brand-name { display: none; } .titlebar-dock-btn span { display: none; } }
+@media (max-width: 960px) { .titlebar-primary-btn span, .titlebar-secondary-btn span { display: none; } .titlebar-primary-btn, .titlebar-secondary-btn { padding: 0 8px; } }
 
 /* Authentic Windows Terminal Shell */
 .wt-shell {
@@ -2249,6 +2333,19 @@ input:focus, select:focus {
   flex: 1;
   height: 100%;
 }
+.wt-tabs-scroll {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  min-width: 0;
+  height: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+.wt-tabs-scroll::-webkit-scrollbar {
+  display: none;
+}
 .wt-tab {
   display: inline-flex;
   align-items: center;
@@ -2264,6 +2361,7 @@ input:focus, select:focus {
   cursor: pointer;
   border: 1px solid transparent;
   border-bottom: none;
+  flex-shrink: 0;
   transition: background-color 110ms ease, color 110ms ease;
 }
 .wt-tab:hover {
@@ -2336,6 +2434,7 @@ input:focus, select:focus {
   border-radius: 6px;
   background: var(--bg-panel);
   border: 1px solid var(--border-secondary);
+  flex-shrink: 0;
 }
 .wt-new-btn,
 .wt-chevron-btn {
@@ -2494,6 +2593,6 @@ input:focus, select:focus {
   overflow: hidden;
   background: var(--bg-main);
 }
-@media (max-width: 860px) { .titlebar-menu-nav { display: none !important; } .command-center { min-width: 170px !important; } .welcome-pillars, .welcome-telemetry-row { grid-template-columns: 1fr; } }
+@media (max-width: 780px) { .titlebar-menu-nav { display: none !important; } .command-center { min-width: 120px !important; } .welcome-pillars, .welcome-telemetry-row { grid-template-columns: 1fr; } }
 @media (max-width: 720px) { .settings-modal { height: min(640px, calc(100vh - 20px)) !important; } .settings-categories { width: 140px !important; } .theme-options { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 520px) { .settings-modal { width: calc(100vw - 20px) !important; } .settings-categories { width: 120px !important; } .theme-options { grid-template-columns: 1fr; } }

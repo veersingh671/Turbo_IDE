@@ -37,6 +37,7 @@ export const IconButton: React.FC<IconButtonProps> = ({
         display: 'inline-flex',
         alignItems: 'center',
         justifyContent: 'center',
+        flexShrink: 0,
         borderRadius: 'var(--radius-small)',
         backgroundColor: active ? 'var(--bg-hover)' : 'transparent',
         color: active ? 'var(--text-primary)' : 'var(--text-secondary)',

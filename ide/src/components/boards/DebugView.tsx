@@ -367,7 +367,7 @@ export const DebugView: React.FC = () => {
                 <button
                   type="button"
                   className="sidebar-btn-secondary"
-                  style={{ height: '24px', fontSize: '11px' }}
+                  style={{ height: '24px', fontSize: '11px', maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
                   onClick={runToCursor}
                 >
                   Run to Cursor ({normalizeDebugPath(activeFilePath || 'src/main.cpp')}:{cursorPosition.lineNumber})
@@ -455,7 +455,7 @@ export const DebugView: React.FC = () => {
         </button>
         {openSections.variables && (
           <div style={{ padding: '6px 10px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
-            <div style={{ display: 'flex', gap: '4px', fontSize: '10.5px' }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px', fontSize: '10.5px' }}>
               {(['all', 'locals', 'globals', 'registers'] as const).map((tab) => (
                 <button
                   key={tab}
@@ -582,7 +582,7 @@ export const DebugView: React.FC = () => {
                 placeholder="Add expression (e.g. tiltAngle > 15)"
                 value={newWatchExpr}
                 onChange={(e) => setNewWatchExpr(e.target.value)}
-                style={{ flex: 1, height: '24px', fontSize: '11.5px', fontFamily: 'var(--font-code)' }}
+                style={{ flex: 1, minWidth: 0, height: '24px', fontSize: '11.5px', fontFamily: 'var(--font-code)' }}
               />
               <button type="submit" className="sidebar-btn-secondary" style={{ height: '24px', padding: '0 8px' }} title="Add Watch">
                 <Plus size={12} />
@@ -746,7 +746,7 @@ export const DebugView: React.FC = () => {
                 onChange={(e) => setNewPinValue(e.target.value)}
                 title="Simulated value (0/1 or pulse/ADC)"
                 placeholder="Val"
-                style={{ flex: 1, height: '22px', fontSize: '11px', padding: '0 6px' }}
+                style={{ flex: 1, minWidth: 0, height: '22px', fontSize: '11px', padding: '0 6px' }}
               />
               <button type="submit" className="sidebar-btn-secondary" style={{ height: '22px', fontSize: '10.5px', padding: '0 7px' }}>
                 Inject

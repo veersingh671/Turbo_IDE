@@ -177,7 +177,7 @@ export const DebugConsole: React.FC = () => {
               : status.toUpperCase()}
           </span>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexWrap: 'wrap' }}>
             {!isSessionActive ? (
               <Button size="sm" variant="primary" icon={<Play size={12} />} onClick={() => void startDebugging()}>
                 Start (F5)
@@ -237,7 +237,7 @@ export const DebugConsole: React.FC = () => {
           </div>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexWrap: 'wrap' }}>
           <div style={{ position: 'relative' }}>
             <input
               type="text"
@@ -264,6 +264,7 @@ export const DebugConsole: React.FC = () => {
           borderBottom: '1px solid var(--border-secondary)',
           backgroundColor: 'var(--bg-main)',
           overflowX: 'auto',
+          flexShrink: 0,
         }}
       >
         <span style={{ fontSize: '10.5px', color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>Commands:</span>
@@ -343,7 +344,7 @@ export const DebugConsole: React.FC = () => {
             setHistoryIdx(-1);
           }}
           onKeyDown={handleKeyDown}
-          style={{ flex: 1, height: '26px', fontSize: '12px', fontFamily: 'var(--font-code)' }}
+          style={{ flex: 1, minWidth: 0, height: '26px', fontSize: '12px', fontFamily: 'var(--font-code)' }}
         />
         <Button
           size="sm"

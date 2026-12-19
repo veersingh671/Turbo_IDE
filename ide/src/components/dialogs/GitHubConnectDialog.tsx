@@ -111,6 +111,9 @@ export const GitHubConnectDialog: React.FC = () => {
       <div
         style={{
           width: '520px',
+          maxWidth: 'calc(100vw - 24px)',
+          maxHeight: '90vh',
+          overflowY: 'auto',
           backgroundColor: 'var(--bg-sidebar)',
           border: '1px solid var(--border-primary)',
           borderRadius: 'var(--radius-medium)',
@@ -167,6 +170,8 @@ export const GitHubConnectDialog: React.FC = () => {
         <div
           style={{
             display: 'flex',
+            flexWrap: 'wrap',
+            gap: '4px',
             backgroundColor: 'var(--bg-main)',
             borderRadius: 'var(--radius-small)',
             padding: '3px',
@@ -288,7 +293,7 @@ export const GitHubConnectDialog: React.FC = () => {
               </div>
             </div>
 
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '6px' }}>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', flexWrap: 'wrap', gap: '8px', marginTop: '6px' }}>
               <Button variant="secondary" onClick={() => setGitModalOpen(false)}>
                 Cancel
               </Button>
@@ -417,7 +422,7 @@ export const GitHubConnectDialog: React.FC = () => {
               )}
             </div>
 
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '6px' }}>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', flexWrap: 'wrap', gap: '8px', marginTop: '6px' }}>
               <Button variant="secondary" onClick={() => setGitModalOpen(false)}>
                 Cancel
               </Button>

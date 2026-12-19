@@ -228,12 +228,14 @@ export const GitView: React.FC = () => {
               gap: '6px',
             }}
           >
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px' }}>
               <div
                 style={{
                   display: 'flex',
                   alignItems: 'center',
                   gap: '6px',
+                  minWidth: 0,
+                  flex: 1,
                   overflow: 'hidden',
                   cursor: 'pointer',
                 }}
@@ -264,7 +266,7 @@ export const GitView: React.FC = () => {
                 </span>
               </div>
 
-              <div style={{ display: 'flex', alignItems: 'center', gap: '3px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '3px', flexShrink: 0 }}>
                 <button
                   onClick={copyCloneUrl}
                   title="Copy GitHub Link"
@@ -331,6 +333,9 @@ export const GitView: React.FC = () => {
                       left: 0,
                       marginTop: '4px',
                       width: '210px',
+                      maxWidth: 'calc(100vw - 40px)',
+                      maxHeight: '240px',
+                      overflowY: 'auto',
                       backgroundColor: 'var(--bg-sidebar)',
                       border: '1px solid var(--border-primary)',
                       borderRadius: 'var(--radius-small)',
@@ -357,7 +362,7 @@ export const GitView: React.FC = () => {
                           display: 'flex',
                           alignItems: 'center',
                           justifyContent: 'space-between',
-                          backgroundColor: b === branch ? 'var(--bg-active)' : 'transparent',
+                          backgroundColor: b === branch ? 'var(--bg-selected)' : 'transparent',
                           color: b === branch ? 'var(--accent-primary)' : 'var(--text-primary)',
                         }}
                         onMouseEnter={(e) => {
@@ -374,7 +379,7 @@ export const GitView: React.FC = () => {
 
                     <div style={{ borderTop: '1px solid var(--border-secondary)', marginTop: '4px', paddingTop: '4px' }}>
                       {showNewBranchInput ? (
-                        <div style={{ display: 'flex', gap: '4px' }}>
+                        <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap' }}>
                           <input
                             type="text"
                             placeholder="Branch name"
@@ -383,12 +388,14 @@ export const GitView: React.FC = () => {
                             onKeyDown={(e) => e.key === 'Enter' && handleCreateBranch()}
                             style={{
                               flex: 1,
+                              minWidth: 0,
                               fontSize: '11px',
                               padding: '2px 4px',
+                              height: '24px',
                               backgroundColor: 'var(--bg-main)',
                               border: '1px solid var(--border-primary)',
                               borderRadius: '2px',
-                              color: '#fff',
+                              color: 'var(--text-primary)',
                             }}
                             autoFocus
                           />
@@ -571,7 +578,7 @@ export const GitView: React.FC = () => {
               gap: '6px',
             }}
           >
-            <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexShrink: 0, marginLeft: '6px' }}>
               <Link2 size={12} color="var(--accent-primary)" />
               <span style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-secondary)' }}>
                 GitHub Repository Link
@@ -593,7 +600,7 @@ export const GitView: React.FC = () => {
                 outline: 'none',
               }}
             />
-            <div style={{ display: 'flex', gap: '4px' }}>
+            <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap' }}>
               <button
                 onClick={handleQuickConnect}
                 disabled={!quickUrl.trim()}
@@ -635,7 +642,7 @@ export const GitView: React.FC = () => {
         )}
 
         {/* Remote Sync Action Bar (Push / Pull / Fetch) */}
-        <div style={{ display: 'flex', gap: '4px' }}>
+        <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap' }}>
           <button
             onClick={() => pull()}
             disabled={isPulling}
@@ -747,7 +754,7 @@ export const GitView: React.FC = () => {
           }}
         />
 
-        <div style={{ display: 'flex', gap: '6px' }}>
+        <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
           <Button
             variant="primary"
             icon={<Check size={13} />}
@@ -878,7 +885,7 @@ export const GitView: React.FC = () => {
           </div>
 
           {allWorkingChanges.length > 0 && (
-            <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexShrink: 0, marginLeft: '6px' }}>
               <button
                 onClick={(e) => {
                   e.stopPropagation();
@@ -1169,7 +1176,7 @@ const FileRow: React.FC<{
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
     >
-      <div style={{ display: 'flex', alignItems: 'center', gap: '6px', overflow: 'hidden' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '6px', overflow: 'hidden', minWidth: 0, flex: 1 }}>
         <FileLanguageIcon fileName={file.name} size={14} />
         <span
           style={{
@@ -1197,7 +1204,7 @@ const FileRow: React.FC<{
         )}
       </div>
 
-      <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexShrink: 0, marginLeft: '6px' }}>
         {hovered ? (
           <div style={{ display: 'flex', alignItems: 'center', gap: '2px' }}>
             {isStaged ? (

@@ -167,15 +167,16 @@ export const RTOSStudio: React.FC = () => {
       >
 
         {/* Preset Selector Dropdown */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <span style={{ fontSize: '10px', fontWeight: 600, color: 'var(--text-muted)' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+          <span style={{ fontSize: '10px', fontWeight: 600, color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>
             Architecture Preset:
           </span>
           <select
             value={selectedPreset}
             onChange={(e) => applyPreset(e.target.value)}
             style={{
-              flex: 1,
+              flex: '1 1 160px',
+              minWidth: 0,
               padding: '3px 6px',
               fontSize: '11px',
               backgroundColor: 'var(--bg-main)',
@@ -198,6 +199,8 @@ export const RTOSStudio: React.FC = () => {
         <div
           style={{
             display: 'flex',
+            flexWrap: 'wrap',
+            gap: '2px',
             backgroundColor: 'var(--bg-main)',
             borderRadius: '6px',
             padding: '2px',
@@ -207,7 +210,7 @@ export const RTOSStudio: React.FC = () => {
           <button
             onClick={() => setMode('simple')}
             style={{
-              flex: 1,
+              flex: '1 1 140px',
               padding: '4px 8px',
               border: 'none',
               borderRadius: '4px',
@@ -218,18 +221,19 @@ export const RTOSStudio: React.FC = () => {
               alignItems: 'center',
               justifyContent: 'center',
               gap: '5px',
+              textAlign: 'center',
               backgroundColor: mode === 'simple' ? 'var(--accent-primary)' : 'transparent',
               color: mode === 'simple' ? '#ffffff' : 'var(--text-secondary)',
               transition: 'all 120ms ease',
             }}
           >
-            <Sparkles size={12} />
+            <Sparkles size={12} style={{ flexShrink: 0 }} />
             Beginner Mode (Visual 2-Worker)
           </button>
           <button
             onClick={() => setMode('advanced')}
             style={{
-              flex: 1,
+              flex: '1 1 140px',
               padding: '4px 8px',
               border: 'none',
               borderRadius: '4px',
@@ -240,12 +244,13 @@ export const RTOSStudio: React.FC = () => {
               alignItems: 'center',
               justifyContent: 'center',
               gap: '5px',
+              textAlign: 'center',
               backgroundColor: mode === 'advanced' ? 'var(--accent-primary)' : 'transparent',
               color: mode === 'advanced' ? '#ffffff' : 'var(--text-secondary)',
               transition: 'all 120ms ease',
             }}
           >
-            <Sliders size={12} />
+            <Sliders size={12} style={{ flexShrink: 0 }} />
             Advanced (SMP / IPC / RTOS)
           </button>
         </div>
@@ -254,7 +259,7 @@ export const RTOSStudio: React.FC = () => {
         <div
           style={{
             display: 'grid',
-            gridTemplateColumns: '1fr 1fr',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))',
             gap: '8px',
             backgroundColor: 'var(--bg-main)',
             border: '1px solid var(--border-secondary)',
@@ -309,9 +314,10 @@ export const RTOSStudio: React.FC = () => {
         <div
           style={{
             display: 'flex',
-            gap: '2px',
+            flexWrap: 'wrap',
+            gap: '3px',
             borderBottom: '1px solid var(--border-secondary)',
-            paddingBottom: '2px',
+            paddingBottom: '4px',
           }}
         >
           {[
@@ -325,13 +331,14 @@ export const RTOSStudio: React.FC = () => {
               key={tab.id}
               onClick={() => setActiveTab(tab.id as any)}
               style={{
-                flex: 1,
+                flex: '1 1 auto',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
                 gap: '4px',
-                padding: '5px 4px',
-                fontSize: '10px',
+                padding: '5px 8px',
+                fontSize: '10.5px',
+                whiteSpace: 'nowrap',
                 fontWeight: activeTab === tab.id ? 700 : 500,
                 border: 'none',
                 borderBottom: activeTab === tab.id ? '2px solid var(--accent-primary)' : '2px solid transparent',
@@ -407,7 +414,7 @@ export const RTOSStudio: React.FC = () => {
             </div>
 
             {/* Side-by-Side Dual-Core Architecture View */}
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '10px' }}>
               {/* Core 0 Column */}
               <div
                 style={{
@@ -420,7 +427,7 @@ export const RTOSStudio: React.FC = () => {
                   gap: '8px',
                 }}
               >
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '6px' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                     <Globe size={14} color="#60A5FA" />
                     <span style={{ fontSize: '11px', fontWeight: 700, color: '#60A5FA' }}>
@@ -463,7 +470,7 @@ export const RTOSStudio: React.FC = () => {
                   gap: '8px',
                 }}
               >
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '6px' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                     <Volume2 size={14} color="#34D399" />
                     <span style={{ fontSize: '11px', fontWeight: 700, color: '#34D399' }}>
@@ -507,7 +514,7 @@ export const RTOSStudio: React.FC = () => {
                   gap: '6px',
                 }}
               >
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '6px' }}>
                   <span style={{ fontSize: '10.5px', fontWeight: 700, color: 'var(--text-secondary)' }}>
                     UNPINNED TASKS (ANY CORE / DYNAMIC)
                   </span>
@@ -540,7 +547,7 @@ export const RTOSStudio: React.FC = () => {
                 gap: '8px',
               }}
             >
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '6px' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                   <ArrowRightLeft size={13} color="#C084FC" />
                   <span style={{ fontSize: '11px', fontWeight: 700, color: 'var(--text-primary)' }}>
@@ -592,7 +599,7 @@ export const RTOSStudio: React.FC = () => {
                       gap: '2px',
                     }}
                   >
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '6px' }}>
                       <span style={{ fontFamily: 'monospace', fontSize: '10px', fontWeight: 700, color: '#C084FC' }}>
                         {q.name}
                       </span>
@@ -619,7 +626,7 @@ export const RTOSStudio: React.FC = () => {
                       gap: '2px',
                     }}
                   >
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '6px' }}>
                       <span style={{ fontFamily: 'monospace', fontSize: '10px', fontWeight: 700, color: '#34D399' }}>
                         {m.name}
                       </span>
@@ -652,7 +659,7 @@ export const RTOSStudio: React.FC = () => {
         {activeTab === 'tasks' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
             {/* Filter Bar */}
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                 <span style={{ fontSize: '10px', color: 'var(--text-muted)', fontWeight: 600 }}>Filter Core:</span>
                 <select
@@ -739,7 +746,7 @@ export const RTOSStudio: React.FC = () => {
           <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
             {/* Queues Section */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '6px' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                   <ArrowRightLeft size={13} color="#C084FC" />
                   <span style={{ fontSize: '11px', fontWeight: 700, color: 'var(--text-primary)' }}>
@@ -780,7 +787,7 @@ export const RTOSStudio: React.FC = () => {
                     gap: '4px',
                   }}
                 >
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '6px' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                       <span style={{ fontFamily: 'monospace', fontSize: '11px', fontWeight: 700, color: '#C084FC' }}>
                         {q.name}
@@ -828,7 +835,7 @@ export const RTOSStudio: React.FC = () => {
 
             {/* Mutexes Section */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '6px' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                   <Lock size={13} color="#34D399" />
                   <span style={{ fontSize: '11px', fontWeight: 700, color: 'var(--text-primary)' }}>
@@ -869,7 +876,7 @@ export const RTOSStudio: React.FC = () => {
                     gap: '4px',
                   }}
                 >
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '6px' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                       <span style={{ fontFamily: 'monospace', fontSize: '11px', fontWeight: 700, color: '#34D399' }}>
                         {m.name}
@@ -1139,6 +1146,7 @@ export const RTOSStudio: React.FC = () => {
           <div
             style={{
               width: '740px',
+              maxWidth: 'calc(100vw - 24px)',
               maxHeight: '90vh',
               backgroundColor: 'var(--bg-sidebar)',
               border: '1px solid var(--border-primary)',
@@ -1147,11 +1155,12 @@ export const RTOSStudio: React.FC = () => {
               display: 'flex',
               flexDirection: 'column',
               gap: '12px',
+              overflow: 'hidden',
               boxShadow: '0 16px 48px rgba(0,0,0,0.85)',
             }}
             onClick={(e) => e.stopPropagation()}
           >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexShrink: 0 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                 <Code2 size={18} color="#C084FC" />
                 <span style={{ fontSize: '14px', fontWeight: 700, color: 'var(--text-primary)' }}>
@@ -1166,7 +1175,7 @@ export const RTOSStudio: React.FC = () => {
               </button>
             </div>
 
-            <div style={{ display: 'flex', gap: '6px' }}>
+            <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', flexShrink: 0 }}>
               <button
                 onClick={() => setCodeType('cpp')}
                 style={{
@@ -1220,6 +1229,8 @@ export const RTOSStudio: React.FC = () => {
               rows={18}
               style={{
                 width: '100%',
+                flex: 1,
+                minHeight: '160px',
                 backgroundColor: 'var(--bg-main)',
                 border: '1px solid var(--border-primary)',
                 borderRadius: '6px',
@@ -1233,7 +1244,7 @@ export const RTOSStudio: React.FC = () => {
               }}
             />
 
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px', flexShrink: 0 }}>
               <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
                 Target: ESP32-WROOM / ESP32-S3 Dual-Core SMP
               </span>
@@ -1362,8 +1373,8 @@ const TaskDetailedCard: React.FC<{
         opacity: task.enabled ? 1 : 0.6,
       }}
     >
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '6px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', minWidth: 0 }}>
           <div
             style={{
               width: '8px',
@@ -1449,7 +1460,7 @@ const TaskDetailedCard: React.FC<{
         </div>
       </div>
 
-      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '10px', color: 'var(--text-muted)' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', fontSize: '10px', color: 'var(--text-muted)' }}>
         <span>Stack: {task.stackDepthBytes} bytes</span>
         <span>•</span>
         <span>Period: {task.periodMs} ms</span>
@@ -1558,6 +1569,9 @@ const TaskFormModal: React.FC<{
       <div
         style={{
           width: '480px',
+          maxWidth: 'calc(100vw - 24px)',
+          maxHeight: '90vh',
+          overflowY: 'auto',
           backgroundColor: 'var(--bg-sidebar)',
           border: '1px solid var(--border-primary)',
           borderRadius: '8px',
@@ -1760,6 +1774,9 @@ const QueueFormModal: React.FC<{
       <div
         style={{
           width: '440px',
+          maxWidth: 'calc(100vw - 24px)',
+          maxHeight: '90vh',
+          overflowY: 'auto',
           backgroundColor: 'var(--bg-sidebar)',
           border: '1px solid var(--border-primary)',
           borderRadius: '8px',
@@ -1870,6 +1887,9 @@ const MutexFormModal: React.FC<{
       <div
         style={{
           width: '420px',
+          maxWidth: 'calc(100vw - 24px)',
+          maxHeight: '90vh',
+          overflowY: 'auto',
           backgroundColor: 'var(--bg-sidebar)',
           border: '1px solid var(--border-primary)',
           borderRadius: '8px',

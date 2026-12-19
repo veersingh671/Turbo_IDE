@@ -62,6 +62,9 @@ export const NewProjectDialog: React.FC = () => {
       <div
         style={{
           width: '520px',
+          maxWidth: 'calc(100vw - 24px)',
+          maxHeight: '90vh',
+          overflowY: 'auto',
           backgroundColor: 'var(--bg-sidebar)',
           border: '1px solid var(--border-primary)',
           borderRadius: 'var(--radius-medium)',
@@ -129,7 +132,7 @@ export const NewProjectDialog: React.FC = () => {
             <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '6px' }}>
               Starter Template
             </label>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '8px' }}>
               {[
                 ['blank', 'Blank Project'],
                 ['blink', 'LED Blink'],
@@ -161,7 +164,7 @@ export const NewProjectDialog: React.FC = () => {
           </div>
         </div>
 
-        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '8px' }}>
+        <div style={{ display: 'flex', justifyContent: 'flex-end', flexWrap: 'wrap', gap: '10px', marginTop: '8px' }}>
           <Button variant="secondary" disabled={isCreating} onClick={() => setNewProjectModalOpen(false)} style={{ height: '34px', fontSize: '13px' }}>
             Cancel
           </Button>

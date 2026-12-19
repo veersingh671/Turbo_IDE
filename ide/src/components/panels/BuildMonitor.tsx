@@ -33,18 +33,21 @@ export const BuildMonitor: React.FC = () => {
   };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: '100%', padding: '10px', gap: '10px' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0, overflowY: 'auto', padding: '10px', gap: '10px' }}>
       {/* Top summary header */}
       <div
         style={{
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
+          flexWrap: 'wrap',
+          gap: '8px',
           paddingBottom: '8px',
           borderBottom: '1px solid var(--border-secondary)',
+          flexShrink: 0,
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', minWidth: 0 }}>
           <Hammer size={16} color="var(--accent-primary)" />
           <span style={{ fontWeight: 600, fontSize: '13px' }}>
             BUILD MONITOR: {boardConfig.environment} ({boardConfig.board})
@@ -78,7 +81,7 @@ export const BuildMonitor: React.FC = () => {
           </span>
         </div>
 
-        <div style={{ display: 'flex', gap: '6px' }}>
+        <div style={{ display: 'flex', gap: '6px', flexShrink: 0 }}>
           <Button size="sm" variant="secondary" onClick={cleanBuild}>
             Clean
           </Button>
@@ -156,7 +159,7 @@ export const BuildMonitor: React.FC = () => {
       )}
 
       {/* Hardware Memory Gauges (RAM & Flash) */}
-      <div style={{ display: 'flex', gap: '16px', padding: '6px 0' }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '16px', padding: '6px 0', flexShrink: 0 }}>
         {/* RAM usage */}
         <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '4px' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px' }}>
@@ -185,7 +188,7 @@ export const BuildMonitor: React.FC = () => {
       </div>
 
       {/* Build Logs console */}
-      <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', gap: '4px' }}>
+      <div style={{ flex: 1, minHeight: '90px', display: 'flex', flexDirection: 'column', gap: '4px' }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', color: 'var(--text-muted)', fontSize: '11px' }}>
           <span>BUILD OUTPUT</span>
           <IconButton

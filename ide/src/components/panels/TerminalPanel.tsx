@@ -608,6 +608,7 @@ export const TerminalPanel: React.FC = () => {
       {/* Authentic Windows Terminal Tab Strip */}
       <div className="wt-tabstrip">
         <div className="wt-tabs-area">
+          <div className="wt-tabs-scroll">
           {sessions.map((s) => {
             const isActive = s.id === activeSessionId;
             const meta = SHELL_META[s.shellType];
@@ -654,6 +655,7 @@ export const TerminalPanel: React.FC = () => {
               </div>
             );
           })}
+          </div>
 
           {/* Attached [+ | v] Split New Tab Capsule just like Windows Terminal */}
           <div className="wt-new-capsule" ref={dropdownRef}>

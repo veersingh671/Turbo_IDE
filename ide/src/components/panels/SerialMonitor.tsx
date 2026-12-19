@@ -210,7 +210,7 @@ export const SerialMonitor: React.FC = () => {
           gap: '8px',
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', minWidth: 0 }}>
           {/* Port Selector */}
           <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
             <span style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>Port:</span>
@@ -330,6 +330,7 @@ export const SerialMonitor: React.FC = () => {
             borderBottom: '1px solid var(--border-secondary)',
             backgroundColor: 'var(--bg-main)',
             overflowX: 'auto',
+            flexShrink: 0,
           }}
         >
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', color: 'var(--text-muted)', fontSize: '11px', whiteSpace: 'nowrap' }}>
@@ -374,6 +375,7 @@ export const SerialMonitor: React.FC = () => {
         onScroll={handleOutputScroll}
         style={{
           flex: 1,
+          minHeight: 0,
           overflowY: 'auto',
           padding: '8px 12px',
           fontFamily: 'var(--font-code)',
@@ -417,6 +419,7 @@ export const SerialMonitor: React.FC = () => {
           padding: '6px 10px',
           borderTop: '1px solid var(--border-secondary)',
           backgroundColor: 'var(--bg-sidebar)',
+          flexShrink: 0,
         }}
       >
         <input
@@ -429,7 +432,7 @@ export const SerialMonitor: React.FC = () => {
           }}
           onKeyDown={handleKeyDown}
           disabled={!connection.isConnected}
-          style={{ flex: 1, height: '26px', fontSize: '12px', fontFamily: 'var(--font-code)' }}
+          style={{ flex: 1, minWidth: 0, height: '26px', fontSize: '12px', fontFamily: 'var(--font-code)' }}
         />
         <IconButton
           size="sm"

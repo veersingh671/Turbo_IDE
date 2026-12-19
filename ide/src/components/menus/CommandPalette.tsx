@@ -78,7 +78,7 @@ export const CommandPalette: React.FC = () => {
       <div
         style={{
           width: 'min(640px, calc(100vw - 32px))',
-          maxHeight: '460px',
+          maxHeight: 'min(460px, calc(100vh - 96px))',
           backgroundColor: 'var(--bg-panel)',
           border: '1px solid var(--border-primary)',
           boxShadow: '0 24px 64px rgba(0, 0, 0, 0.6)',
@@ -110,6 +110,7 @@ export const CommandPalette: React.FC = () => {
             placeholder="Type a command or search actions..."
             style={{
               flex: 1,
+              minWidth: 0,
               backgroundColor: 'transparent',
               border: 'none',
               outline: 'none',
@@ -146,7 +147,7 @@ export const CommandPalette: React.FC = () => {
           </kbd>
         </div>
 
-        <div style={{ flex: 1, overflowY: 'auto', padding: '6px' }}>
+        <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '6px' }}>
           {filteredCommands.length === 0 ? (
             <div style={{ padding: '24px', textAlign: 'center', color: 'var(--text-muted)', fontSize: '13.5px' }}>
               No commands found matching "{query}"
@@ -176,7 +177,7 @@ export const CommandPalette: React.FC = () => {
                   }}
                   onMouseEnter={() => setSelectedIndex(idx)}
                 >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0, flex: 1 }}>
                     <span
                       style={{
                         fontSize: '10px',
@@ -188,11 +189,12 @@ export const CommandPalette: React.FC = () => {
                         textTransform: 'uppercase',
                         fontWeight: 700,
                         letterSpacing: '0.05em',
+                        flexShrink: 0,
                       }}
                     >
                       {cmd.category}
                     </span>
-                    <span style={{ fontWeight: 500 }}>{cmd.title}</span>
+                    <span style={{ fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{cmd.title}</span>
                   </div>
                   {cmd.shortcut && (
                     <kbd
@@ -205,6 +207,7 @@ export const CommandPalette: React.FC = () => {
                         padding: '2px 7px',
                         borderRadius: '5px',
                         fontWeight: 500,
+                        flexShrink: 0,
                       }}
                     >
                       {cmd.shortcut}
