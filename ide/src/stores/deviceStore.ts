@@ -5,11 +5,13 @@ import { platformioService } from '../services/platformioService';
 interface DeviceStore {
   availablePorts: SerialPortInfo[];
   isConnecting: boolean;
+  pendingReconnect: { port: string; baudRate: number } | null;
   connection: SerialConnectionState;
   scanPorts: () => Promise<SerialPortInfo[]>;
   connect: (port: string, baud: number) => Promise<{ success: boolean; error?: string }>;
   disconnect: () => Promise<void>;
-  markDisconnected: () => void;
+  markDisconnected: (port?: string) => void;
+  clearPendingReconnect: () => void;
   resetBoard: () => Promise<{ success: boolean; error?: string }>;
   setBaudRate: (baud: number) => void;
   setPort: (port: string) => void;
@@ -19,9 +21,12 @@ interface DeviceStore {
   toggleTimestamps: () => void;
 }
 
+let manualDisconnectPending = false;
+
 export const useDeviceStore = create<DeviceStore>((set, get) => ({
   availablePorts: [],
   isConnecting: false,
+  pendingReconnect: null,
   connection: {
     isConnected: false,
     port: '',
@@ -75,6 +80,7 @@ export const useDeviceStore = create<DeviceStore>((set, get) => ({
         return { success: false, error: result?.error || `Could not connect to ${port}` };
       }
       set((state) => ({
+        pendingReconnect: null,
         connection: { ...state.connection, isConnected: true, port, baudRate: baud },
       }));
       return { success: true };
@@ -88,21 +94,34 @@ export const useDeviceStore = create<DeviceStore>((set, get) => ({
   },
 
   disconnect: async () => {
+    manualDisconnectPending = true;
     try {
       await platformioService.disconnectSerial();
     } catch (e) {
       console.error('Failed to disconnect serial port:', e);
     } finally {
+      manualDisconnectPending = false;
       set((state) => ({
+        pendingReconnect: null,
         connection: { ...state.connection, isConnected: false },
       }));
     }
   },
 
-  markDisconnected: () =>
-    set((state) => ({
-      connection: { ...state.connection, isConnected: false },
-    })),
+  markDisconnected: (disconnectedPort) =>
+    set((state) => {
+      const targetPort = disconnectedPort || state.connection.port;
+      const shouldAutoReconnect =
+        !manualDisconnectPending && state.connection.isConnected && Boolean(targetPort);
+      return {
+        pendingReconnect: shouldAutoReconnect
+          ? { port: targetPort, baudRate: state.connection.baudRate }
+          : state.pendingReconnect,
+        connection: { ...state.connection, isConnected: false },
+      };
+    }),
+
+  clearPendingReconnect: () => set({ pendingReconnect: null }),
 
   resetBoard: async () => {
     const port = get().connection.port;

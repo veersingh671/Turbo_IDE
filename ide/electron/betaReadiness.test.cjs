@@ -187,3 +187,36 @@ test('TurboEngine._emitFlashProgress maps esptool upload milestones smoothly', (
     [10, 20, 22, 30, 63, 98]
   );
 });
+
+test('TurboEngine._hasStandardEsp32Ini treats board_build overrides and build_type as custom', (t) => {
+  const projectDir = createTempDir();
+  t.after(() => fs.rmSync(projectDir, { recursive: true, force: true }));
+  const iniPath = path.join(projectDir, 'platformio.ini');
+
+  fs.writeFileSync(
+    iniPath,
+    ['[env:esp32dev]', 'platform = espressif32', 'board = esp32dev', 'framework = arduino'].join('\n'),
+    'utf8'
+  );
+  const engine = new TurboEngine(projectDir, 'esp32dev');
+  assert.equal(engine._hasStandardEsp32Ini(), true);
+
+  fs.writeFileSync(
+    iniPath,
+    [
+      '[env:esp32dev]',
+      'platform = espressif32',
+      'board = esp32dev',
+      'board_build.f_cpu = 160000000L',
+    ].join('\n'),
+    'utf8'
+  );
+  assert.equal(engine._hasStandardEsp32Ini(), false);
+
+  fs.writeFileSync(
+    iniPath,
+    ['[env:esp32dev]', 'platform = espressif32', 'board = esp32dev', 'build_type = debug'].join('\n'),
+    'utf8'
+  );
+  assert.equal(engine._hasStandardEsp32Ini(), false);
+});

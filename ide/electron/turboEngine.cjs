@@ -213,6 +213,7 @@ class TurboEngine {
     try {
       const ini = fs.readFileSync(iniPath, 'utf8');
       const hasLibDeps = /^\s*lib_deps\s*=/m.test(ini);
+      const hasBoardOverrides = /^\s*(?:board_build\.|board_upload\.|build_type\s*=)/m.test(ini);
       const hasCustomFlags = /^\s*build_flags\s*=([\s\S]*?)(?=\r?\n\[|\r?\n[a-z_]+\s*=|$)/im.exec(ini);
       const extraFlags = hasCustomFlags
         ? hasCustomFlags[1]
@@ -220,7 +221,7 @@ class TurboEngine {
             .map((s) => s.trim())
             .filter((s) => s && !['-std=gnu++17', '-Iinclude', '-Isrc'].includes(s))
         : [];
-      return !hasLibDeps && extraFlags.length === 0;
+      return !hasLibDeps && !hasBoardOverrides && extraFlags.length === 0;
     } catch {
       return false;
     }
@@ -832,11 +833,17 @@ class TurboEngine {
     }
   }
 
-  _spawnFlash(port, flashSpeed, bootloader, partitions, bootApp0, binPath, onLog, onProgress, onProcess) {
+  _spawnFlash(port, flashSpeed, bootloader, partitions, bootApp0, binPath, onLog, onProgress, onProcess, flashOpts = {}) {
     return new Promise((resolve, reject) => {
       const useModuleEsptool = fs.existsSync(this.esptoolExe) && fs.existsSync(this.pythonExe);
       const useNativeEsptool = fs.existsSync(this.esptoolExe);
       const isV5 = useModuleEsptool || useNativeEsptool;
+      const modeMap = { QIO: 'qio', QOUT: 'qout', DIO: 'dio', DOUT: 'dout' };
+      const freqMap = { '80MHz': '80m', '40MHz': '40m' };
+      const sizeMatch = String(flashOpts.flashSize || '4MB').match(/^(\d+MB)/i);
+      const esptoolMode = modeMap[flashOpts.flashMode] || 'dio';
+      const esptoolFreq = freqMap[flashOpts.flashFreq] || '40m';
+      const esptoolSize = sizeMatch ? sizeMatch[1].toUpperCase() : '4MB';
       const baseArgs = [
         '--chip', 'esp32',
         ...(port ? ['--port', port] : []),
@@ -844,10 +851,11 @@ class TurboEngine {
         '--before', isV5 ? 'default-reset' : 'default_reset',
         '--after', isV5 ? 'hard-reset' : 'hard_reset',
         isV5 ? 'write-flash' : 'write_flash',
+        ...(flashOpts.eraseAllFlash ? [isV5 ? '--erase-all' : '--erase-all'] : []),
         '-z',
-        '-fm', 'dio',
-        '-ff', '40m',
-        '-fs', '4MB',
+        '-fm', esptoolMode,
+        '-ff', esptoolFreq,
+        '-fs', esptoolSize,
         '0x1000', bootloader,
         '0x8000', partitions,
         '0xe000', bootApp0,
@@ -927,7 +935,17 @@ class TurboEngine {
     });
   }
 
-  async upload({ port = '', speed, onLog = () => {}, onProgress = () => {}, onProcess = () => {} } = {}) {
+  async upload({
+    port = '',
+    speed,
+    flashMode,
+    flashFreq,
+    flashSize,
+    eraseAllFlash = false,
+    onLog = () => {},
+    onProgress = () => {},
+    onProcess = () => {},
+  } = {}) {
     this._ensureCachedFile('bootloader.bin');
     this._ensureCachedFile('partitions.bin');
     const binPath = path.join(this.turboDir, 'firmware.bin');
@@ -935,6 +953,7 @@ class TurboEngine {
     const partitions = path.join(this.buildDir, 'partitions.bin');
     const bootApp0 = this._resolveBootApp0();
     const flashSpeed = Number(speed) || this._resolveUploadSpeed(921600);
+    const flashOpts = { flashMode, flashFreq, flashSize, eraseAllFlash };
 
     if (!fs.existsSync(binPath)) {
       throw new Error('Firmware binary not found. Please build first.');
@@ -943,18 +962,18 @@ class TurboEngine {
       throw new Error('ESP32 bootloader or partition image missing.');
     }
 
-    onLog(`[TurboEngine] Direct high-speed flash${port ? ` to ${port}` : ''} @ ${flashSpeed} baud...`);
+    onLog(`[TurboEngine] Direct high-speed flash${port ? ` to ${port}` : ''} @ ${flashSpeed} baud${eraseAllFlash ? ' (Full Erase)' : ''}...`);
     onProgress(8, `Starting flash @ ${flashSpeed} baud...`);
 
     try {
-      return await this._spawnFlash(port, flashSpeed, bootloader, partitions, bootApp0, binPath, onLog, onProgress, onProcess);
+      return await this._spawnFlash(port, flashSpeed, bootloader, partitions, bootApp0, binPath, onLog, onProgress, onProcess, flashOpts);
     } catch (firstErr) {
       const msg = firstErr?.message || '';
       const isPortAccessErr = /could not open port|access is denied|filenotfounderror/i.test(msg);
       if (!isPortAccessErr && flashSpeed > 460800) {
         onLog('[TurboEngine] High-baud flash did not complete cleanly; retrying @ 460800 baud...');
         onProgress(10, 'Retrying flash @ 460800 baud...');
-        return await this._spawnFlash(port, 460800, bootloader, partitions, bootApp0, binPath, onLog, onProgress, onProcess);
+        return await this._spawnFlash(port, 460800, bootloader, partitions, bootApp0, binPath, onLog, onProgress, onProcess, flashOpts);
       }
       throw firstErr;
     }

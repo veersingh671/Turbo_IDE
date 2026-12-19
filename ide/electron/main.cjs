@@ -744,17 +744,36 @@ function escapeRegExp(str) {
   return String(str).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
+function resolveWorkspaceEnvironment(explicitEnv) {
+  const trimmed = String(explicitEnv || '').trim();
+  if (trimmed) return trimmed;
+  try {
+    const iniPath = path.join(currentWorkspacePath, 'platformio.ini');
+    if (fs.existsSync(iniPath)) {
+      const ini = fs.readFileSync(iniPath, 'utf8');
+      const defaultMatch = ini.match(/^\s*default_envs\s*=\s*([^\r\n,]+)/m);
+      if (defaultMatch?.[1]?.trim()) return defaultMatch[1].trim();
+      const envMatch = ini.match(/^\s*\[env:([^\]]+)\]/m);
+      if (envMatch?.[1]?.trim()) return envMatch[1].trim();
+    }
+  } catch {
+    // Fallback cleanly
+  }
+  return 'esp32dev';
+}
+
 ipcMain.handle('project:setBoard', async (event, boardConfig) => {
   try {
-    if (!boardConfig?.environment) {
+    const targetEnv = boardConfig?.environment || resolveWorkspaceEnvironment();
+    if (!targetEnv) {
       return { success: false, error: 'A target environment is required' };
     }
 
     const profile =
-      InoConverter.BOARD_PROFILES[boardConfig.environment] ||
-      Object.values(InoConverter.BOARD_PROFILES).find((p) => p.board === boardConfig.environment);
+      InoConverter.BOARD_PROFILES[targetEnv] ||
+      Object.values(InoConverter.BOARD_PROFILES).find((p) => p.board === targetEnv);
     if (!profile) {
-      return { success: false, error: `Unknown board environment: ${boardConfig.environment}` };
+      return { success: false, error: `Unknown board environment: ${targetEnv}` };
     }
 
     const iniPath = path.join(currentWorkspacePath, 'platformio.ini');
@@ -773,35 +792,158 @@ ipcMain.handle('project:setBoard', async (event, boardConfig) => {
     const envHeader = `[env:${profile.board}]`;
     const envSectionRegex = new RegExp(`(\\[env:${escapeRegExp(profile.board)}\\][\\s\\S]*?(?=\\r?\\n\\[|$))`);
     const existingMatch = ini.match(envSectionRegex);
-    if (existingMatch) {
-      let section = existingMatch[1];
+    const applyBoardToolsOptions = (sectionText) => {
+      let section = sectionText;
       const upsertKey = (key, value) => {
-        const lineRe = new RegExp(`^\\s*${key}\\s*=.*$`, 'm');
+        const lineRe = new RegExp(`^\\s*${escapeRegExp(key)}\\s*=.*$`, 'm');
         if (lineRe.test(section)) {
           section = section.replace(lineRe, `${key} = ${value}`);
         } else {
           section = `${section.trimEnd()}\n${key} = ${value}`;
         }
       };
+      const removeKey = (key) => {
+        section = section.replace(new RegExp(`^\\s*${escapeRegExp(key)}\\s*=.*(?:\\r?\\n)?`, 'gm'), '');
+      };
+
       upsertKey('platform', profile.platform);
       upsertKey('board', profile.board);
       upsertKey('framework', profile.framework);
-      upsertKey('upload_speed', profile.uploadSpeed);
+      upsertKey('upload_speed', Number(boardConfig.uploadSpeed) || profile.uploadSpeed);
       upsertKey('monitor_speed', profile.monitorSpeed);
-      ini = ini.replace(envSectionRegex, section);
+      if (boardConfig.uploadProtocol) {
+        upsertKey('upload_protocol', boardConfig.uploadProtocol);
+      }
+
+      if (profile.platform === 'espressif32') {
+        const cpuMap = {
+          '240MHz (WiFi/BT)': '240000000L',
+          '160MHz (WiFi/BT)': '160000000L',
+          '80MHz (WiFi/BT)': '80000000L',
+          '40MHz': '40000000L',
+          '20MHz': '20000000L',
+          '10MHz': '10000000L',
+        };
+        if (boardConfig.cpuFreq && cpuMap[boardConfig.cpuFreq]) {
+          upsertKey('board_build.f_cpu', cpuMap[boardConfig.cpuFreq]);
+        }
+
+        const fFlashMap = { '80MHz': '80000000L', '40MHz': '40000000L' };
+        if (boardConfig.flashFreq && fFlashMap[boardConfig.flashFreq]) {
+          upsertKey('board_build.f_flash', fFlashMap[boardConfig.flashFreq]);
+        }
+
+        if (boardConfig.flashMode) {
+          upsertKey('board_build.flash_mode', String(boardConfig.flashMode).toLowerCase());
+        }
+
+        const flashSizeMatch = String(boardConfig.flashSize || '').match(/^(\d+MB)/i);
+        if (flashSizeMatch) {
+          upsertKey('board_upload.flash_size', flashSizeMatch[1].toUpperCase());
+        }
+
+        const partScheme = String(boardConfig.partitionScheme || '');
+        if (partScheme.includes('Minimal SPIFFS')) upsertKey('board_build.partitions', 'min_spiffs.csv');
+        else if (partScheme.includes('No OTA')) upsertKey('board_build.partitions', 'no_ota.csv');
+        else if (partScheme.includes('Huge APP')) upsertKey('board_build.partitions', 'huge_app.csv');
+        else if (partScheme.includes('8MB')) upsertKey('board_build.partitions', 'default_8MB.csv');
+        else if (partScheme.includes('16MB')) upsertKey('board_build.partitions', 'default_16MB.csv');
+        else if (partScheme.includes('Default 4MB')) upsertKey('board_build.partitions', 'default.csv');
+
+        const jtagMap = {
+          'Built-in USB JTAG': 'esp-builtin',
+          'ESP-Prog': 'esp-prog',
+          'FT2232H': 'ft2232h',
+          'J-Link': 'jlink',
+        };
+        if (boardConfig.jtagAdapter && jtagMap[boardConfig.jtagAdapter]) {
+          upsertKey('debug_tool', jtagMap[boardConfig.jtagAdapter]);
+        } else if (boardConfig.jtagAdapter === 'Disabled') {
+          removeKey('debug_tool');
+        }
+      }
+
+      if (boardConfig.optimizeForDebugging === true) {
+        upsertKey('build_type', 'debug');
+      } else if (boardConfig.optimizeForDebugging === false) {
+        removeKey('build_type');
+      }
+
+      const debugFlagPattern = /^\s*(?:-Og|-g3)\s*$/;
+      if (boardConfig.optimizeForDebugging === true || boardConfig.optimizeForDebugging === false) {
+        const flagsBlockRe = /^(\s*build_flags\s*=[^\r\n]*(?:\r?\n[ \t]+[^\r\n]*)*)/m;
+        const optFlags = boardConfig.optimizeForDebugging ? ['-Og', '-g3'] : [];
+        if (flagsBlockRe.test(section)) {
+          section = section.replace(flagsBlockRe, (block) => {
+            const lines = block.split(/\r?\n/);
+            const header = lines[0];
+            const kept = lines.slice(1).filter((line) => !debugFlagPattern.test(line));
+            const combined = [...kept, ...optFlags.map((flag) => `    ${flag}`)];
+            return combined.length > 0 ? `${header}\n${combined.join('\n')}` : header;
+          });
+        } else if (optFlags.length > 0) {
+          section = `${section.trimEnd()}\nbuild_flags =\n${optFlags.map((flag) => `    ${flag}`).join('\n')}`;
+        }
+      }
+
+      if (profile.platform === 'espressif32') {
+
+        // Update managed ESP32 compile flags inside build_flags cleanly
+        const debugLevelMap = { None: 0, Error: 1, Warn: 2, Info: 3, Debug: 4, Verbose: 5 };
+        const managedFlags = [];
+        if (boardConfig.coreDebugLevel && boardConfig.coreDebugLevel in debugLevelMap) {
+          managedFlags.push(`-DCORE_DEBUG_LEVEL=${debugLevelMap[boardConfig.coreDebugLevel]}`);
+        }
+        if (boardConfig.arduinoRunsOn) {
+          managedFlags.push(`-DARDUINO_RUNNING_CORE=${boardConfig.arduinoRunsOn === 'Core 0' ? 0 : 1}`);
+        }
+        if (boardConfig.eventsRunOn) {
+          managedFlags.push(`-DARDUINO_EVENT_RUNNING_CORE=${boardConfig.eventsRunOn === 'Core 0' ? 0 : 1}`);
+        }
+        if (boardConfig.psram && boardConfig.psram !== 'Disabled') {
+          managedFlags.push('-DBOARD_HAS_PSRAM');
+        }
+        if (boardConfig.zigbeeMode === 'Zigbee ED (End Device)') {
+          managedFlags.push('-DZIGBEE_MODE_ED');
+        } else if (boardConfig.zigbeeMode === 'Zigbee ZCZR (Coordinator/Router)') {
+          managedFlags.push('-DZIGBEE_MODE_ZCZR');
+        }
+
+        if (managedFlags.length > 0 || boardConfig.psram === 'Disabled' || boardConfig.zigbeeMode === 'Disabled') {
+          const flagsBlockRe = /^(\s*build_flags\s*=[^\r\n]*(?:\r?\n[ \t]+[^\r\n]*)*)/m;
+          const managedFlagPattern = /^\s*-D(?:CORE_DEBUG_LEVEL|ARDUINO_RUNNING_CORE|ARDUINO_EVENT_RUNNING_CORE|BOARD_HAS_PSRAM|ZIGBEE_MODE_ED|ZIGBEE_MODE_ZCZR)(?:=[^\s]*)?\s*$/;
+          if (flagsBlockRe.test(section)) {
+            section = section.replace(flagsBlockRe, (block) => {
+              const lines = block.split(/\r?\n/);
+              const header = lines[0];
+              const kept = lines.slice(1).filter((line) => !managedFlagPattern.test(line));
+              const combined = [...kept, ...managedFlags.map((flag) => `    ${flag}`)];
+              return combined.length > 0 ? `${header}\n${combined.join('\n')}` : header;
+            });
+          } else if (managedFlags.length > 0) {
+            section = `${section.trimEnd()}\nbuild_flags =\n${managedFlags.map((flag) => `    ${flag}`).join('\n')}`;
+          }
+        }
+      }
+      return section;
+    };
+
+    if (existingMatch) {
+      ini = ini.replace(envSectionRegex, applyBoardToolsOptions(existingMatch[1]));
     } else {
-      ini = ini.trimEnd() + '\n\n' + [
+      const createdSection = [
         envHeader,
         `platform = ${profile.platform}`,
         `board = ${profile.board}`,
         `framework = ${profile.framework}`,
-        `upload_speed = ${profile.uploadSpeed}`,
+        `upload_speed = ${Number(boardConfig.uploadSpeed) || profile.uploadSpeed}`,
         `monitor_speed = ${profile.monitorSpeed}`,
         'build_flags =',
         '    -std=gnu++17',
         '    -Iinclude',
         '    -Isrc',
-      ].join('\n') + '\n';
+      ].join('\n');
+      ini = `${ini.trimEnd()}\n\n${applyBoardToolsOptions(createdSection)}\n`;
     }
 
     fs.writeFileSync(iniPath, ini, 'utf8');
@@ -814,7 +956,7 @@ ipcMain.handle('project:setBoard', async (event, boardConfig) => {
 
 ipcMain.handle('project:build', async (event, env) => {
   const startedAt = Date.now();
-  const selectedEnv = env || 'esp32dev';
+  const selectedEnv = resolveWorkspaceEnvironment(env);
   const sendProgress = (pct, stage) => {
     if (mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.webContents.send('project:build-progress', { pct, stage });
@@ -867,7 +1009,17 @@ ipcMain.handle('project:build', async (event, env) => {
   }
 });
 
-ipcMain.handle('project:upload', async (event, { env, port, uploadSpeed } = {}) => {
+ipcMain.handle('project:upload', async (event, {
+  env,
+  port,
+  uploadSpeed,
+  flashMode,
+  flashFreq,
+  flashSize,
+  eraseAllFlash,
+  useProgrammer,
+  programmer,
+} = {}) => {
   const sendProgress = (pct, stage) => {
     if (mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.webContents.send('project:build-progress', { pct, stage });
@@ -902,8 +1054,8 @@ ipcMain.handle('project:upload', async (event, { env, port, uploadSpeed } = {}) 
       }
     }
 
-    const selectedEnv = env || 'esp32dev';
-    if (TurboEngine.isSupported(currentWorkspacePath, selectedEnv)) {
+    const selectedEnv = resolveWorkspaceEnvironment(env);
+    if (!useProgrammer && TurboEngine.isSupported(currentWorkspacePath, selectedEnv)) {
       const engine = new TurboEngine(currentWorkspacePath, selectedEnv);
       const turboBin = path.join(engine.turboDir, 'firmware.bin');
       const pioBin = path.join(engine.buildDir, 'firmware.bin');
@@ -916,6 +1068,10 @@ ipcMain.handle('project:upload', async (event, { env, port, uploadSpeed } = {}) 
           await engine.upload({
             port: uploadPort,
             speed: uploadSpeed,
+            flashMode,
+            flashFreq,
+            flashSize,
+            eraseAllFlash: Boolean(eraseAllFlash),
             onLog: sendBuildLog,
             onProgress: sendProgress,
             onProcess: (p) => { activeUploadProc = p; },
@@ -933,9 +1089,20 @@ ipcMain.handle('project:upload', async (event, { env, port, uploadSpeed } = {}) 
       }
     }
 
-    sendProgress(10, `Uploading with PlatformIO${uploadPort ? ` (${uploadPort})` : ''}...`);
-    sendBuildLog(`[Turbo IDE] Uploading ${selectedEnv}${uploadPort ? ` to ${uploadPort}` : ''} with PlatformIO...`);
-    const args = ['run', '-e', selectedEnv, '-t', 'upload'];
+    if (eraseAllFlash) {
+      sendProgress(8, `Erasing all flash memory${uploadPort ? ` on ${uploadPort}` : ''}...`);
+      sendBuildLog('[Turbo IDE] Erase All Flash Before Upload enabled — erasing flash...');
+      const eraseArgs = ['run', '-e', selectedEnv, '-t', 'erase'];
+      if (uploadPort) eraseArgs.push('--upload-port', uploadPort);
+      await runPlatformIO(eraseArgs, { onProgress: sendProgress, inactivityTimeoutMs: 45000 });
+    }
+
+    sendProgress(10, `${useProgrammer ? 'Programming via external programmer' : 'Uploading with PlatformIO'}${uploadPort ? ` (${uploadPort})` : ''}...`);
+    sendBuildLog(`[Turbo IDE] ${useProgrammer ? 'Programming' : 'Uploading'} ${selectedEnv}${uploadPort ? ` to ${uploadPort}` : ''} with PlatformIO...`);
+    const args = ['run', '-e', selectedEnv, '-t', useProgrammer ? 'program' : 'upload'];
+    if (useProgrammer && programmer) {
+      args.push('--upload-protocol', programmer);
+    }
     if (uploadPort) args.push('--upload-port', uploadPort);
     await runPlatformIO(args, { onProgress: sendProgress, inactivityTimeoutMs: 45000, trackUpload: true });
     if (TurboEngine.isSupported(currentWorkspacePath, selectedEnv)) {
@@ -972,6 +1139,373 @@ ipcMain.handle('project:clean', async () => {
     const engine = new TurboEngine(currentWorkspacePath);
     const turboResult = await engine.clean();
     return { ...turboResult, env: cleanedEnv };
+  } catch (err) {
+    return { success: false, error: err.message };
+  }
+});
+
+ipcMain.handle('project:archiveSketch', async () => {
+  try {
+    if (!hasActiveWorkspace || !currentWorkspacePath || !fs.existsSync(currentWorkspacePath)) {
+      return { success: false, error: 'Open or create a project folder before archiving.' };
+    }
+    const baseName = path.basename(currentWorkspacePath) || 'sketch';
+    const stamp = new Date().toISOString().replace(/[:T]/g, '-').slice(0, 16);
+    const saveResult = await dialog.showSaveDialog(mainWindow, {
+      title: 'Archive Sketch Snapshot',
+      defaultPath: path.join(path.dirname(currentWorkspacePath), `${baseName}-${stamp}.zip`),
+      filters: [{ name: 'ZIP Archive (*.zip)', extensions: ['zip'] }],
+    });
+    if (saveResult.canceled || !saveResult.filePath) {
+      return { canceled: true };
+    }
+
+    const entries = fs
+      .readdirSync(currentWorkspacePath)
+      .filter((name) => !['.pio', '.turbo-build', 'node_modules', '.git'].includes(name))
+      .map((name) => path.join(currentWorkspacePath, name));
+    if (entries.length === 0) {
+      return { success: false, error: 'No source files found in workspace to archive.' };
+    }
+
+    if (fs.existsSync(saveResult.filePath)) {
+      fs.rmSync(saveResult.filePath, { force: true });
+    }
+    const psPaths = entries.map((p) => `'${p.replace(/'/g, "''")}'`).join(', ');
+    const dest = saveResult.filePath.replace(/'/g, "''");
+    await execFileAsync(
+      'powershell.exe',
+      ['-NoProfile', '-Command', `Compress-Archive -Path ${psPaths} -DestinationPath '${dest}' -Force`],
+      { windowsHide: true }
+    );
+    shell.showItemInFolder(saveResult.filePath);
+    return { success: true, path: saveResult.filePath };
+  } catch (err) {
+    return { success: false, error: err.message };
+  }
+});
+
+ipcMain.handle('serial:boardInfo', async (event, port) => {
+  try {
+    const ports = await SerialService.listPorts();
+    const target =
+      ports.find((p) => p.port === port) ||
+      ports.find((p) => !SerialService.isBluetoothPort(p)) ||
+      ports[0];
+    if (!target) {
+      return { success: false, error: 'No serial port connected to inspect.' };
+    }
+
+    const info = {
+      success: true,
+      port: target.port,
+      description: target.description || 'USB Serial Device',
+      manufacturer: target.manufacturer || 'Unknown',
+      vendorId: target.vendorId || '',
+      productId: target.productId || '',
+      chip: '',
+      mac: '',
+      flashSize: '',
+    };
+
+    // Query esptool chip/flash metadata when port is not locked by Serial Monitor
+    const pioHome = path.join(process.env.USERPROFILE || require('os').homedir(), '.platformio');
+    const esptoolExe = path.join(pioHome, 'penv', 'Scripts', process.platform === 'win32' ? 'esptool.exe' : 'esptool');
+    const portBusyInMonitor = SerialService.isActive() && SerialService.getActivePort() === target.port;
+    if (portBusyInMonitor) {
+      info.note = 'Disconnect Serial Monitor temporarily to probe ESP32 Chip ID & MAC.';
+    } else if (fs.existsSync(esptoolExe)) {
+      try {
+        const { stdout } = await execFileAsync(esptoolExe, ['--port', target.port, 'flash_id'], {
+          timeout: 6500,
+          windowsHide: true,
+        });
+        const chipMatch = stdout.match(/Detecting chip type\.\.\.\s*([^\r\n]+)|Chip is\s+([^\r\n]+)/i);
+        const macMatch = stdout.match(/MAC:\s*([0-9a-f:]{17})/i);
+        const flashMatch = stdout.match(/Detected flash size:\s*([^\r\n]+)/i);
+        if (chipMatch) info.chip = (chipMatch[2] || chipMatch[1] || '').trim();
+        if (macMatch) info.mac = macMatch[1].trim();
+        if (flashMatch) info.flashSize = flashMatch[1].trim();
+      } catch {
+        // Fallback cleanly to USB descriptor info when non-ESP32 or bootloader isn't triggered
+      }
+    }
+
+    return info;
+  } catch (err) {
+    return { success: false, error: err.message };
+  }
+});
+
+ipcMain.handle('project:uploadSslCert', async () => {
+  try {
+    if (!hasActiveWorkspace || !currentWorkspacePath || !fs.existsSync(currentWorkspacePath)) {
+      return { success: false, error: 'Open or create a project folder before adding SSL root certificates.' };
+    }
+    const picked = await dialog.showOpenDialog(mainWindow, {
+      title: 'Select Root Certificate (.pem / .crt / .cer)',
+      properties: ['openFile'],
+      filters: [{ name: 'TLS/SSL Certificates', extensions: ['pem', 'crt', 'cer', 'der'] }],
+    });
+    if (picked.canceled || picked.filePaths.length === 0) {
+      return { canceled: true };
+    }
+    const src = picked.filePaths[0];
+    const certsDir = path.join(currentWorkspacePath, 'data', 'certs');
+    fs.mkdirSync(certsDir, { recursive: true });
+    const dest = path.join(certsDir, path.basename(src));
+    fs.copyFileSync(src, dest);
+    return { success: true, targetPath: dest };
+  } catch (err) {
+    return { success: false, error: err.message };
+  }
+});
+
+ipcMain.handle('project:burnBootloader', async (event, { env, port, protocol, baudRate } = {}) => {
+  try {
+    if (!hasActiveWorkspace || !currentWorkspacePath || !fs.existsSync(currentWorkspacePath)) {
+      return { success: false, error: 'Open or create a project folder before burning the bootloader.' };
+    }
+    const selectedEnv = resolveWorkspaceEnvironment(env);
+
+    let targetPort = port || '';
+    if (!targetPort) {
+      const ports = await SerialService.listPorts();
+      const usablePorts = (ports || []).filter((p) => !SerialService.isBluetoothPort(p));
+      if (usablePorts.length > 0) targetPort = usablePorts[0].path;
+    }
+
+    const activeSerialPort = SerialService.getActivePort();
+    if (SerialService.isActive() && activeSerialPort && (!targetPort || activeSerialPort.toUpperCase() === targetPort.toUpperCase())) {
+      if (!targetPort) targetPort = activeSerialPort;
+      sendBuildLog(`[Turbo IDE] Released Serial Monitor on ${activeSerialPort} before bootloader programming...`);
+      await SerialService.disconnectAsync();
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('serial:status', { connected: false, port: activeSerialPort });
+      }
+    }
+
+    const iniPath = path.join(currentWorkspacePath, 'platformio.ini');
+    const iniText = fs.existsSync(iniPath) ? fs.readFileSync(iniPath, 'utf8') : '';
+    const profile = InoConverter?.BOARD_PROFILES?.[selectedEnv];
+    const isEsp32 =
+      selectedEnv.toLowerCase().includes('esp32') ||
+      profile?.platform === 'espressif32' ||
+      /^\s*platform\s*=\s*espressif32/im.test(iniText);
+
+    if (!isEsp32) {
+      const args = ['run', '-e', selectedEnv, '-t', 'bootloader'];
+      if (targetPort) args.push('--upload-port', targetPort);
+      if (protocol) args.push('--upload-protocol', protocol);
+      sendBuildLog(`[Turbo IDE] Burning bootloader for ${selectedEnv}${targetPort ? ` on ${targetPort}` : ''}...`);
+      await runPlatformIO(args, { inactivityTimeoutMs: 45000 });
+      sendBuildLog(`[Turbo IDE] Bootloader programming finished for ${selectedEnv}.`);
+      return { success: true, port: targetPort, env: selectedEnv };
+    }
+
+    if (!targetPort) {
+      return { success: false, error: 'No ESP32 serial port detected. Connect your board or select a COM port first.' };
+    }
+
+    const engine = new TurboEngine(currentWorkspacePath, selectedEnv);
+    engine._ensureCachedFile('bootloader.bin');
+    engine._ensureCachedFile('partitions.bin');
+
+    const bootloaderPath = path.join(engine.buildDir, 'bootloader.bin');
+    const partitionsPath = path.join(engine.buildDir, 'partitions.bin');
+    let bootApp0Path = engine._resolveBootApp0();
+
+    if (!fs.existsSync(bootloaderPath) || !fs.existsSync(partitionsPath)) {
+      sendBuildLog(`[Turbo IDE] Building bootloader & partition images for ${selectedEnv}...`);
+      await runPlatformIO(['run', '-e', selectedEnv], { inactivityTimeoutMs: 60000 });
+      if (TurboEngine.isSupported(currentWorkspacePath, selectedEnv)) {
+        engine.seedGlobalCacheFromBuild();
+      }
+      bootApp0Path = engine._resolveBootApp0();
+    }
+
+    if (!fs.existsSync(bootloaderPath)) {
+      return { success: false, error: `bootloader.bin not found in ${engine.buildDir}.` };
+    }
+
+    const envAndIni = `${selectedEnv}\n${iniText}`.toLowerCase();
+    let chip = 'esp32';
+    if (/esp32[-_]?s3/.test(envAndIni)) chip = 'esp32s3';
+    else if (/esp32[-_]?s2/.test(envAndIni)) chip = 'esp32s2';
+    else if (/esp32[-_]?c3/.test(envAndIni)) chip = 'esp32c3';
+    else if (/esp32[-_]?c6/.test(envAndIni)) chip = 'esp32c6';
+    else if (/esp32[-_]?h2/.test(envAndIni)) chip = 'esp32h2';
+    const bootloaderOffset = ['esp32s3', 'esp32c3', 'esp32c6', 'esp32h2'].includes(chip) ? '0x0' : '0x1000';
+
+    const modeMatch = iniText.match(/^\s*board_build\.flash_mode\s*=\s*(\w+)/m);
+    const freqMatch = iniText.match(/^\s*board_build\.f_flash\s*=\s*(\d+)/m);
+    const flashMode = modeMatch ? modeMatch[1].toLowerCase() : 'dio';
+    const flashFreq = freqMatch && parseInt(freqMatch[1], 10) >= 80000000 ? '80m' : '40m';
+    const flashSpeed = Number(baudRate) || engine._resolveUploadSpeed(460800) || 460800;
+
+    const useModuleEsptool = fs.existsSync(engine.esptoolExe) && fs.existsSync(engine.pythonExe);
+    const useNativeEsptool = fs.existsSync(engine.esptoolExe);
+    const isV5 = useModuleEsptool || useNativeEsptool;
+
+    const flashSegments = [bootloaderOffset, bootloaderPath];
+    if (fs.existsSync(partitionsPath)) {
+      flashSegments.push('0x8000', partitionsPath);
+    }
+    if (bootApp0Path && fs.existsSync(bootApp0Path)) {
+      flashSegments.push('0xe000', bootApp0Path);
+    }
+
+    const baseArgs = [
+      '--chip', chip,
+      '--port', targetPort,
+      '--baud', String(flashSpeed),
+      '--before', isV5 ? 'default-reset' : 'default_reset',
+      '--after', isV5 ? 'hard-reset' : 'hard_reset',
+      isV5 ? 'write-flash' : 'write_flash',
+      '-z',
+      '-fm', flashMode,
+      '-ff', flashFreq,
+      ...flashSegments,
+    ];
+
+    let cmd = engine.pythonExe;
+    let cmdArgs = [engine.esptoolPy, ...baseArgs];
+    if (useModuleEsptool) {
+      cmd = engine.pythonExe;
+      cmdArgs = ['-u', '-m', 'esptool', ...baseArgs];
+    } else if (useNativeEsptool) {
+      cmd = engine.esptoolExe;
+      cmdArgs = baseArgs;
+    }
+
+    if (!fs.existsSync(cmd) || (!useNativeEsptool && !useModuleEsptool && !fs.existsSync(engine.esptoolPy))) {
+      return { success: false, error: 'esptool executable not found in PlatformIO toolchain packages.' };
+    }
+
+    sendBuildLog(`[Turbo IDE] Flashing ${chip.toUpperCase()} bootloader & partition table to ${targetPort} @ ${flashSpeed} baud...`);
+    const { stdout, stderr } = await execFileAsync(cmd, cmdArgs, {
+      cwd: currentWorkspacePath,
+      windowsHide: true,
+      env: { ...process.env, PYTHONUNBUFFERED: '1' },
+    });
+    for (const line of `${stdout || ''}\n${stderr || ''}`.split(/\r?\n/)) {
+      if (line.trim()) sendBuildLog(line);
+    }
+    sendBuildLog(`[Turbo IDE] Bootloader programming finished for ${selectedEnv} on ${targetPort}.`);
+    return { success: true, port: targetPort, env: selectedEnv, chip };
+  } catch (err) {
+    const details = [err?.message, err?.stderr, err?.stdout].filter(Boolean).join('\n').trim();
+    sendBuildLog(`[BOOTLOADER ERROR] ${details || 'Bootloader programming failed'}`);
+    return { success: false, error: err?.message || 'Bootloader programming failed' };
+  }
+});
+
+ipcMain.handle('project:exportBinary', async (event, env) => {
+  try {
+    if (!hasActiveWorkspace || !currentWorkspacePath || !fs.existsSync(currentWorkspacePath)) {
+      return { success: false, error: 'Open or create a project folder before exporting binaries.' };
+    }
+    const selectedEnv = resolveWorkspaceEnvironment(env);
+    const candidateDirs = [
+      path.join(currentWorkspacePath, '.pio', 'turbo'),
+      path.join(currentWorkspacePath, '.pio', 'build', selectedEnv),
+    ];
+    const artifactNames = ['firmware.bin', 'firmware.elf', 'bootloader.bin', 'partitions.bin'];
+    const foundFiles = [];
+
+    for (const name of artifactNames) {
+      for (const dir of candidateDirs) {
+        const candidate = path.join(dir, name);
+        if (fs.existsSync(candidate)) {
+          foundFiles.push({ name, src: candidate });
+          break;
+        }
+      }
+    }
+
+    if (foundFiles.length === 0) {
+      return { success: false, error: `No compiled binaries found for "${selectedEnv}". Verify / Compile first.` };
+    }
+
+    const picked = await dialog.showOpenDialog(mainWindow, {
+      title: 'Select Destination Folder for Exported Binaries',
+      defaultPath: currentWorkspacePath,
+      properties: ['openDirectory', 'createDirectory'],
+    });
+    if (picked.canceled || picked.filePaths.length === 0) {
+      return { canceled: true };
+    }
+
+    const exportDir = picked.filePaths[0];
+    const projectPrefix = (path.basename(currentWorkspacePath) || 'firmware').replace(/[^a-zA-Z0-9._-]/g, '_');
+    const exported = [];
+    for (const item of foundFiles) {
+      const destName = item.name.startsWith('firmware.')
+        ? `${projectPrefix}-${selectedEnv}-${item.name}`
+        : `${selectedEnv}-${item.name}`;
+      const dest = path.join(exportDir, destName);
+      fs.copyFileSync(item.src, dest);
+      exported.push(dest);
+    }
+
+    if (exported[0]) {
+      shell.showItemInFolder(exported[0]);
+    }
+    return { success: true, exportDir, files: exported };
+  } catch (err) {
+    return { success: false, error: err.message };
+  }
+});
+
+ipcMain.handle('project:showFolder', async () => {
+  try {
+    if (!hasActiveWorkspace || !currentWorkspacePath || !fs.existsSync(currentWorkspacePath)) {
+      return { success: false, error: 'Open or create a project folder first.' };
+    }
+    const errMsg = await shell.openPath(currentWorkspacePath);
+    if (errMsg) return { success: false, error: errMsg };
+    return { success: true, path: currentWorkspacePath };
+  } catch (err) {
+    return { success: false, error: err.message };
+  }
+});
+
+ipcMain.handle('project:addFile', async () => {
+  try {
+    if (!hasActiveWorkspace || !currentWorkspacePath || !fs.existsSync(currentWorkspacePath)) {
+      return { success: false, error: 'Open or create a project folder before adding files.' };
+    }
+    const picked = await dialog.showOpenDialog(mainWindow, {
+      title: 'Add Existing Source, Header, or Data File to Project',
+      properties: ['openFile'],
+      filters: [
+        { name: 'Firmware & Project Files', extensions: ['cpp', 'c', 'h', 'hpp', 'ino', 'S', 'json', 'txt', 'md'] },
+        { name: 'All Files', extensions: ['*'] },
+      ],
+    });
+    if (picked.canceled || picked.filePaths.length === 0) {
+      return { canceled: true };
+    }
+
+    const src = picked.filePaths[0];
+    const fileName = path.basename(src);
+    const ext = path.extname(fileName).toLowerCase();
+    const targetFolder = ['.h', '.hpp'].includes(ext)
+      ? 'include'
+      : ['.c', '.cpp', '.cc', '.cxx', '.ino', '.s'].includes(ext)
+        ? 'src'
+        : 'data';
+    const destDir = path.join(currentWorkspacePath, targetFolder);
+    fs.mkdirSync(destDir, { recursive: true });
+    const dest = path.join(destDir, fileName);
+    if (path.resolve(src) !== path.resolve(dest)) {
+      fs.copyFileSync(src, dest);
+    }
+    return {
+      success: true,
+      relativePath: `${targetFolder}/${fileName}`,
+      fileName,
+    };
   } catch (err) {
     return { success: false, error: err.message };
   }

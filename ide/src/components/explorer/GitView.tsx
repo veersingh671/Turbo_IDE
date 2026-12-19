@@ -994,7 +994,7 @@ export const GitView: React.FC = () => {
                 onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = 'var(--bg-hover)')}
                 onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = 'transparent')}
               >
-                <GitPullRequest size={12} color="#73C991" />
+                <GitPullRequest size={12} color="var(--success)" />
                 <span>Pull Requests</span>
               </div>
               <div
@@ -1003,7 +1003,7 @@ export const GitView: React.FC = () => {
                 onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = 'var(--bg-hover)')}
                 onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = 'transparent')}
               >
-                <CircleDot size={12} color="#EAB308" />
+                <CircleDot size={12} color="var(--warning)" />
                 <span>GitHub Actions (CI/CD)</span>
               </div>
               <div
@@ -1151,12 +1151,12 @@ const FileRow: React.FC<{
   const getStatusColor = (status: string) => {
     switch (status) {
       case 'M':
-        return '#E2C08D'; // Yellow/Orange
+        return 'var(--warning)';
       case 'A':
       case 'U':
-        return '#73C991'; // Green
+        return 'var(--success)';
       case 'D':
-        return '#F14C4C'; // Red
+        return 'var(--error)';
       default:
         return 'var(--text-secondary)';
     }

@@ -5,6 +5,8 @@ import { useDeviceStore } from './deviceStore';
 import { useEditorStore } from './editorStore';
 import { useSettingsStore } from './settingsStore';
 import { useAppStore } from './appStore';
+import { usePanelStore } from './panelStore';
+import { DEFAULT_ESP32_TOOL_OPTIONS } from '../constants/esp32Tools';
 import { explainBuildFailure, parseBuildProblems } from '../utils/buildFailureExplainer';
 
 interface ProjectStore {
@@ -19,8 +21,12 @@ interface ProjectStore {
   closeWorkspace: () => Promise<void>;
   loadDirectoryChildren: (dirPath: string) => Promise<void>;
   setBoardConfig: (config: Partial<BoardConfig>) => void;
+  restoreBoardForPort: (port: string) => BoardConfig | null;
+  selectPortWithBoardRestore: (port: string) => { port: string; restoredBoard: string | null };
+  getRememberedBoardForPort: (port: string) => BoardConfig | null;
+  clearBoardSelection: () => void;
   startBuild: () => Promise<void>;
-  startUpload: () => Promise<void>;
+  startUpload: (options?: { useProgrammer?: boolean }) => Promise<void>;
   cleanBuild: () => Promise<void>;
   openProjectFolder: () => Promise<any>;
   createNewProject: (params: { name: string; board: string; framework: string; template?: string; location?: string }) => Promise<any>;
@@ -53,14 +59,87 @@ interface ProjectStore {
 }
 
 const DEFAULT_BOARD_CONFIG: BoardConfig = {
-  board: 'ESP32 Dev Module',
-  platform: 'Espressif 32',
-  framework: 'Arduino',
-  environment: 'esp32dev',
+  board: '',
+  platform: '',
+  framework: '',
+  environment: '',
   uploadProtocol: 'esptool',
   uploadSpeed: 921600,
   port: '',
+  ...DEFAULT_ESP32_TOOL_OPTIONS,
 };
+
+const PORT_BOARD_PROFILES_KEY = 'ide-port-board-profiles';
+
+interface PortBoardProfile {
+  board: string;
+  platform: string;
+  framework: string;
+  environment: string;
+  uploadProtocol: string;
+  uploadSpeed: number;
+  cpuFreq?: string;
+  coreDebugLevel?: string;
+  eventsRunOn?: string;
+  arduinoRunsOn?: string;
+  flashFreq?: string;
+  flashMode?: string;
+  flashSize?: string;
+  eraseAllFlash?: 'Disabled' | 'Enabled';
+  partitionScheme?: string;
+  psram?: string;
+  jtagAdapter?: string;
+  zigbeeMode?: string;
+  optimizeForDebugging?: boolean;
+}
+
+function readPortBoardProfiles(): Record<string, PortBoardProfile> {
+  try {
+    const raw = localStorage.getItem(PORT_BOARD_PROFILES_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function isBluetoothPortName(portName: string): boolean {
+  const entry = useDeviceStore.getState().availablePorts.find((p) => p.port === portName);
+  return Boolean(entry && /bluetooth|bthmodem/i.test(`${entry.description || ''} ${entry.manufacturer || ''}`));
+}
+
+function savePortBoardProfile(portName: string, config: BoardConfig): void {
+  const trimmedPort = portName.trim();
+  if (!trimmedPort || !config.board || isBluetoothPortName(trimmedPort)) return;
+  try {
+    const profiles = readPortBoardProfiles();
+    profiles[trimmedPort] = {
+      board: config.board,
+      platform: config.platform,
+      framework: config.framework,
+      environment: config.environment,
+      uploadProtocol: config.uploadProtocol,
+      uploadSpeed: config.uploadSpeed,
+      cpuFreq: config.cpuFreq,
+      coreDebugLevel: config.coreDebugLevel,
+      eventsRunOn: config.eventsRunOn,
+      arduinoRunsOn: config.arduinoRunsOn,
+      flashFreq: config.flashFreq,
+      flashMode: config.flashMode,
+      flashSize: config.flashSize,
+      eraseAllFlash: config.eraseAllFlash,
+      partitionScheme: config.partitionScheme,
+      psram: config.psram,
+      jtagAdapter: config.jtagAdapter,
+      zigbeeMode: config.zigbeeMode,
+      optimizeForDebugging: config.optimizeForDebugging,
+    };
+    localStorage.setItem(PORT_BOARD_PROFILES_KEY, JSON.stringify(profiles));
+  } catch {
+    // Ignore storage failures cleanly
+  }
+}
 
 const DEFAULT_LIBRARIES: LibraryItem[] = [
   {
@@ -200,7 +279,15 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
     }
     useEditorStore.getState().closeAllFiles();
     useAppStore.getState().setSidebarVisible(false);
-    set({ projectPath: '', projectName: 'Welcome', fileTree: [] });
+    set({
+      projectPath: '',
+      projectName: 'Welcome',
+      fileTree: [],
+      boardConfig: {
+        ...DEFAULT_BOARD_CONFIG,
+        uploadSpeed: useSettingsStore.getState().defaultUploadSpeed || 921600,
+      },
+    });
   },
 
   loadDirectoryChildren: async (dirPath: string) => {
@@ -222,13 +309,100 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
     set((state) => {
       const nextConfig = { ...state.boardConfig, ...config };
       const ide = (window as any).ideBackend;
-      if (ide?.setBoardConfig && config.environment) {
+      const shouldSyncIni = Boolean(
+        nextConfig.environment &&
+          (config.board ||
+            config.environment ||
+            config.uploadSpeed !== undefined ||
+            config.uploadProtocol !== undefined ||
+            config.cpuFreq !== undefined ||
+            config.coreDebugLevel !== undefined ||
+            config.eventsRunOn !== undefined ||
+            config.arduinoRunsOn !== undefined ||
+            config.flashFreq !== undefined ||
+            config.flashMode !== undefined ||
+            config.flashSize !== undefined ||
+            config.partitionScheme !== undefined ||
+            config.psram !== undefined ||
+            config.jtagAdapter !== undefined ||
+            config.zigbeeMode !== undefined ||
+            config.optimizeForDebugging !== undefined)
+      );
+      if (ide?.setBoardConfig && shouldSyncIni) {
         void ide.setBoardConfig(nextConfig).catch?.((error: unknown) => {
           console.warn('Failed to update PlatformIO board configuration:', error);
         });
       }
+      const effectivePort = nextConfig.port || useDeviceStore.getState().connection.port;
+      if (effectivePort && nextConfig.board && Object.keys(config).some((k) => k !== 'port' || Boolean(config.port))) {
+        savePortBoardProfile(effectivePort, nextConfig);
+      }
       return { boardConfig: nextConfig };
     }),
+
+  getRememberedBoardForPort: (portName: string) => {
+    const trimmedPort = portName.trim();
+    if (!trimmedPort || isBluetoothPortName(trimmedPort)) return null;
+    const saved = readPortBoardProfiles()[trimmedPort];
+    if (!saved?.board) return null;
+    return {
+      ...DEFAULT_ESP32_TOOL_OPTIONS,
+      board: saved.board,
+      platform: saved.platform,
+      framework: saved.framework,
+      environment: saved.environment,
+      uploadProtocol: saved.uploadProtocol || 'esptool',
+      uploadSpeed: saved.uploadSpeed || useSettingsStore.getState().defaultUploadSpeed || 921600,
+      port: trimmedPort,
+      ...(saved.cpuFreq ? { cpuFreq: saved.cpuFreq } : {}),
+      ...(saved.coreDebugLevel ? { coreDebugLevel: saved.coreDebugLevel } : {}),
+      ...(saved.eventsRunOn ? { eventsRunOn: saved.eventsRunOn } : {}),
+      ...(saved.arduinoRunsOn ? { arduinoRunsOn: saved.arduinoRunsOn } : {}),
+      ...(saved.flashFreq ? { flashFreq: saved.flashFreq } : {}),
+      ...(saved.flashMode ? { flashMode: saved.flashMode } : {}),
+      ...(saved.flashSize ? { flashSize: saved.flashSize } : {}),
+      ...(saved.eraseAllFlash ? { eraseAllFlash: saved.eraseAllFlash } : {}),
+      ...(saved.partitionScheme ? { partitionScheme: saved.partitionScheme } : {}),
+      ...(saved.psram ? { psram: saved.psram } : {}),
+      ...(saved.jtagAdapter ? { jtagAdapter: saved.jtagAdapter } : {}),
+      ...(saved.zigbeeMode ? { zigbeeMode: saved.zigbeeMode } : {}),
+      ...(typeof saved.optimizeForDebugging === 'boolean'
+        ? { optimizeForDebugging: saved.optimizeForDebugging }
+        : {}),
+    };
+  },
+
+  restoreBoardForPort: (portName: string) => {
+    const nextConfig = get().getRememberedBoardForPort(portName);
+    if (!nextConfig) return null;
+    set({ boardConfig: nextConfig });
+    const ide = (window as any).ideBackend;
+    if (ide?.setBoardConfig && nextConfig.environment) {
+      void ide.setBoardConfig(nextConfig).catch?.(() => {});
+    }
+    return nextConfig;
+  },
+
+  selectPortWithBoardRestore: (portName: string) => {
+    useDeviceStore.getState().setPort(portName);
+    const currentBoard = get().boardConfig;
+    const shouldRestore = !currentBoard.board || currentBoard.port !== portName;
+    const restored = shouldRestore ? get().restoreBoardForPort(portName) : null;
+    if (restored) {
+      return { port: portName, restoredBoard: restored.board };
+    }
+    get().setBoardConfig({ port: portName });
+    return { port: portName, restoredBoard: null };
+  },
+
+  clearBoardSelection: () =>
+    set((state) => ({
+      boardConfig: {
+        ...DEFAULT_BOARD_CONFIG,
+        uploadSpeed: useSettingsStore.getState().defaultUploadSpeed || state.boardConfig.uploadSpeed || 921600,
+        port: state.boardConfig.port,
+      },
+    })),
 
   loadFileTree: async () => {
     const ide = (window as any).ideBackend;
@@ -269,6 +443,7 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
         if (res.board) {
           set((state) => ({
             boardConfig: {
+              ...DEFAULT_ESP32_TOOL_OPTIONS,
               ...state.boardConfig,
               board: res.board,
               environment: res.environment || 'esp32dev',
@@ -283,6 +458,10 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
   },
 
   startBuild: async () => {
+    if (useSettingsStore.getState().autoOpenBuildMonitor) {
+      usePanelStore.getState().setActiveTab('build');
+      useAppStore.getState().setBottomPanelVisible(true);
+    }
     if (useSettingsStore.getState().saveBeforeBuild) {
       await useEditorStore.getState().saveAll();
     }
@@ -398,9 +577,14 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
     }
   },
 
-  startUpload: async () => {
+  startUpload: async (options) => {
     const activeStatus = get().buildProgress.status;
     if (activeStatus === 'building' || activeStatus === 'uploading') return;
+
+    if (useSettingsStore.getState().autoOpenBuildMonitor) {
+      usePanelStore.getState().setActiveTab('build');
+      useAppStore.getState().setBottomPanelVisible(true);
+    }
 
     let { boardConfig, startBuild } = get();
     const isBluetooth = (p: { description?: string; manufacturer?: string } | undefined) =>
@@ -493,7 +677,19 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
       });
 
       try {
-        const res = await ide.uploadFirmware(boardConfig.environment, uploadPort || undefined, boardConfig.uploadSpeed);
+        const res = await ide.uploadFirmware(
+          boardConfig.environment,
+          uploadPort || undefined,
+          boardConfig.uploadSpeed,
+          {
+            flashMode: boardConfig.flashMode,
+            flashFreq: boardConfig.flashFreq,
+            flashSize: boardConfig.flashSize,
+            eraseAllFlash: boardConfig.eraseAllFlash === 'Enabled',
+            useProgrammer: Boolean(options?.useProgrammer),
+            programmer: boardConfig.uploadProtocol,
+          }
+        );
         if (res && res.success) {
           set((state) => ({
             buildProgress: {

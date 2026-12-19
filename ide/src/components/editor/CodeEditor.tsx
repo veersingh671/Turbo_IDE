@@ -21,6 +21,69 @@ import { getCodeFontDefinition } from '../../themes/fontRegistry';
 
 const getMonacoTheme = (theme: string) => `turbo-theme-${getThemeDefinition(theme).id}`;
 
+function formatCppIndentation(source: string, indentUnit: string): string {
+  const eol = source.includes('\r\n') ? '\r\n' : '\n';
+  const lines = source.split(/\r?\n/);
+  let depth = 0;
+  let inBlockComment = false;
+  const formatted: string[] = [];
+
+  for (const rawLine of lines) {
+    const trimmed = rawLine.trim();
+    if (!trimmed) {
+      formatted.push('');
+      continue;
+    }
+
+    const startsClosing = trimmed.startsWith('}') || trimmed.startsWith('case ') || trimmed.startsWith('default:');
+    const lineDepth = startsClosing && trimmed.startsWith('}') ? Math.max(0, depth - 1) : depth;
+    const caseOffset = trimmed.startsWith('case ') || trimmed.startsWith('default:') ? Math.max(0, lineDepth - 1) : lineDepth;
+
+    if (inBlockComment) {
+      formatted.push(`${indentUnit.repeat(lineDepth)} ${trimmed}`.replace(/^\s+$/, ''));
+    } else if (trimmed.startsWith('#')) {
+      formatted.push(trimmed);
+    } else {
+      formatted.push(`${indentUnit.repeat(caseOffset)}${trimmed}`);
+    }
+
+    let inString: '"' | "'" | null = null;
+    for (let i = 0; i < trimmed.length; i++) {
+      const ch = trimmed[i];
+      const next = trimmed[i + 1];
+      if (inBlockComment) {
+        if (ch === '*' && next === '/') {
+          inBlockComment = false;
+          i++;
+        }
+        continue;
+      }
+      if (inString) {
+        if (ch === '\\') {
+          i++;
+        } else if (ch === inString) {
+          inString = null;
+        }
+        continue;
+      }
+      if (ch === '/' && next === '/') break;
+      if (ch === '/' && next === '*') {
+        inBlockComment = true;
+        i++;
+        continue;
+      }
+      if (ch === '"' || ch === "'") {
+        inString = ch;
+        continue;
+      }
+      if (ch === '{') depth++;
+      else if (ch === '}') depth = Math.max(0, depth - 1);
+    }
+  }
+
+  return formatted.join(eol);
+}
+
 export const CodeEditor: React.FC = () => {
   const openFiles = useEditorStore((s) => s.openFiles);
   const activeFilePath = useEditorStore((s) => s.activeFilePath);
@@ -204,7 +267,8 @@ export const CodeEditor: React.FC = () => {
       editorRef.current.focus();
     };
     const onEditorAction = (event: Event) => {
-      const action = (event as CustomEvent<{ action?: string }>).detail?.action;
+      const detail = (event as CustomEvent<{ action?: string; header?: string }>).detail;
+      const action = detail?.action;
       const editor = editorRef.current;
       if (!action || !editor) return;
       editor.focus();
@@ -236,6 +300,55 @@ export const CodeEditor: React.FC = () => {
             }
           }).catch(() => {});
           break;
+        case 'format': {
+          const fmtAction = editor.getAction('editor.action.formatDocument');
+          if (fmtAction && fmtAction.isSupported()) {
+            void fmtAction.run();
+          } else {
+            const model = editor.getModel();
+            if (model) {
+              const { tabSize: tabs, insertSpaces: spaces } = useSettingsStore.getState();
+              const indentUnit = spaces ? ' '.repeat(tabs || 2) : '\t';
+              const nextValue = formatCppIndentation(model.getValue(), indentUnit);
+              if (nextValue !== model.getValue()) {
+                editor.executeEdits('auto-format', [
+                  { range: model.getFullModelRange(), text: nextValue, forceMoveMarkers: true },
+                ]);
+              }
+            }
+          }
+          break;
+        }
+        case 'insert-include': {
+          const header = detail?.header?.trim();
+          const model = editor.getModel();
+          if (!header || !model) break;
+          const includeLine = header.startsWith('"') || header.startsWith('<')
+            ? `#include ${header}`
+            : `#include <${header}>`;
+          const text = model.getValue();
+          if (text.includes(includeLine)) break;
+
+          const lines = text.split(/\r?\n/);
+          let insertLine = 1;
+          for (let i = 0; i < Math.min(lines.length, 40); i++) {
+            if (/^\s*#include\b/.test(lines[i])) {
+              insertLine = i + 2;
+            }
+          }
+          const eol = model.getEOL() || '\n';
+          const range = {
+            startLineNumber: insertLine,
+            startColumn: 1,
+            endLineNumber: insertLine,
+            endColumn: 1,
+          };
+          editor.executeEdits('include-library', [
+            { range, text: `${includeLine}${eol}`, forceMoveMarkers: true },
+          ]);
+          editor.revealLineInCenter(insertLine);
+          break;
+        }
       }
     };
     window.addEventListener('editor:reveal-line', onRevealLine);

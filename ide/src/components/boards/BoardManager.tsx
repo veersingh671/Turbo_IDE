@@ -1,17 +1,36 @@
 import React, { useEffect, useState } from 'react';
 import { useProjectStore } from '../../stores/projectStore';
 import { useDeviceStore } from '../../stores/deviceStore';
-import { useEditorStore } from '../../stores/editorStore';
-import { Cpu, CheckCircle2, Sparkles, RotateCcw, FolderPlus } from 'lucide-react';
+import { Cpu, CheckCircle2, ChevronDown, ChevronRight } from 'lucide-react';
 import { notificationService } from '../../services/notificationService';
 import { SidebarViewHeader } from '../common/SidebarViewHeader';
+import {
+  BOARD_DEFINITIONS,
+  CORE_AFFINITY_OPTIONS,
+  CORE_DEBUG_LEVEL_OPTIONS,
+  CPU_FREQ_OPTIONS,
+  DEFAULT_ESP32_TOOL_OPTIONS,
+  ERASE_FLASH_OPTIONS,
+  FLASH_FREQ_OPTIONS,
+  FLASH_MODE_OPTIONS,
+  FLASH_SIZE_OPTIONS,
+  JTAG_ADAPTER_OPTIONS,
+  PARTITION_SCHEME_OPTIONS,
+  PROGRAMMER_OPTIONS,
+  PSRAM_OPTIONS,
+  UPLOAD_SPEED_OPTIONS,
+  ZIGBEE_MODE_OPTIONS,
+} from '../../constants/esp32Tools';
 
 export const BoardManager: React.FC = () => {
-  const { boardConfig, setBoardConfig, convertInoSketch, restoreOriginalFirmware, projectName } = useProjectStore();
-  const { openFileFromDisk } = useEditorStore();
-  const { availablePorts, connection, setPort } = useDeviceStore();
+  const {
+    boardConfig,
+    setBoardConfig,
+    selectPortWithBoardRestore,
+  } = useProjectStore();
+  const { availablePorts, connection } = useDeviceStore();
   const [envDraft, setEnvDraft] = useState(boardConfig.environment);
-  const [inoBusy, setInoBusy] = useState(false);
+  const [esp32OptionsOpen, setEsp32OptionsOpen] = useState(false);
 
   useEffect(() => {
     setEnvDraft(boardConfig.environment);
@@ -31,24 +50,8 @@ export const BoardManager: React.FC = () => {
       ? boardConfig.port
       : '';
 
-  const boards = [
-    { name: 'ESP32 Dev Module', platform: 'Espressif 32', framework: 'Arduino', env: 'esp32dev' },
-    { name: 'ESP32-S3 DevKitC-1', platform: 'Espressif 32', framework: 'Arduino', env: 'esp32-s3-devkitc-1' },
-    { name: 'Arduino Uno (ATmega328P)', platform: 'Atmel AVR', framework: 'Arduino', env: 'uno' },
-    { name: 'Arduino Nano (ATmega328P)', platform: 'Atmel AVR', framework: 'Arduino', env: 'nanoatmega328' },
-    { name: 'Arduino Mega 2560', platform: 'Atmel AVR', framework: 'Arduino', env: 'megaatmega2560' },
-    { name: 'NodeMCU-32S', platform: 'Espressif 32', framework: 'Arduino', env: 'nodemcu32s' },
-    { name: 'ESP32-C3 DevKitM-1', platform: 'Espressif 32', framework: 'Arduino', env: 'esp32c3' },
-    { name: 'Raspberry Pi Pico (RP2040)', platform: 'Raspberry Pi RP2040', framework: 'Arduino', env: 'pico' },
-    { name: 'Arduino Nano RP2040 Connect', platform: 'Raspberry Pi RP2040', framework: 'Arduino', env: 'nanorp2040connect' },
-    { name: 'STM32 BluePill (F103C8)', platform: 'ST STM32', framework: 'Arduino', env: 'bluepill_f103c8' },
-  ];
-
-  const uploadSpeeds = [115200, 230400, 460800, 921600];
-  const uploadProtocols = ['esptool', 'stlink', 'jlink', 'arduino', 'dfu'];
-
   const handleBoardChange = (boardName: string) => {
-    const selected = boards.find((b) => b.name === boardName);
+    const selected = BOARD_DEFINITIONS.find((b) => b.name === boardName);
     if (selected) {
       setBoardConfig({
         board: selected.name,
@@ -60,74 +63,19 @@ export const BoardManager: React.FC = () => {
     }
   };
 
-  const handleConvertInoNewProject = async () => {
-    setInoBusy(true);
-    try {
-      const res = await convertInoSketch({ asNewProject: true });
-      if (res && res.success) {
-        notificationService.success(
-          `Created standalone project "${res.projectName}" for ${res.boardProfile?.name || 'ESP32'}!`
-        );
-        await openFileFromDisk('src/main.cpp');
-      } else if (res && !res.canceled) {
-        notificationService.error(res.error || 'Conversion failed');
-      }
-    } catch (e: any) {
-      notificationService.error(e.message);
-    } finally {
-      setInoBusy(false);
-    }
-  };
-
-  const handleConvertInoInplace = async () => {
-    setInoBusy(true);
-    try {
-      const res = await convertInoSketch({ asNewProject: false });
-      if (res && res.success) {
-        notificationService.success(
-          `Transpiled sketch into ${projectName}! Generated ${res.prototypesExtracted} prototypes.`
-        );
-        await openFileFromDisk('src/main.cpp');
-      } else if (res && !res.canceled) {
-        notificationService.error(res.error || 'Conversion failed');
-      }
-    } catch (e: any) {
-      notificationService.error(e.message);
-    } finally {
-      setInoBusy(false);
-    }
-  };
-
-  const handleRestoreFirmware = async () => {
-    setInoBusy(true);
-    try {
-      const res = await restoreOriginalFirmware();
-      if (res && res.success) {
-        notificationService.success(`Restored original multi-file firmware from archive!`);
-        await openFileFromDisk('src/main.cpp');
-      } else {
-        notificationService.error(res?.error || 'No firmware archive found to restore.');
-      }
-    } catch (e: any) {
-      notificationService.error(e.message);
-    } finally {
-      setInoBusy(false);
-    }
-  };
-
   return (
     <div className="sidebar-panel-shell">
-      <SidebarViewHeader title="BOARD MANAGER" badge={boardConfig.environment} />
+      <SidebarViewHeader title="BOARD MANAGER" badge={boardConfig.environment || 'Unselected'} />
       <div className="sidebar-panel-scroll" style={{ padding: '12px', gap: '14px' }}>
       <div className="sidebar-card" style={{ gap: '6px' }}>
         <div className="sidebar-card-title">
-          <Cpu size={14} style={{ color: 'var(--accent-bright)' }} />
-          <span>{boardConfig.board}</span>
+          <Cpu size={14} style={{ color: boardConfig.board ? 'var(--accent-bright)' : 'var(--text-muted)' }} />
+          <span>{boardConfig.board || 'No board selected'}</span>
         </div>
         <div className="sidebar-kv-list">
           <div className="sidebar-kv-row">
             <span>Platform</span>
-            <strong>{boardConfig.platform}</strong>
+            <strong>{boardConfig.platform || 'Not selected'}</strong>
           </div>
           <div className="sidebar-kv-row">
             <span>Port &amp; Baud</span>
@@ -146,7 +94,10 @@ export const BoardManager: React.FC = () => {
             onChange={(e) => handleBoardChange(e.target.value)}
             style={{ width: '100%' }}
           >
-            {boards.map((b) => (
+            <option value="" disabled>
+              Select a target board...
+            </option>
+            {BOARD_DEFINITIONS.map((b) => (
               <option key={b.name} value={b.name}>
                 {b.name}
               </option>
@@ -158,14 +109,14 @@ export const BoardManager: React.FC = () => {
           <label style={{ display: 'block', fontSize: '11px', color: 'var(--text-secondary)', marginBottom: '4px' }}>
             Platform
           </label>
-          <input type="text" readOnly value={boardConfig.platform} style={{ width: '100%', opacity: 0.8 }} />
+          <input type="text" readOnly value={boardConfig.platform} placeholder="Select a board..." style={{ width: '100%', opacity: 0.85 }} />
         </div>
 
         <div>
           <label style={{ display: 'block', fontSize: '11px', color: 'var(--text-secondary)', marginBottom: '4px' }}>
             Framework
           </label>
-          <input type="text" readOnly value={boardConfig.framework} style={{ width: '100%', opacity: 0.8 }} />
+          <input type="text" readOnly value={boardConfig.framework} placeholder="Select a board..." style={{ width: '100%', opacity: 0.85 }} />
         </div>
 
         <div>
@@ -196,9 +147,9 @@ export const BoardManager: React.FC = () => {
             onChange={(e) => setBoardConfig({ uploadProtocol: e.target.value })}
             style={{ width: '100%' }}
           >
-            {uploadProtocols.map((p) => (
-              <option key={p} value={p}>
-                {p}
+            {PROGRAMMER_OPTIONS.map((p) => (
+              <option key={p.value} value={p.value}>
+                {p.label}
               </option>
             ))}
           </select>
@@ -213,7 +164,7 @@ export const BoardManager: React.FC = () => {
             onChange={(e) => setBoardConfig({ uploadSpeed: Number(e.target.value) })}
             style={{ width: '100%' }}
           >
-            {uploadSpeeds.map((s) => (
+            {UPLOAD_SPEED_OPTIONS.map((s) => (
               <option key={s} value={s}>
                 {s}
               </option>
@@ -228,8 +179,11 @@ export const BoardManager: React.FC = () => {
           <select
             value={selectedPort}
             onChange={(e) => {
-              setPort(e.target.value);
-              setBoardConfig({ port: e.target.value });
+              const nextPort = e.target.value;
+              const { restoredBoard } = selectPortWithBoardRestore(nextPort);
+              if (restoredBoard) {
+                notificationService.info(`Auto-selected ${restoredBoard} for ${nextPort}`);
+              }
             }}
             style={{ width: '100%' }}
           >
@@ -262,87 +216,63 @@ export const BoardManager: React.FC = () => {
         <span>Hardware toolchain synchronized with active project configuration</span>
       </div>
 
-      <div style={{ marginTop: '8px', borderTop: '1px solid var(--border-secondary)', paddingTop: '12px' }}>
-        <span style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-secondary)', display: 'block', marginBottom: '6px' }}>
-          ARDUINO TO TURBO IDE CONVERTER
-        </span>
+      {/* ESP32 CPU, Flash, Partition, PSRAM, JTAG & Zigbee Options */}
+      <div style={{ borderTop: '1px solid var(--border-secondary)', paddingTop: '10px' }}>
         <button
-          disabled={inoBusy}
-          onClick={handleConvertInoNewProject}
+          type="button"
+          onClick={() => setEsp32OptionsOpen((prev) => !prev)}
           style={{
             width: '100%',
-            padding: '8px',
-            backgroundColor: 'var(--accent-primary)',
-            color: '#fff',
-            border: 'none',
-            borderRadius: 'var(--radius-small)',
-            cursor: inoBusy ? 'wait' : 'pointer',
-            opacity: inoBusy ? 0.65 : 1,
-            fontSize: '12px',
-            fontWeight: 500,
             display: 'flex',
             alignItems: 'center',
-            justifyContent: 'center',
-            gap: '6px',
-            marginBottom: '6px',
-            textAlign: 'center',
-          }}
-        >
-          <Sparkles size={14} style={{ flexShrink: 0 }} />
-          {inoBusy ? 'Processing...' : 'Convert .ino to New Project (Recommended)'}
-        </button>
-        <button
-          disabled={inoBusy}
-          onClick={handleConvertInoInplace}
-          style={{
-            width: '100%',
-            padding: '6px',
-            backgroundColor: 'rgba(255, 255, 255, 0.05)',
-            color: 'var(--text-primary)',
-            border: '1px solid var(--border-primary)',
-            borderRadius: 'var(--radius-small)',
-            cursor: inoBusy ? 'wait' : 'pointer',
-            opacity: inoBusy ? 0.65 : 1,
+            justifyContent: 'space-between',
             fontSize: '11px',
-            fontWeight: 500,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: '6px',
-            marginBottom: '6px',
-            textAlign: 'center',
-          }}
-        >
-          <FolderPlus size={13} style={{ flexShrink: 0 }} />
-          Convert In-Place in Current Workspace
-        </button>
-        <button
-          disabled={inoBusy}
-          onClick={handleRestoreFirmware}
-          style={{
-            width: '100%',
-            padding: '6px',
-            backgroundColor: 'transparent',
+            fontWeight: 600,
             color: 'var(--text-secondary)',
-            border: '1px solid var(--border-secondary)',
-            borderRadius: 'var(--radius-small)',
-            cursor: inoBusy ? 'wait' : 'pointer',
-            opacity: inoBusy ? 0.65 : 1,
-            fontSize: '11px',
-            fontWeight: 500,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: '6px',
-            textAlign: 'center',
+            padding: '2px 0',
           }}
         >
-          <RotateCcw size={13} style={{ flexShrink: 0 }} />
-          Restore Original Multi-file Firmware
+          <span>ESP32 EXECUTION, FLASH &amp; MEMORY OPTIONS</span>
+          {esp32OptionsOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
         </button>
-        <span style={{ display: 'block', fontSize: '10px', color: 'var(--text-muted)', marginTop: '4px' }}>
-          Creates a standalone project folder with hardware configuration & C++ transpiled source without modifying existing files.
-        </span>
+
+        {esp32OptionsOpen && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', marginTop: '10px' }}>
+            {(
+              [
+                ['CPU Frequency', 'cpuFreq', CPU_FREQ_OPTIONS],
+                ['Core Debug Level', 'coreDebugLevel', CORE_DEBUG_LEVEL_OPTIONS],
+                ['Events Run On', 'eventsRunOn', CORE_AFFINITY_OPTIONS],
+                ['Arduino Runs On', 'arduinoRunsOn', CORE_AFFINITY_OPTIONS],
+                ['Flash Frequency', 'flashFreq', FLASH_FREQ_OPTIONS],
+                ['Flash Mode', 'flashMode', FLASH_MODE_OPTIONS],
+                ['Flash Size', 'flashSize', FLASH_SIZE_OPTIONS],
+                ['Erase All Flash Before Upload', 'eraseAllFlash', ERASE_FLASH_OPTIONS],
+                ['Partition Scheme', 'partitionScheme', PARTITION_SCHEME_OPTIONS],
+                ['PSRAM', 'psram', PSRAM_OPTIONS],
+                ['JTAG Adapter', 'jtagAdapter', JTAG_ADAPTER_OPTIONS],
+                ['Zigbee Mode', 'zigbeeMode', ZIGBEE_MODE_OPTIONS],
+              ] as const
+            ).map(([label, field, options]) => (
+              <div key={field}>
+                <label style={{ display: 'block', fontSize: '11px', color: 'var(--text-secondary)', marginBottom: '4px' }}>
+                  {label}
+                </label>
+                <select
+                  value={(boardConfig[field] as string) || DEFAULT_ESP32_TOOL_OPTIONS[field]}
+                  onChange={(e) => setBoardConfig({ [field]: e.target.value })}
+                  style={{ width: '100%' }}
+                >
+                  {options.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
       </div>
     </div>

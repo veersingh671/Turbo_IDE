@@ -21,16 +21,13 @@ import { Button } from '../common/Button';
 import { notificationService } from '../../services/notificationService';
 import { platformioService } from '../../services/platformioService';
 import { useProjectStore } from '../../stores/projectStore';
+import { SERIAL_BAUD_OPTIONS } from '../../constants/esp32Tools';
 import {
   DEFAULT_SERIAL_QUICK_COMMANDS,
   SerialTimestampFormat,
   useSettingsStore,
 } from '../../stores/settingsStore';
 import { SerialLogEntry } from '../../stores/panelStore';
-
-const BAUD_RATES = [
-  300, 1200, 2400, 4800, 9600, 19200, 38400, 57600, 74880, 115200, 230400, 460800, 921600,
-];
 
 function parseQuickCommands(raw: string): Array<{ command: string; label: string }> {
   const source = raw.trim() ? raw : DEFAULT_SERIAL_QUICK_COMMANDS;
@@ -72,7 +69,7 @@ const LEGACY_HISTORY_STORAGE_KEY = 'aether-studio.serial-command-history';
 export const SerialMonitor: React.FC = () => {
   const { availablePorts, connection, isConnecting, scanPorts, connect, disconnect, setBaudRate, setPort, setLineEnding, toggleAutoScroll } = useDeviceStore();
   const { serialLogs, addSerialLog, clearSerialLogs, isSerialPaused: isPaused, setSerialPaused: setIsPaused } = usePanelStore();
-  const setProjectBoardConfig = useProjectStore((state) => state.setBoardConfig);
+  const selectPortWithBoardRestore = useProjectStore((state) => state.selectPortWithBoardRestore);
   const showTimestamps = useSettingsStore((s) => s.serialShowTimestamps);
   const setShowTimestamps = useSettingsStore((s) => s.setSerialShowTimestamps);
   const serialTimestampFormat = useSettingsStore((s) => s.serialTimestampFormat);
@@ -148,17 +145,27 @@ export const SerialMonitor: React.FC = () => {
   };
 
   const handleConnect = async () => {
-    const result = await connect(connection.port, connection.baudRate);
+    const targetPort = connection.port;
+    const result = await connect(targetPort, connection.baudRate);
     if (result.success) {
-      notificationService.success(`Connected to ${connection.port} @ ${connection.baudRate} baud`);
+      const { restoredBoard } = selectPortWithBoardRestore(targetPort);
+      if (restoredBoard) {
+        notificationService.success(
+          `Connected to ${targetPort} @ ${connection.baudRate} baud · Selected ${restoredBoard}`
+        );
+      } else {
+        notificationService.success(`Connected to ${targetPort} @ ${connection.baudRate} baud`);
+      }
     } else {
       notificationService.error(result.error || 'Could not connect to serial port');
     }
   };
 
   const handlePortChange = (port: string) => {
-    setPort(port);
-    setProjectBoardConfig({ port });
+    const { restoredBoard } = selectPortWithBoardRestore(port);
+    if (restoredBoard) {
+      notificationService.info(`Auto-selected ${restoredBoard} for ${port}`);
+    }
   };
 
   const handleSend = async (command = inputText) => {
@@ -287,9 +294,9 @@ export const SerialMonitor: React.FC = () => {
               disabled={connection.isConnected}
               style={{ height: '28px', fontSize: '12.5px', padding: '0 8px' }}
             >
-              {BAUD_RATES.map((b) => (
-                <option key={b} value={b}>
-                  {b}
+              {SERIAL_BAUD_OPTIONS.map((b) => (
+                <option key={b.value} value={b.value}>
+                  {b.value}
                 </option>
               ))}
             </select>

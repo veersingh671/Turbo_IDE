@@ -124,7 +124,7 @@ export const WelcomeView: React.FC = () => {
             title="Select Target Board"
           >
             <Cpu size={13} />
-            <span>{boardConfig.board}</span>
+            <span>{boardConfig.board || 'No board selected'}</span>
           </button>
 
           <button

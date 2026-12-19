@@ -34,25 +34,9 @@ import {
   getCodeFontDefinition,
   getUiFontDefinition,
 } from '../../themes/fontRegistry';
+import { SERIAL_BAUD_OPTIONS, UPLOAD_SPEED_OPTIONS } from '../../constants/esp32Tools';
 
 type SettingsCategory = 'theme' | 'fonts' | 'editor' | 'build' | 'serial';
-
-const UPLOAD_SPEED_OPTIONS = [115200, 230400, 460800, 921600];
-const SERIAL_BAUD_OPTIONS = [
-  { value: 300, label: '300' },
-  { value: 1200, label: '1200' },
-  { value: 2400, label: '2400' },
-  { value: 4800, label: '4800' },
-  { value: 9600, label: '9600' },
-  { value: 19200, label: '19200' },
-  { value: 38400, label: '38400' },
-  { value: 57600, label: '57600' },
-  { value: 74880, label: '74880 (ESP8266 Boot)' },
-  { value: 115200, label: '115200' },
-  { value: 230400, label: '230400' },
-  { value: 460800, label: '460800' },
-  { value: 921600, label: '921600' },
-];
 
 export const SettingsModal: React.FC = () => {
   const { settingsModalOpen, setSettingsModalOpen } = useAppStore();

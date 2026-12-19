@@ -1,3 +1,5 @@
+import { FileTreeItemData } from '../types/editor';
+
 const LANGUAGE_BY_EXTENSION: Record<string, string> = {
   c: 'c', h: 'cpp', cc: 'cpp', cpp: 'cpp', cxx: 'cpp', hpp: 'cpp', ino: 'cpp', pde: 'cpp',
   s: 'asm', asm: 'asm', ld: 'plaintext', py: 'python', pyc: 'python', pyi: 'python',
@@ -26,4 +28,18 @@ export function getFileLanguage(fileName: string): string {
   if (LANGUAGE_BY_FILENAME[normalized]) return LANGUAGE_BY_FILENAME[normalized];
   const extension = normalized.includes('.') ? normalized.split('.').pop() || '' : '';
   return LANGUAGE_BY_EXTENSION[extension] || 'plaintext';
+}
+
+export function flattenFileTree(
+  items: FileTreeItemData[],
+  output: FileTreeItemData[] = []
+): FileTreeItemData[] {
+  for (const item of items) {
+    if (item.isDirectory) {
+      flattenFileTree(item.children || [], output);
+    } else {
+      output.push(item);
+    }
+  }
+  return output;
 }

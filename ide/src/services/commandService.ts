@@ -34,11 +34,7 @@ export const getCommandRegistry = (): CommandItem[] => {
       category: 'Build',
       shortcut: 'Ctrl+Shift+B',
       action: async () => {
-        if (useSettingsStore.getState().autoOpenBuildMonitor) {
-          panel.setActiveTab('build');
-          app.setBottomPanelVisible(true);
-        }
-        notificationService.info('Starting Turbo IDE build for ' + project.boardConfig.environment + '...');
+        notificationService.info('Starting Turbo IDE build for ' + (project.boardConfig.environment || 'target') + '...');
         await project.startBuild();
         const status = useProjectStore.getState().buildProgress.status;
         if (status === 'success') {
@@ -54,10 +50,6 @@ export const getCommandRegistry = (): CommandItem[] => {
       category: 'Upload',
       shortcut: 'Ctrl+Shift+U',
       action: async () => {
-        if (useSettingsStore.getState().autoOpenBuildMonitor) {
-          panel.setActiveTab('build');
-          app.setBottomPanelVisible(true);
-        }
         notificationService.info('Uploading firmware to ' + (project.boardConfig.port || 'Auto') + '...');
         await project.startUpload();
         const status = useProjectStore.getState().buildProgress.status;

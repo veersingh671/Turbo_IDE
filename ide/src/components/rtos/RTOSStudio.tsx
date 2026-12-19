@@ -1237,7 +1237,7 @@ export const RTOSStudio: React.FC = () => {
                 padding: '12px',
                 fontFamily: 'var(--font-code)',
                 fontSize: '11px',
-                color: '#9CDCFE',
+                color: 'var(--syntax-variable)',
                 resize: 'none',
                 outline: 'none',
                 lineHeight: 1.45,
@@ -1344,7 +1344,7 @@ const TaskMiniCard: React.FC<{
           <>
             <span>•</span>
             <span>{task.stackDepthBytes}B</span>
-            {task.wdtEnabled && <span style={{ color: '#FBBF24' }}>• WDT</span>}
+            {task.wdtEnabled && <span style={{ color: 'var(--warning)' }}>• WDT</span>}
           </>
         )}
       </div>

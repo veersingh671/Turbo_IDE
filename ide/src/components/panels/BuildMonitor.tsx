@@ -69,7 +69,9 @@ export const BuildMonitor: React.FC = () => {
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', minWidth: 0 }}>
           <Hammer size={16} color="var(--accent-primary)" />
           <span style={{ fontWeight: 600, fontSize: '13px' }}>
-            BUILD MONITOR: {boardConfig.environment} ({boardConfig.board})
+            {boardConfig.board
+              ? `BUILD MONITOR: ${boardConfig.environment || 'default'} (${boardConfig.board})`
+              : 'BUILD MONITOR: No board selected'}
           </span>
           <span
             style={{

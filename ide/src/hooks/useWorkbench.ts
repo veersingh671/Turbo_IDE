@@ -5,6 +5,7 @@ import { useProjectStore } from '../stores/projectStore';
 import { useEditorStore } from '../stores/editorStore';
 import { useSettingsStore } from '../stores/settingsStore';
 import { useDebugStore } from '../stores/debugStore';
+import { platformioService } from '../services/platformioService';
 
 export const useWorkbench = () => {
   // Single global keyboard shortcut listener reading live store state without subscribing root App to store churn.
@@ -100,6 +101,17 @@ export const useWorkbench = () => {
         e.preventDefault();
         panel.setActiveTab('terminal');
         app.toggleBottomPanel();
+      } else if (commandKey && !e.shiftKey && key === 't') {
+        e.preventDefault();
+        if (editor.activeFilePath) {
+          window.dispatchEvent(new CustomEvent('editor:action', { detail: { action: 'format' } }));
+        }
+      } else if (commandKey && e.altKey && !e.shiftKey && key === 's') {
+        e.preventDefault();
+        window.dispatchEvent(new CustomEvent('turbo:export-binary'));
+      } else if (commandKey && e.altKey && !e.shiftKey && key === 'k') {
+        e.preventDefault();
+        void platformioService.showProjectFolder();
       } else if (commandKey && !e.shiftKey && key === 's') {
         e.preventDefault();
         if (editor.activeFilePath) void editor.saveFile(editor.activeFilePath);
@@ -108,17 +120,12 @@ export const useWorkbench = () => {
         void editor.saveAll();
       } else if (commandKey && ((e.shiftKey && key === 'b') || (!e.shiftKey && key === 'r'))) {
         e.preventDefault();
-        if (settings.autoOpenBuildMonitor) {
-          panel.setActiveTab('build');
-          app.setBottomPanelVisible(true);
-        }
         void project.startBuild();
+      } else if (commandKey && e.shiftKey && key === 'u') {
+        e.preventDefault();
+        void project.startUpload({ useProgrammer: true });
       } else if (commandKey && key === 'u') {
         e.preventDefault();
-        if (settings.autoOpenBuildMonitor) {
-          panel.setActiveTab('build');
-          app.setBottomPanelVisible(true);
-        }
         void project.startUpload();
       } else if (commandKey && e.shiftKey && key === 'd') {
         e.preventDefault();

@@ -5,20 +5,16 @@ import { useEditorStore } from '../../stores/editorStore';
 import { FileTreeItemData } from '../../types/editor';
 import { useAppStore } from '../../stores/appStore';
 import { FileLanguageIcon } from './FileLanguageIcon';
+import { flattenFileTree } from '../../utils/fileLanguage';
 
 interface SketchOverviewProps { filePath: string; }
 interface SketchFunction { name: string; file: string; line: number; }
-
-function flatten(items: FileTreeItemData[], output: FileTreeItemData[] = []) {
-  for (const item of items) item.isDirectory ? flatten(item.children || [], output) : output.push(item);
-  return output;
-}
 
 export const SketchOverview: React.FC<SketchOverviewProps> = ({ filePath }) => {
   const { fileTree, projectName, boardConfig } = useProjectStore();
   const openFileFromDisk = useEditorStore((state) => state.openFileFromDisk);
   const setInoConverterModalOpen = useAppStore((state) => state.setInoConverterModalOpen);
-  const files = useMemo(() => flatten(fileTree).filter((file) => /\.(ino|pde|cpp|c|h|hpp)$/i.test(file.name)), [fileTree]);
+  const files = useMemo(() => flattenFileTree(fileTree).filter((file) => /\.(ino|pde|cpp|c|h|hpp)$/i.test(file.name)), [fileTree]);
   const sketches = useMemo(() => files.filter((file) => /\.(ino|pde)$/i.test(file.name)), [files]);
   const [functions, setFunctions] = useState<SketchFunction[]>([]);
 

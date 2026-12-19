@@ -23,6 +23,7 @@ import { LibraryItem } from '../../types/project';
 import { Button } from '../common/Button';
 import { notificationService } from '../../services/notificationService';
 import { SidebarViewHeader } from '../common/SidebarViewHeader';
+import { resolveLibraryHeader } from '../../constants/esp32Tools';
 
 interface LibraryExample {
   name: string;
@@ -32,36 +33,6 @@ interface LibraryExample {
 type SourceFilter = 'all' | 'installed' | 'registry' | 'zip' | 'arduino' | 'builtin';
 type TopicFilter = 'all' | 'connectivity' | 'sensors' | 'display' | 'core';
 type SortMode = 'installed' | 'az';
-
-const HEADER_HINTS: Record<string, string> = {
-  arduinojson: 'ArduinoJson.h',
-  pubsubclient: 'PubSubClient.h',
-  adafruit_neopixel: 'Adafruit_NeoPixel.h',
-  dht_sensor: 'DHT.h',
-  adafruit_sensor: 'Adafruit_Sensor.h',
-  adafruit_gfx: 'Adafruit_GFX.h',
-  adafruit_ssd1306: 'Adafruit_SSD1306.h',
-  fastled: 'FastLED.h',
-  liquidcrystal_i2c: 'LiquidCrystal_I2C.h',
-  espasyncwebserver: 'ESPAsyncWebServer.h',
-  asynctcp: 'AsyncTCP.h',
-  tft_espi: 'TFT_eSPI.h',
-  bounce2: 'Bounce2.h',
-  esp32_ble: 'BLEDevice.h',
-  servo: 'Servo.h',
-  freertos: 'freertos/FreeRTOS.h',
-  wire: 'Wire.h',
-  wifi: 'WiFi.h',
-};
-
-function getHeaderName(lib: LibraryItem): string {
-  if (HEADER_HINTS[lib.id]) return HEADER_HINTS[lib.id];
-  const base = (lib.packageSpec?.split('/').pop() || lib.name)
-    .trim()
-    .replace(/[^a-zA-Z0-9_]+/g, '_')
-    .replace(/^_+|_+$/g, '');
-  return `${base || 'Library'}.h`;
-}
 
 function getTopic(lib: LibraryItem): Exclude<TopicFilter, 'all'> {
   const hay = `${lib.id} ${lib.name} ${lib.description}`.toLowerCase();
@@ -240,7 +211,7 @@ export const LibraryManager: React.FC = () => {
   };
 
   const handleInsertInclude = (lib: LibraryItem) => {
-    const header = getHeaderName(lib);
+    const header = resolveLibraryHeader(lib);
     const includeLine = `#include <${header}>`;
 
     try {
@@ -388,7 +359,7 @@ export const LibraryManager: React.FC = () => {
             <Button
               size="sm"
               variant="ghost"
-              title={`Insert #include <${getHeaderName(lib)}> into active editor`}
+              title={`Insert #include <${resolveLibraryHeader(lib)}> into active editor`}
               icon={<Code2 size={11} />}
               onClick={() => handleInsertInclude(lib)}
             >

@@ -43,8 +43,50 @@ export interface SerialOperationResult {
 export interface IDEBackend {
   openProject(): Promise<void>;
   buildProject(environment?: string): Promise<void>;
-  uploadFirmware(environment?: string, port?: string, uploadSpeed?: number): Promise<void>;
+  uploadFirmware(
+    environment?: string,
+    port?: string,
+    uploadSpeed?: number,
+    options?: Record<string, unknown>
+  ): Promise<void>;
   cleanProject(): Promise<void>;
+  archiveSketch?(): Promise<{ success: boolean; path?: string; canceled?: boolean; error?: string }>;
+  getBoardInfo?(port?: string): Promise<{
+    success: boolean;
+    port?: string;
+    chip?: string;
+    features?: string;
+    crystal?: string;
+    mac?: string;
+    flashSize?: string;
+    manufacturer?: string;
+    description?: string;
+    vendorId?: string;
+    productId?: string;
+    note?: string;
+    error?: string;
+  }>;
+  uploadSslCert?(): Promise<{ success: boolean; targetPath?: string; canceled?: boolean; error?: string }>;
+  burnBootloader?(
+    env?: string,
+    port?: string,
+    protocol?: string
+  ): Promise<{ success: boolean; error?: string }>;
+  exportBinary?(env?: string): Promise<{
+    success: boolean;
+    exportDir?: string;
+    files?: string[];
+    canceled?: boolean;
+    error?: string;
+  }>;
+  showProjectFolder?(): Promise<{ success: boolean; error?: string }>;
+  addExistingFile?(): Promise<{
+    success: boolean;
+    relativePath?: string;
+    fileName?: string;
+    canceled?: boolean;
+    error?: string;
+  }>;
   listSerialPorts(): Promise<SerialPortInfo[]>;
   connectSerial(port: string, baudRate: number): Promise<SerialOperationResult>;
   disconnectSerial(): Promise<SerialOperationResult>;
@@ -122,9 +164,67 @@ class PlatformIOService implements IDEBackend {
     console.log(`[MockPlatformIO] Building env: ${environment || 'esp32dev'}`);
   }
 
-  async uploadFirmware(environment?: string, port?: string, uploadSpeed?: number): Promise<void> {
-    if (this.isElectron) return window.ideBackend!.uploadFirmware(environment, port, uploadSpeed);
+  async uploadFirmware(
+    environment?: string,
+    port?: string,
+    uploadSpeed?: number,
+    options?: Record<string, unknown>
+  ): Promise<void> {
+    if (this.isElectron) return (window.ideBackend!.uploadFirmware as any)(environment, port, uploadSpeed, options);
     console.log(`[MockPlatformIO] Uploading env ${environment} to ${port} @ ${uploadSpeed || 'default'}`);
+  }
+
+  async archiveSketch(): Promise<{ success: boolean; path?: string; canceled?: boolean; error?: string }> {
+    if (this.isElectron && window.ideBackend?.archiveSketch) {
+      return window.ideBackend.archiveSketch();
+    }
+    return { success: false, error: 'Archive sketch backend unavailable' };
+  }
+
+  async getBoardInfo(port?: string) {
+    if (this.isElectron && window.ideBackend?.getBoardInfo) {
+      return window.ideBackend.getBoardInfo(port);
+    }
+    return {
+      success: true,
+      port: port || 'COM3',
+      description: 'USB-SERIAL Mock Adapter',
+    };
+  }
+
+  async uploadSslCert() {
+    if (this.isElectron && window.ideBackend?.uploadSslCert) {
+      return window.ideBackend.uploadSslCert();
+    }
+    return { success: false, error: 'SSL root certificate import backend unavailable' };
+  }
+
+  async burnBootloader(env?: string, port?: string, protocol?: string) {
+    if (this.isElectron && window.ideBackend?.burnBootloader) {
+      return window.ideBackend.burnBootloader(env, port, protocol);
+    }
+    return { success: false, error: 'Burn bootloader backend unavailable' };
+  }
+
+  async exportBinary(env?: string) {
+    if (this.isElectron && window.ideBackend?.exportBinary) {
+      return window.ideBackend.exportBinary(env);
+    }
+    return { success: false, error: 'Export binary backend unavailable' };
+  }
+
+  async showProjectFolder() {
+    if (this.isElectron && window.ideBackend?.showProjectFolder) {
+      return window.ideBackend.showProjectFolder();
+    }
+    return { success: false, error: 'Show folder backend unavailable' };
+  }
+
+  async addExistingFile() {
+    if (this.isElectron && window.ideBackend?.addExistingFile) {
+      return window.ideBackend.addExistingFile();
+    }
+    return { success: false, error: 'Add file backend unavailable' };
   }
 
   async cleanProject(): Promise<void> {

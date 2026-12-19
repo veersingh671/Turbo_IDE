@@ -103,9 +103,9 @@ export const StatusBar: React.FC = () => {
           }}
           title="Select Board"
         >
-          <Cpu size={12.5} style={{ color: 'var(--accent-bright)' }} />
-          <span>{boardConfig.board}</span>
-          <span className="statusbar-muted">· {boardConfig.environment}</span>
+          <Cpu size={12.5} style={{ color: boardConfig.board ? 'var(--accent-bright)' : 'var(--text-muted)' }} />
+          <span>{boardConfig.board || 'No board selected'}</span>
+          {boardConfig.environment && <span className="statusbar-muted">· {boardConfig.environment}</span>}
         </button>
 
         <button

@@ -6,6 +6,19 @@ export interface BoardConfig {
   uploadProtocol: string;
   uploadSpeed: number;
   port: string;
+  cpuFreq?: string;
+  coreDebugLevel?: string;
+  eventsRunOn?: string;
+  arduinoRunsOn?: string;
+  flashFreq?: string;
+  flashMode?: string;
+  flashSize?: string;
+  eraseAllFlash?: 'Disabled' | 'Enabled';
+  partitionScheme?: string;
+  psram?: string;
+  jtagAdapter?: string;
+  zigbeeMode?: string;
+  optimizeForDebugging?: boolean;
 }
 
 export interface BuildProgress {

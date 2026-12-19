@@ -15,8 +15,17 @@ contextBridge.exposeInMainWorld('ideBackend', {
     return () => ipcRenderer.removeListener('cli:open-target', listener);
   },
   buildProject: (env) => ipcRenderer.invoke('project:build', env),
-  uploadFirmware: (env, port, uploadSpeed) => ipcRenderer.invoke('project:upload', { env, port, uploadSpeed }),
+  uploadFirmware: (env, port, uploadSpeed, options) =>
+    ipcRenderer.invoke('project:upload', { env, port, uploadSpeed, ...(options || {}) }),
   cleanProject: () => ipcRenderer.invoke('project:clean'),
+  archiveSketch: () => ipcRenderer.invoke('project:archiveSketch'),
+  getBoardInfo: (port) => ipcRenderer.invoke('serial:boardInfo', port),
+  uploadSslCert: () => ipcRenderer.invoke('project:uploadSslCert'),
+  burnBootloader: (env, port, protocol) =>
+    ipcRenderer.invoke('project:burnBootloader', { env, port, protocol }),
+  exportBinary: (env) => ipcRenderer.invoke('project:exportBinary', env),
+  showProjectFolder: () => ipcRenderer.invoke('project:showFolder'),
+  addExistingFile: () => ipcRenderer.invoke('project:addFile'),
   convertIno: (params) => {
     // Support both legacy (inoPath, targetEnv) and modern object config
     if (typeof params === 'string') {

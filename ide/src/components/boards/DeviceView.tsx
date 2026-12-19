@@ -7,15 +7,19 @@ import { SidebarViewHeader } from '../common/SidebarViewHeader';
 
 export const DeviceView: React.FC = () => {
   const { availablePorts, connection, isConnecting, scanPorts, connect } = useDeviceStore();
-  const { boardConfig, setBoardConfig } = useProjectStore();
+  const { boardConfig, selectPortWithBoardRestore } = useProjectStore();
 
   const handleSelectPort = async (port: string) => {
     if (isConnecting) return;
     if (connection.isConnected && connection.port === port) return;
-    setBoardConfig({ port });
+    const { restoredBoard } = selectPortWithBoardRestore(port);
     const result = await connect(port, connection.baudRate);
     if (result.success) {
-      notificationService.success(`Connected to device on ${port}`);
+      notificationService.success(
+        restoredBoard
+          ? `Connected to ${port} · Selected ${restoredBoard}`
+          : `Connected to device on ${port}`
+      );
     } else {
       notificationService.error(result.error || `Could not connect to ${port}`);
     }
@@ -109,9 +113,9 @@ export const DeviceView: React.FC = () => {
         <div style={{ fontWeight: 600, marginBottom: '4px', color: 'var(--text-primary)' }}>
           Active Target:
         </div>
-        <div>Board: {boardConfig.board}</div>
-        <div>Framework: {boardConfig.framework}</div>
-        <div>Environment: {boardConfig.environment}</div>
+        <div>Board: {boardConfig.board || 'No board selected'}</div>
+        <div>Framework: {boardConfig.framework || 'None'}</div>
+        <div>Environment: {boardConfig.environment || 'unselected'}</div>
       </div>
       </div>
     </div>

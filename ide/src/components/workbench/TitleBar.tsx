@@ -22,8 +22,28 @@ import { usePanelStore } from '../../stores/panelStore';
 import { useGitStore } from '../../stores/gitStore';
 import { useDeviceStore } from '../../stores/deviceStore';
 import { useDebugStore } from '../../stores/debugStore';
-import { useSettingsStore } from '../../stores/settingsStore';
 import { notificationService } from '../../services/notificationService';
+import { platformioService } from '../../services/platformioService';
+import {
+  BOARD_DEFINITIONS,
+  CORE_AFFINITY_OPTIONS,
+  CORE_DEBUG_LEVEL_OPTIONS,
+  CPU_FREQ_OPTIONS,
+  DEFAULT_ESP32_TOOL_OPTIONS,
+  ERASE_FLASH_OPTIONS,
+  FLASH_FREQ_OPTIONS,
+  FLASH_MODE_OPTIONS,
+  FLASH_SIZE_OPTIONS,
+  JTAG_ADAPTER_OPTIONS,
+  PARTITION_SCHEME_OPTIONS,
+  PROGRAMMER_OPTIONS,
+  PSRAM_OPTIONS,
+  STANDARD_ARDUINO_LIBRARIES,
+  UPLOAD_SPEED_OPTIONS,
+  ZIGBEE_MODE_OPTIONS,
+  Esp32ToolsOption,
+  resolveLibraryHeader,
+} from '../../constants/esp32Tools';
 
 export const TitleBar: React.FC = () => {
   const {
@@ -40,6 +60,7 @@ export const TitleBar: React.FC = () => {
     setActiveView,
     setSidebarVisible,
     setInoConverterModalOpen,
+    setConfigureUploadModalOpen,
   } = useAppStore();
 
   const {
@@ -53,6 +74,11 @@ export const TitleBar: React.FC = () => {
     restoreOriginalFirmware,
     openProjectFolder,
     closeWorkspace,
+    libraries,
+    setBoardConfig,
+    selectPortWithBoardRestore,
+    loadLibraries,
+    loadFileTree,
   } = useProjectStore();
 
   const {
@@ -69,8 +95,10 @@ export const TitleBar: React.FC = () => {
   const { remoteUrl, branch, push, pull, fetch } = useGitStore();
   const resetBoard = useDeviceStore((state) => state.resetBoard);
   const connection = useDeviceStore((state) => state.connection);
+  const availablePorts = useDeviceStore((state) => state.availablePorts);
+  const scanPorts = useDeviceStore((state) => state.scanPorts);
   const { status: debugStatus, startDebugging, stopDebugging } = useDebugStore();
-  const { activeTab, setActiveTab } = usePanelStore();
+  const { activeTab, setActiveTab, addOutputLog } = usePanelStore();
 
   const fileMenuItems: MenuItemConfig[] = [
     {
@@ -196,10 +224,10 @@ export const TitleBar: React.FC = () => {
     { label: 'Reset Font Size', shortcut: 'Ctrl+0', action: () => window.dispatchEvent(new KeyboardEvent('keydown', { key: '0', ctrlKey: true })) },
     { isSeparator: true },
     { label: 'Terminal', action: () => { setActiveTab('terminal'); setBottomPanelVisible(true); } },
-    { label: 'Serial Monitor', action: () => { setActiveTab('serial'); setBottomPanelVisible(true); } },
-    { label: 'Serial Plotter', action: () => { setActiveTab('plotter'); setBottomPanelVisible(true); } },
-    { label: 'Build Monitor', action: () => { setActiveTab('build'); setBottomPanelVisible(true); } },
     { label: 'Problems Panel', action: () => { setActiveTab('problems'); setBottomPanelVisible(true); } },
+    { label: 'Output Panel', action: () => { setActiveTab('output'); setBottomPanelVisible(true); } },
+    { label: 'Build Monitor', action: () => { setActiveTab('build'); setBottomPanelVisible(true); } },
+    { label: 'Debug Console', action: () => { setActiveTab('debug'); setBottomPanelVisible(true); } },
   ];
 
   const gitMenuItems: MenuItemConfig[] = [
@@ -231,28 +259,184 @@ export const TitleBar: React.FC = () => {
     },
   ];
 
-  const buildMenuItems: MenuItemConfig[] = [
+  const activePort = connection.port || boardConfig.port || '';
+
+  const makeToolOptionSubmenu = (
+    label: string,
+    field: Exclude<keyof typeof DEFAULT_ESP32_TOOL_OPTIONS, 'optimizeForDebugging'>,
+    options: Esp32ToolsOption[],
+    fallback: string
+  ): MenuItemConfig => {
+    const currentValue = (boardConfig[field] as string) || fallback;
+    return {
+      label,
+      hint: currentValue,
+      children: options.map((opt) => ({
+        label: opt.label,
+        checked: currentValue === opt.value,
+        action: () => {
+          setBoardConfig({ [field]: opt.value });
+          if (field === 'jtagAdapter') {
+            void useDebugStore.getState().refreshCapabilities();
+          }
+          notificationService.info(`${label}: ${opt.label}`);
+        },
+      })),
+    };
+  };
+
+  const handleAutoFormat = () => {
+    if (!activeFilePath || activeFilePath.startsWith('virtual://')) {
+      notificationService.warning('Open a source file to auto format.');
+      return;
+    }
+    window.dispatchEvent(new CustomEvent('editor:action', { detail: { action: 'format' } }));
+    notificationService.success('Formatted current file');
+  };
+
+  const handleArchiveSketch = async () => {
+    await saveAll();
+    const res = await platformioService.archiveSketch();
+    if (res?.canceled) return;
+    if (res?.success) {
+      notificationService.success(`Sketch archived to ${res.path}`);
+    } else {
+      notificationService.error(res?.error || 'Could not archive sketch');
+    }
+  };
+
+  const handleGetBoardInfo = async () => {
+    const info = await platformioService.getBoardInfo(activePort || undefined);
+    if (!info?.success) {
+      notificationService.error(info?.error || 'Could not read board information');
+      return;
+    }
+    const summaryParts = [
+      info.chip && `Chip: ${info.chip}`,
+      info.flashSize && `Flash: ${info.flashSize}`,
+      info.mac && `MAC: ${info.mac}`,
+      info.vendorId && `VID:PID ${info.vendorId}:${info.productId || '----'}`,
+      info.manufacturer && `Maker: ${info.manufacturer}`,
+      info.description && info.description,
+      info.note && info.note,
+    ].filter(Boolean);
+    addOutputLog(`[Board Info · ${info.port}] ${summaryParts.join(' | ')}`);
+    notificationService.info(
+      `Board Info (${info.port})`,
+      summaryParts.join(' · ') || 'Connected USB serial adapter'
+    );
+  };
+
+  const handleUploadSslCerts = async () => {
+    const res = await platformioService.uploadSslCert();
+    if (res?.canceled) return;
+    if (res?.success) {
+      notificationService.success(`Copied SSL root certificate to ${res.targetPath}`);
+    } else {
+      notificationService.error(res?.error || 'Failed to add SSL root certificate');
+    }
+  };
+
+  const handleBurnBootloader = async () => {
+    setActiveTab('build');
+    setBottomPanelVisible(true);
+    notificationService.info(`Programming bootloader for ${boardConfig.board || boardConfig.environment || 'project'}...`);
+    const res = await platformioService.burnBootloader(
+      boardConfig.environment || undefined,
+      activePort || undefined,
+      boardConfig.uploadProtocol
+    );
+    if (res?.success) {
+      notificationService.success('Bootloader programming complete');
+    } else {
+      notificationService.error(res?.error || 'Bootloader programming failed');
+    }
+  };
+
+  const handleExportCompiledBinary = React.useCallback(async () => {
+    notificationService.info('Compiling firmware before binary export...');
+    await startBuild();
+    if (useProjectStore.getState().buildProgress.status !== 'success') {
+      notificationService.error('Fix build errors before exporting binary.');
+      return;
+    }
+    const res = await platformioService.exportBinary(boardConfig.environment || 'esp32dev');
+    if (res?.canceled) return;
+    if (res?.success) {
+      notificationService.success(
+        `Exported ${res.files?.length || 1} binary file(s) to ${res.exportDir}`
+      );
+    } else {
+      notificationService.error(res?.error || 'Could not export compiled binary');
+    }
+  }, [boardConfig.environment, startBuild]);
+
+  React.useEffect(() => {
+    const onExportBinary = () => {
+      void handleExportCompiledBinary();
+    };
+    window.addEventListener('turbo:export-binary', onExportBinary);
+    return () => window.removeEventListener('turbo:export-binary', onExportBinary);
+  }, [handleExportCompiledBinary]);
+
+  const handleShowProjectFolder = async () => {
+    const res = await platformioService.showProjectFolder();
+    if (!res?.success) {
+      notificationService.error(res?.error || 'Could not open project folder');
+    }
+  };
+
+  const handleAddFile = async () => {
+    const res = await platformioService.addExistingFile();
+    if (res?.canceled) return;
+    if (res?.success && res.relativePath) {
+      await loadFileTree();
+      await openFileFromDisk(res.relativePath, { workspacePath: projectPath });
+      notificationService.success(`Added ${res.fileName || res.relativePath} to project`);
+    } else {
+      notificationService.error(res?.error || 'Could not add file to project');
+    }
+  };
+
+  const handleInsertInclude = (header: string, label: string) => {
+    if (!activeFilePath) {
+      notificationService.warning('Open a source file to insert #include.');
+      return;
+    }
+    window.dispatchEvent(new CustomEvent('editor:action', { detail: { action: 'insert-include', header } }));
+    notificationService.success(`Added #include <${header}> (${label})`);
+  };
+
+  const installedIncludeItems: MenuItemConfig[] = libraries
+    .filter((lib) => lib.isInstalled)
+    .map((lib) => {
+      const header = resolveLibraryHeader(lib);
+      return {
+        label: lib.name,
+        hint: header,
+        action: () => handleInsertInclude(header, lib.name),
+      };
+    });
+
+  const firmwareMenuItems: MenuItemConfig[] = [
     {
-      label: 'Verify / Build Firmware',
-      shortcut: 'Ctrl+Shift+B',
-      action: async () => {
-        if (useSettingsStore.getState().autoOpenBuildMonitor) {
-          setActiveTab('build');
-          setBottomPanelVisible(true);
-        }
-        await startBuild();
-      },
+      label: 'Verify / Compile',
+      shortcut: 'Ctrl+R',
+      action: () => void startBuild(),
     },
     {
-      label: 'Upload Firmware to Board',
+      label: 'Upload',
+      shortcut: 'Ctrl+U',
+      action: () => void startUpload(),
+    },
+    {
+      label: 'Configure and Upload...',
+      action: () => setConfigureUploadModalOpen(true),
+    },
+    {
+      label: 'Upload Using Programmer',
       shortcut: 'Ctrl+Shift+U',
-      action: async () => {
-        if (useSettingsStore.getState().autoOpenBuildMonitor) {
-          setActiveTab('build');
-          setBottomPanelVisible(true);
-        }
-        await startUpload();
-      },
+      action: () => void startUpload({ useProgrammer: true }),
     },
     {
       label: 'Clean Build Cache',
@@ -262,6 +446,25 @@ export const TitleBar: React.FC = () => {
       },
     },
     { isSeparator: true },
+    {
+      label: 'Export Compiled Binary...',
+      shortcut: 'Ctrl+Alt+S',
+      action: () => void handleExportCompiledBinary(),
+    },
+    {
+      label: 'Optimize for Debugging',
+      checked: Boolean(boardConfig.optimizeForDebugging),
+      hint: boardConfig.optimizeForDebugging ? 'Debug (-Og -g3)' : 'Release',
+      action: () => {
+        const next = !boardConfig.optimizeForDebugging;
+        setBoardConfig({ optimizeForDebugging: next });
+        notificationService.info(
+          next
+            ? 'Optimize for Debugging enabled (-Og -g3 debug build)'
+            : 'Optimize for Debugging disabled (standard optimization)'
+        );
+      },
+    },
     {
       label: debugStatus === 'paused' || debugStatus === 'running' ? 'Stop Debug Session' : 'Start Hardware Debug',
       shortcut: 'F5',
@@ -288,27 +491,190 @@ export const TitleBar: React.FC = () => {
         }
       },
     },
+    { isSeparator: true },
+    {
+      label: 'Show Firmware Folder',
+      shortcut: 'Ctrl+Alt+K',
+      action: () => void handleShowProjectFolder(),
+    },
+    {
+      label: 'Include Library',
+      children: [
+        ...(installedIncludeItems.length > 0
+          ? [
+              ...installedIncludeItems,
+              { isSeparator: true } as MenuItemConfig,
+            ]
+          : []),
+        ...STANDARD_ARDUINO_LIBRARIES.map((lib) => ({
+          label: lib.name,
+          hint: lib.header,
+          action: () => handleInsertInclude(lib.header, lib.name),
+        })),
+      ],
+    },
+    {
+      label: 'Add File...',
+      action: () => void handleAddFile(),
+    },
   ];
 
   const toolsMenuItems: MenuItemConfig[] = [
-    { label: 'Arduino Sketch Converter...', action: () => setInoConverterModalOpen(true) },
-    { isSeparator: true },
-    { label: 'Board Manager', action: () => { setActiveView('boards'); setSidebarVisible(true); } },
-    { label: 'Library Manager', action: () => { setActiveView('libraries'); setSidebarVisible(true); } },
-    { label: 'Serial & Peripheral Devices', action: () => { setActiveView('devices'); setSidebarVisible(true); } },
-    { label: 'FreeRTOS Dual-Core Studio', action: () => { setActiveView('rtos'); setSidebarVisible(true); } },
+    { label: 'Auto Format', shortcut: 'Ctrl+T', action: handleAutoFormat },
+    { label: 'Archive Sketch...', action: () => void handleArchiveSketch() },
+    {
+      label: 'Manage Libraries...',
+      action: () => {
+        setActiveView('libraries');
+        setSidebarVisible(true);
+      },
+    },
+    {
+      label: 'Serial Monitor',
+      action: () => {
+        setActiveTab('serial');
+        setBottomPanelVisible(true);
+      },
+    },
+    {
+      label: 'Serial Plotter',
+      action: () => {
+        setActiveTab('plotter');
+        setBottomPanelVisible(true);
+      },
+    },
+    {
+      label: 'Firmware Updater / Configure...',
+      action: () => {
+        setConfigureUploadModalOpen(true);
+      },
+    },
+    { label: 'Upload SSL Root Certificates...', action: () => void handleUploadSslCerts() },
     { isSeparator: true },
     {
-      label: `Target: ${boardConfig.board} (${boardConfig.port || 'Auto'})`,
+      label: 'Board',
+      hint: boardConfig.board || 'No board',
+      children: [
+        ...BOARD_DEFINITIONS.map((b) => ({
+          label: b.name,
+          checked: boardConfig.board === b.name,
+          action: () => {
+            setBoardConfig({
+              board: b.name,
+              platform: b.platform,
+              framework: b.framework,
+              environment: b.env,
+            });
+            notificationService.success(`Switched target board to ${b.name}`);
+          },
+        })),
+        { isSeparator: true },
+        {
+          label: 'Open Board Manager...',
+          action: () => {
+            setActiveView('boards');
+            setSidebarVisible(true);
+          },
+        },
+      ],
+    },
+    {
+      label: 'Port',
+      hint: activePort || 'Auto',
+      children: [
+        ...(availablePorts.length > 0
+          ? availablePorts.map((p) => ({
+              label: `${p.port}${p.description ? ` (${p.description})` : ''}`,
+              checked: activePort === p.port,
+              action: () => {
+                const { restoredBoard } = selectPortWithBoardRestore(p.port);
+                if (restoredBoard) {
+                  notificationService.info(`Port ${p.port} · Auto-selected ${restoredBoard}`);
+                } else {
+                  notificationService.info(`Selected port ${p.port}`);
+                }
+              },
+            }))
+          : [{ label: 'No serial ports detected', disabled: true }]),
+        { isSeparator: true },
+        {
+          label: 'Rescan Ports',
+          action: async () => {
+            const ports = await scanPorts();
+            notificationService.info(`Detected ${ports.length} serial port${ports.length === 1 ? '' : 's'}`);
+          },
+        },
+      ],
+    },
+    {
+      label: 'Reload Board Data',
+      action: async () => {
+        const ports = await scanPorts();
+        await Promise.all([
+          loadLibraries(),
+          loadFileTree(),
+          useDebugStore.getState().refreshCapabilities(),
+        ]);
+        notificationService.success(`Reloaded board & library data (${ports.length} port${ports.length === 1 ? '' : 's'})`);
+      },
+    },
+    { label: 'Get Board Info', action: () => void handleGetBoardInfo() },
+    { isSeparator: true },
+    makeToolOptionSubmenu('CPU Frequency', 'cpuFreq', CPU_FREQ_OPTIONS, DEFAULT_ESP32_TOOL_OPTIONS.cpuFreq),
+    makeToolOptionSubmenu('Core Debug Level', 'coreDebugLevel', CORE_DEBUG_LEVEL_OPTIONS, DEFAULT_ESP32_TOOL_OPTIONS.coreDebugLevel),
+    makeToolOptionSubmenu('Events Run On', 'eventsRunOn', CORE_AFFINITY_OPTIONS, DEFAULT_ESP32_TOOL_OPTIONS.eventsRunOn),
+    makeToolOptionSubmenu('Arduino Runs On', 'arduinoRunsOn', CORE_AFFINITY_OPTIONS, DEFAULT_ESP32_TOOL_OPTIONS.arduinoRunsOn),
+    makeToolOptionSubmenu('Flash Frequency', 'flashFreq', FLASH_FREQ_OPTIONS, DEFAULT_ESP32_TOOL_OPTIONS.flashFreq),
+    makeToolOptionSubmenu('Flash Mode', 'flashMode', FLASH_MODE_OPTIONS, DEFAULT_ESP32_TOOL_OPTIONS.flashMode),
+    makeToolOptionSubmenu('Flash Size', 'flashSize', FLASH_SIZE_OPTIONS, DEFAULT_ESP32_TOOL_OPTIONS.flashSize),
+    makeToolOptionSubmenu(
+      'Erase All Flash Before Sketch Upload',
+      'eraseAllFlash',
+      ERASE_FLASH_OPTIONS,
+      DEFAULT_ESP32_TOOL_OPTIONS.eraseAllFlash
+    ),
+    makeToolOptionSubmenu('Partition Scheme', 'partitionScheme', PARTITION_SCHEME_OPTIONS, DEFAULT_ESP32_TOOL_OPTIONS.partitionScheme),
+    makeToolOptionSubmenu('PSRAM', 'psram', PSRAM_OPTIONS, DEFAULT_ESP32_TOOL_OPTIONS.psram),
+    makeToolOptionSubmenu('JTAG Adapter', 'jtagAdapter', JTAG_ADAPTER_OPTIONS, DEFAULT_ESP32_TOOL_OPTIONS.jtagAdapter),
+    makeToolOptionSubmenu('Zigbee Mode', 'zigbeeMode', ZIGBEE_MODE_OPTIONS, DEFAULT_ESP32_TOOL_OPTIONS.zigbeeMode),
+    { isSeparator: true },
+    {
+      label: 'Upload Speed',
+      hint: String(boardConfig.uploadSpeed || 921600),
+      children: UPLOAD_SPEED_OPTIONS.map((spd) => ({
+        label: `${spd} baud`,
+        checked: boardConfig.uploadSpeed === spd,
+        action: () => {
+          setBoardConfig({ uploadSpeed: spd });
+          notificationService.info(`Upload Speed: ${spd} baud`);
+        },
+      })),
+    },
+    {
+      label: 'Programmer',
+      hint: boardConfig.uploadProtocol || 'esptool',
+      children: PROGRAMMER_OPTIONS.map((prog) => ({
+        label: prog.label,
+        checked: boardConfig.uploadProtocol === prog.value,
+        action: () => {
+          setBoardConfig({ uploadProtocol: prog.value });
+          notificationService.info(`Programmer: ${prog.label}`);
+        },
+      })),
+    },
+    { label: 'Burn Bootloader', action: () => void handleBurnBootloader() },
+    { isSeparator: true },
+    {
+      label: 'FreeRTOS Dual-Core Studio',
       action: () => {
-        setActiveView('boards');
+        setActiveView('rtos');
         setSidebarVisible(true);
       },
     },
   ];
 
   const helpMenuItems: MenuItemConfig[] = [
-    { label: 'Turbo IDE Architecture', action: () => setAboutModalOpen(true) },
+    { label: 'Command Palette & Shortcuts...', shortcut: 'Ctrl+Shift+P', action: () => setCommandPaletteOpen(true) },
     { label: 'About Turbo IDE', action: () => setAboutModalOpen(true) },
   ];
 
@@ -328,7 +694,7 @@ export const TitleBar: React.FC = () => {
           <DropdownMenu label="Edit" items={editMenuItems} />
           <DropdownMenu label="View" items={viewMenuItems} />
           <DropdownMenu label="Git" items={gitMenuItems} />
-          <DropdownMenu label="Build" items={buildMenuItems} />
+          <DropdownMenu label="Firmware" items={firmwareMenuItems} />
           <DropdownMenu label="Tools" items={toolsMenuItems} />
           <DropdownMenu label="Help" items={helpMenuItems} />
         </nav>
@@ -348,7 +714,7 @@ export const TitleBar: React.FC = () => {
             {buildProgress.percentage}% · {isUploading ? 'Flashing' : 'Building'}
           </span>
         ) : (
-          <span className="command-center-env">{boardConfig.environment}</span>
+          <span className="command-center-env">{boardConfig.environment || 'no board'}</span>
         )}
         <kbd className="command-center-kbd">Ctrl+Shift+P</kbd>
         {(isBuilding || isUploading) && (
@@ -365,13 +731,7 @@ export const TitleBar: React.FC = () => {
         <div className="titlebar-capsule build-actions">
           <button
             type="button"
-            onClick={() => {
-              if (useSettingsStore.getState().autoOpenBuildMonitor) {
-                setActiveTab('build');
-                setBottomPanelVisible(true);
-              }
-              startBuild();
-            }}
+            onClick={() => void startBuild()}
             disabled={isBuilding || isUploading}
             title="Verify / Compile (Ctrl+R / Ctrl+Shift+B)"
             className="titlebar-primary-btn"
@@ -382,15 +742,9 @@ export const TitleBar: React.FC = () => {
 
           <button
             type="button"
-            onClick={() => {
-              if (useSettingsStore.getState().autoOpenBuildMonitor) {
-                setActiveTab('build');
-                setBottomPanelVisible(true);
-              }
-              startUpload();
-            }}
+            onClick={() => void startUpload()}
             disabled={isBuilding || isUploading}
-            title="Upload Firmware (Ctrl+U / Ctrl+Shift+U)"
+            title="Upload Firmware (Ctrl+U)"
             className="titlebar-secondary-btn"
           >
             {isUploading ? (

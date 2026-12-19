@@ -3,6 +3,7 @@ import { ChevronDown, ChevronRight, Cpu, FolderOpen } from 'lucide-react';
 import { FileTreeItemData } from '../../types/editor';
 import { useEditorStore } from '../../stores/editorStore';
 import { FileLanguageIcon } from './FileLanguageIcon';
+import { flattenFileTree } from '../../utils/fileLanguage';
 
 interface SketchSectionProps {
   fileTree: FileTreeItemData[];
@@ -10,21 +11,13 @@ interface SketchSectionProps {
 
 const SKETCH_EXTENSIONS = new Set(['ino', 'pde']);
 
-function flatten(items: FileTreeItemData[], output: FileTreeItemData[] = []) {
-  for (const item of items) {
-    if (item.isDirectory) flatten(item.children || [], output);
-    else output.push(item);
-  }
-  return output;
-}
-
 export const SketchSection: React.FC<SketchSectionProps> = ({ fileTree }) => {
   const [isOpen, setIsOpen] = useState(false);
   const { activeFilePath, openFile, openFileFromDisk } = useEditorStore();
 
   const sketchFiles = useMemo(
     () =>
-      flatten(fileTree).filter((file) =>
+      flattenFileTree(fileTree).filter((file) =>
         SKETCH_EXTENSIONS.has(file.name.split('.').pop()?.toLowerCase() || '')
       ),
     [fileTree]

@@ -85,7 +85,7 @@ export const App: React.FC = () => {
       if (status?.disconnected) {
         usePanelStore.getState().flushSerialBuffer();
         const activePort = useDeviceStore.getState().connection.port;
-        useDeviceStore.getState().markDisconnected();
+        useDeviceStore.getState().markDisconnected(status?.port || activePort);
         notificationService.info(`Serial port ${status.port || activePort} disconnected`);
       }
     });
@@ -104,6 +104,12 @@ export const App: React.FC = () => {
     const scanPorts = useDeviceStore.getState().scanPorts;
     let disposed = false;
     let isScanning = false;
+    let previousUsbPorts: Set<string> | null = null;
+
+    const isBluetoothPort = (port: { description?: string; manufacturer?: string }) => {
+      const text = `${port.description || ''} ${port.manufacturer || ''}`.toLowerCase();
+      return text.includes('bluetooth') || text.includes('bthmodem');
+    };
 
     const syncPorts = async () => {
       if (disposed || isScanning || document.hidden) return;
@@ -114,14 +120,63 @@ export const App: React.FC = () => {
       try {
         const ports = await scanPorts();
         if (disposed) return;
+
+        const usbPorts = ports.filter((port) => !isBluetoothPort(port)).map((port) => port.port);
         const device = useDeviceStore.getState();
         const project = useProjectStore.getState();
-        const selected = device.connection.port || ports.find((port) => {
-          const text = `${port.description || ''} ${port.manufacturer || ''}`.toLowerCase();
-          return !text.includes('bluetooth');
-        })?.port;
-        if (selected && project.boardConfig.port !== selected) {
-          project.setBoardConfig({ port: selected });
+
+        // Detect ports that just connected or re-plugged while the IDE is running.
+        if (previousUsbPorts !== null) {
+          const newlyConnected = usbPorts.filter((portName) => !previousUsbPorts!.has(portName));
+          previousUsbPorts = new Set(usbPorts);
+
+          if (newlyConnected.length > 0) {
+            const pendingPort = device.pendingReconnect?.port;
+            const reconnectCandidate =
+              (pendingPort && newlyConnected.includes(pendingPort) ? pendingPort : '') ||
+              newlyConnected.find((p) => Boolean(project.getRememberedBoardForPort(p))) ||
+              newlyConnected[0];
+
+            if (reconnectCandidate) {
+              if (!device.connection.isConnected) {
+                device.setPort(reconnectCandidate);
+              }
+              const restored = project.restoreBoardForPort(reconnectCandidate);
+              if (!restored && project.boardConfig.port !== reconnectCandidate) {
+                project.setBoardConfig({ port: reconnectCandidate });
+              }
+
+              if (
+                pendingPort &&
+                pendingPort === reconnectCandidate &&
+                !device.connection.isConnected &&
+                device.pendingReconnect
+              ) {
+                const reconnectRes = await device.connect(
+                  reconnectCandidate,
+                  device.pendingReconnect.baudRate
+                );
+                if (reconnectRes.success) {
+                  notificationService.success(
+                    restored
+                      ? `Reconnected ${reconnectCandidate} · Selected ${restored.board}`
+                      : `Reconnected Serial Monitor on ${reconnectCandidate}`
+                  );
+                }
+              } else if (restored) {
+                notificationService.info(
+                  `Detected ${reconnectCandidate} · Auto-selected ${restored.board}`
+                );
+              }
+            }
+          }
+        } else {
+          // Initial boot snapshot: keep "No board selected" on fresh launch, only track USB port if found.
+          previousUsbPorts = new Set(usbPorts);
+          const selected = device.connection.port || usbPorts[0];
+          if (selected && project.boardConfig.port !== selected) {
+            project.setBoardConfig({ port: selected });
+          }
         }
       } finally {
         isScanning = false;
@@ -129,7 +184,7 @@ export const App: React.FC = () => {
     };
 
     void syncPorts();
-    const interval = window.setInterval(() => { void syncPorts(); }, 10000);
+    const interval = window.setInterval(() => { void syncPorts(); }, 3000);
     return () => {
       disposed = true;
       window.clearInterval(interval);
