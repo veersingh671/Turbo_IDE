@@ -180,6 +180,24 @@ export const gitService = {
     return { success: true, remoteUrl: remoteUrl.trim() };
   },
 
+  async disconnectRemote(): Promise<GitOperationResult & { disconnected?: boolean; previousRemoteUrl?: string }> {
+    if (window.ideBackend?.git?.disconnectRemote) {
+      return await window.ideBackend.git.disconnectRemote();
+    }
+    if (window.ideBackend?.git) {
+      return {
+        success: false,
+        error: 'Disconnect handler is missing from the running Electron backend. Restart or rebuild Turbo IDE.',
+      };
+    }
+    const previousRemoteUrl = browserRepoState.remoteUrl || undefined;
+    browserRepoState.remoteUrl = null;
+    browserRepoState.remoteName = null;
+    browserRepoState.ahead = 0;
+    browserRepoState.behind = 0;
+    return { success: true, disconnected: true, previousRemoteUrl };
+  },
+
   async getLog(limit = 20): Promise<GitCommitInfo[]> {
     if (window.ideBackend?.git?.getLog) {
       return await window.ideBackend.git.getLog(limit);

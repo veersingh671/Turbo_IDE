@@ -13,6 +13,7 @@ const DebugService = require('./debugService.cjs');
 const GithubCliService = require('./githubCliService.cjs');
 const ToolchainService = require('./toolchainService.cjs');
 const UsbDriverService = require('./usbDriverService.cjs');
+const GitRemoteService = require('./gitRemoteService.cjs');
 
 const execAsync = util.promisify(exec);
 const execFileAsync = util.promisify(execFile);
@@ -2014,11 +2015,9 @@ ipcMain.handle('git:status', async () => {
   }
 
   // Get Remote URL if exists
-  let remoteUrl = null;
-  const remoteRes = await runGit(['remote', 'get-url', 'origin']);
-  if (remoteRes.success && remoteRes.stdout) {
-    remoteUrl = remoteRes.stdout.trim();
-  }
+  const primaryRemote = await GitRemoteService.getPrimaryRemote(runGit);
+  const remoteUrl = primaryRemote.remoteUrl;
+  const remoteName = primaryRemote.remoteName;
 
   // Run status porcelain
   const statusRes = await runGit(['status', '--porcelain=v1', '-b']);
@@ -2027,7 +2026,7 @@ ipcMain.handle('git:status', async () => {
       isRepo: true,
       branch: 'unknown',
       remoteUrl,
-      remoteName: 'origin',
+      remoteName,
       ahead: 0,
       behind: 0,
       staged: [],
@@ -2108,7 +2107,7 @@ ipcMain.handle('git:status', async () => {
     isRepo: true,
     branch,
     remoteUrl,
-    remoteName: remoteUrl ? 'origin' : null,
+    remoteName,
     ahead,
     behind,
     staged,
@@ -2215,32 +2214,12 @@ ipcMain.handle('git:clone', async (event, { url, destinationPath }) => {
 
 // 10. Connect / Link Current Workspace to GitHub URL
 ipcMain.handle('git:connectRemote', async (event, { remoteUrl }) => {
-  if (!remoteUrl || !remoteUrl.trim()) {
-    return { success: false, error: 'Repository link is required' };
-  }
+  return GitRemoteService.connectRemote(runGit, remoteUrl);
+});
 
-  const cleanUrl = remoteUrl.trim();
-
-  // If not a git repo, initialize
-  const repoCheck = await runGit(['rev-parse', '--is-inside-work-tree']);
-  if (!repoCheck.success || repoCheck.stdout !== 'true') {
-    const initRes = await runGit(['init']);
-    if (!initRes.success) return initRes;
-  }
-
-  // Check if origin already exists
-  const checkRemote = await runGit(['remote', 'get-url', 'origin']);
-  if (checkRemote.success) {
-    await runGit(['remote', 'set-url', 'origin', cleanUrl]);
-  } else {
-    const addRemoteRes = await runGit(['remote', 'add', 'origin', cleanUrl]);
-    if (!addRemoteRes.success) return addRemoteRes;
-  }
-
-  // Ensure branch is named main
-  await runGit(['branch', '-M', 'main']);
-
-  return { success: true, remoteUrl: cleanUrl };
+// 10b. Disconnect Current Workspace from Remote
+ipcMain.handle('git:disconnectRemote', async () => {
+  return GitRemoteService.disconnectRemote(runGit);
 });
 
 // 11. Git Commit History Log

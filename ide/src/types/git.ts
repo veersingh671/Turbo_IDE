@@ -52,6 +52,7 @@ export interface IDEBackendGit {
   fetch: () => Promise<GitOperationResult>;
   clone: (url: string, destinationPath?: string) => Promise<GitOperationResult & { targetDir?: string; repoName?: string }>;
   connectRemote: (remoteUrl: string) => Promise<GitOperationResult & { remoteUrl?: string }>;
+  disconnectRemote: () => Promise<GitOperationResult & { disconnected?: boolean; previousRemoteUrl?: string }>;
   getLog: (limit?: number) => Promise<GitCommitInfo[]>;
   getBranches: () => Promise<{ current: string; branches: string[] }>;
   checkoutBranch: (branch: string, createNew?: boolean) => Promise<GitOperationResult>;

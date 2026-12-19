@@ -131,6 +131,7 @@ contextBridge.exposeInMainWorld('ideBackend', {
     fetch: () => ipcRenderer.invoke('git:fetch'),
     clone: (url, destinationPath) => ipcRenderer.invoke('git:clone', { url, destinationPath }),
     connectRemote: (remoteUrl) => ipcRenderer.invoke('git:connectRemote', { remoteUrl }),
+    disconnectRemote: () => ipcRenderer.invoke('git:disconnectRemote'),
     getLog: (limit) => ipcRenderer.invoke('git:log', { limit }),
     getBranches: () => ipcRenderer.invoke('git:branches'),
     checkoutBranch: (branch, createNew) => ipcRenderer.invoke('git:checkoutBranch', { branch, createNew }),

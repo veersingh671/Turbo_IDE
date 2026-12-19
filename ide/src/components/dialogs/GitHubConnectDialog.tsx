@@ -7,6 +7,7 @@ import {
   Github,
   DownloadCloud,
   Link2,
+  Unlink,
   ExternalLink,
   Check,
   FolderOpen,
@@ -23,6 +24,7 @@ export const GitHubConnectDialog: React.FC = () => {
     branch,
     cloneProject,
     connectRemoteUrl,
+    disconnectRemoteUrl,
     commitAndPush,
     refreshStatus,
     isCloning,
@@ -79,6 +81,18 @@ export const GitHubConnectDialog: React.FC = () => {
         }
         await refreshStatus();
         setGitModalOpen(false);
+      }
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleDisconnect = async () => {
+    setIsSubmitting(true);
+    try {
+      const ok = await disconnectRemoteUrl();
+      if (ok) {
+        setConnectUrl('');
       }
     } finally {
       setIsSubmitting(false);
@@ -334,26 +348,52 @@ export const GitHubConnectDialog: React.FC = () => {
                     </span>
                   </div>
                 </div>
-                <button
-                  onClick={openInBrowser}
-                  title="Open in GitHub browser"
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '4px',
-                    padding: '4px 8px',
-                    backgroundColor: 'var(--bg-hover)',
-                    border: '1px solid var(--border-primary)',
-                    borderRadius: '4px',
-                    color: 'var(--text-primary)',
-                    cursor: 'pointer',
-                    fontSize: '11px',
-                    flexShrink: 0,
-                  }}
-                >
-                  <ExternalLink size={12} />
-                  View
-                </button>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
+                  <button
+                    type="button"
+                    onClick={openInBrowser}
+                    title="Open in GitHub browser"
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '4px',
+                      padding: '4px 8px',
+                      backgroundColor: 'var(--bg-hover)',
+                      border: '1px solid var(--border-primary)',
+                      borderRadius: '4px',
+                      color: 'var(--text-primary)',
+                      cursor: 'pointer',
+                      fontSize: '11px',
+                      flexShrink: 0,
+                    }}
+                  >
+                    <ExternalLink size={12} />
+                    View
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleDisconnect()}
+                    disabled={isSubmitting}
+                    title="Disconnect remote origin (keeps local files and history)"
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '4px',
+                      padding: '4px 8px',
+                      backgroundColor: 'rgba(248, 81, 73, 0.12)',
+                      border: '1px solid rgba(248, 81, 73, 0.35)',
+                      borderRadius: '4px',
+                      color: 'var(--error)',
+                      cursor: isSubmitting ? 'wait' : 'pointer',
+                      fontSize: '11px',
+                      fontWeight: 600,
+                      flexShrink: 0,
+                    }}
+                  >
+                    <Unlink size={12} />
+                    Disconnect
+                  </button>
+                </div>
               </div>
             ) : null}
 
@@ -432,7 +472,7 @@ export const GitHubConnectDialog: React.FC = () => {
                 onClick={handleConnect}
                 disabled={isSubmitting || !connectUrl.trim()}
               >
-                {isSubmitting ? 'Connecting...' : 'Connect to GitHub'}
+                {isSubmitting ? 'Connecting...' : remoteUrl ? 'Update Remote Link' : 'Connect to GitHub'}
               </Button>
             </div>
           </div>

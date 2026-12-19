@@ -38,6 +38,7 @@ interface GitStore {
   fetch: () => Promise<boolean>;
   cloneProject: (url: string, dest?: string) => Promise<boolean>;
   connectRemoteUrl: (url: string) => Promise<boolean>;
+  disconnectRemoteUrl: () => Promise<boolean>;
   switchBranch: (branch: string, createNew?: boolean) => Promise<boolean>;
 }
 
@@ -268,6 +269,19 @@ export const useGitStore = create<GitStore>((set, get) => ({
       return true;
     } else {
       notificationService.error(res.error || 'Failed to connect repository link');
+      return false;
+    }
+  },
+
+  disconnectRemoteUrl: async () => {
+    const res = await gitService.disconnectRemote();
+    if (res.success) {
+      set({ remoteUrl: null, remoteName: null, ahead: 0, behind: 0 });
+      notificationService.info('Disconnected remote repository (origin). Local files and commit history preserved.');
+      await get().refreshStatus();
+      return true;
+    } else {
+      notificationService.error(res.error || 'Failed to disconnect remote repository');
       return false;
     }
   },

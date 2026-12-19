@@ -15,6 +15,7 @@ import {
   ChevronRight,
   Clock,
   Link2,
+  Unlink,
   FolderGit2,
   Send,
   GitPullRequest,
@@ -65,6 +66,7 @@ export const GitView: React.FC = () => {
     fetch,
     switchBranch,
     connectRemoteUrl,
+    disconnectRemoteUrl,
     cloneProject,
   } = useGitStore();
 
@@ -79,6 +81,7 @@ export const GitView: React.FC = () => {
 
   // Quick inline link input
   const [quickUrl, setQuickUrl] = useState('');
+  const [isDisconnecting, setIsDisconnecting] = useState(false);
   const [branchDropdownOpen, setBranchDropdownOpen] = useState(false);
   const [newBranchInput, setNewBranchInput] = useState('');
   const [showNewBranchInput, setShowNewBranchInput] = useState(false);
@@ -150,6 +153,20 @@ export const GitView: React.FC = () => {
     }
   };
 
+  const handleDisconnect = async () => {
+    if (isDisconnecting) return;
+    setIsDisconnecting(true);
+    try {
+      const ok = await disconnectRemoteUrl();
+      if (ok) {
+        setQuickUrl('');
+        setQuickLinkOpen(false);
+      }
+    } finally {
+      setIsDisconnecting(false);
+    }
+  };
+
   const handleCreateBranch = async () => {
     if (!newBranchInput.trim()) return;
     const ok = await switchBranch(newBranchInput.trim(), true);
@@ -181,20 +198,31 @@ export const GitView: React.FC = () => {
             <button
               type="button"
               className="sidebar-icon-action"
-              onClick={() => setGitModalOpen(true, 'clone')}
-              title="Clone or Connect via GitHub Link Dialog"
+              onClick={() => setGitModalOpen(true, remoteUrl ? 'connect' : 'clone')}
+              title={remoteUrl ? 'Manage connected repository or clone' : 'Connect or Clone via GitHub Link Dialog'}
             >
               <Link2 size={13} />
             </button>
             {remoteUrl && (
-              <button
-                type="button"
-                className="sidebar-icon-action"
-                onClick={() => openRemotePage('')}
-                title="Open repository on GitHub.com"
-              >
-                <ExternalLink size={13} />
-              </button>
+              <>
+                <button
+                  type="button"
+                  className="sidebar-icon-action"
+                  onClick={() => openRemotePage('')}
+                  title="Open repository on GitHub.com"
+                >
+                  <ExternalLink size={13} />
+                </button>
+                <button
+                  type="button"
+                  className="sidebar-icon-action"
+                  disabled={isDisconnecting}
+                  onClick={() => void handleDisconnect()}
+                  title="Disconnect remote repository (origin)"
+                >
+                  <Unlink size={13} color="var(--error)" />
+                </button>
+              </>
             )}
           </>
         }
@@ -228,7 +256,7 @@ export const GitView: React.FC = () => {
               gap: '6px',
             }}
           >
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '6px' }}>
               <div
                 style={{
                   display: 'flex',
@@ -297,6 +325,27 @@ export const GitView: React.FC = () => {
                   }}
                 >
                   {quickLinkOpen ? 'Close' : 'Link...'}
+                </button>
+                <button
+                  type="button"
+                  disabled={isDisconnecting}
+                  onClick={() => void handleDisconnect()}
+                  title="Disconnect repository remote (keeps local files and history)"
+                  style={{
+                    background: 'none',
+                    border: 'none',
+                    fontSize: '10px',
+                    color: 'var(--error)',
+                    cursor: isDisconnecting ? 'wait' : 'pointer',
+                    padding: '1px 3px',
+                    fontWeight: 500,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '2px',
+                  }}
+                >
+                  <Unlink size={10} />
+                  <span>{isDisconnecting ? '...' : 'Disconnect'}</span>
                 </button>
               </div>
             </div>
@@ -617,7 +666,7 @@ export const GitView: React.FC = () => {
                   opacity: !quickUrl.trim() ? 0.6 : 1,
                 }}
               >
-                Connect Workspace
+                {remoteUrl ? 'Update Remote' : 'Connect Workspace'}
               </button>
               <button
                 onClick={handleQuickClone}
@@ -637,6 +686,31 @@ export const GitView: React.FC = () => {
               >
                 {isCloning ? 'Cloning...' : 'Clone New Project'}
               </button>
+              {remoteUrl && (
+                <button
+                  type="button"
+                  onClick={() => void handleDisconnect()}
+                  disabled={isDisconnecting}
+                  style={{
+                    width: '100%',
+                    padding: '4px',
+                    backgroundColor: 'rgba(248, 81, 73, 0.1)',
+                    border: '1px solid rgba(248, 81, 73, 0.35)',
+                    borderRadius: '3px',
+                    color: 'var(--error)',
+                    fontSize: '10px',
+                    fontWeight: 600,
+                    cursor: isDisconnecting ? 'wait' : 'pointer',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '4px',
+                  }}
+                >
+                  <Unlink size={11} />
+                  <span>{isDisconnecting ? 'Disconnecting...' : 'Disconnect Current Repo'}</span>
+                </button>
+              )}
             </div>
           </div>
         )}
@@ -645,8 +719,8 @@ export const GitView: React.FC = () => {
         <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap' }}>
           <button
             onClick={() => pull()}
-            disabled={isPulling}
-            title="Pull latest commits from GitHub"
+            disabled={isPulling || !remoteUrl}
+            title={remoteUrl ? 'Pull latest commits from GitHub' : 'Connect a repository link first'}
             style={{
               flex: 1,
               display: 'flex',
@@ -659,7 +733,8 @@ export const GitView: React.FC = () => {
               borderRadius: '4px',
               color: behind > 0 ? 'var(--warning)' : 'var(--text-secondary)',
               fontSize: '11px',
-              cursor: 'pointer',
+              cursor: !remoteUrl ? 'not-allowed' : 'pointer',
+              opacity: !remoteUrl ? 0.5 : 1,
               fontWeight: behind > 0 ? 600 : 400,
             }}
           >
@@ -669,8 +744,8 @@ export const GitView: React.FC = () => {
 
           <button
             onClick={() => push()}
-            disabled={isPushing}
-            title="Push committed changes to GitHub"
+            disabled={isPushing || !remoteUrl}
+            title={remoteUrl ? 'Push committed changes to GitHub' : 'Connect a repository link first'}
             style={{
               flex: 1,
               display: 'flex',
@@ -678,13 +753,14 @@ export const GitView: React.FC = () => {
               justifyContent: 'center',
               gap: '4px',
               padding: '5px',
-              backgroundColor: ahead > 0 ? 'rgba(88, 166, 255, 0.15)' : 'var(--bg-main)',
-              border: ahead > 0 ? '1px solid var(--accent-primary)' : '1px solid var(--border-secondary)',
+              backgroundColor: ahead > 0 && remoteUrl ? 'rgba(88, 166, 255, 0.15)' : 'var(--bg-main)',
+              border: ahead > 0 && remoteUrl ? '1px solid var(--accent-primary)' : '1px solid var(--border-secondary)',
               borderRadius: '4px',
-              color: ahead > 0 ? 'var(--accent-primary)' : 'var(--text-secondary)',
+              color: ahead > 0 && remoteUrl ? 'var(--accent-primary)' : 'var(--text-secondary)',
               fontSize: '11px',
-              cursor: 'pointer',
-              fontWeight: ahead > 0 ? 600 : 400,
+              cursor: !remoteUrl ? 'not-allowed' : 'pointer',
+              opacity: !remoteUrl ? 0.5 : 1,
+              fontWeight: ahead > 0 && remoteUrl ? 600 : 400,
             }}
           >
             <UploadCloud size={12} className={isPushing ? 'animate-bounce' : ''} />
@@ -693,7 +769,8 @@ export const GitView: React.FC = () => {
 
           <button
             onClick={() => fetch()}
-            title="Fetch references from all remotes"
+            disabled={!remoteUrl}
+            title={remoteUrl ? 'Fetch references from all remotes' : 'Connect a repository link first'}
             style={{
               display: 'flex',
               alignItems: 'center',
@@ -704,7 +781,8 @@ export const GitView: React.FC = () => {
               borderRadius: '4px',
               color: 'var(--text-secondary)',
               fontSize: '11px',
-              cursor: 'pointer',
+              cursor: !remoteUrl ? 'not-allowed' : 'pointer',
+              opacity: !remoteUrl ? 0.5 : 1,
             }}
           >
             <RefreshCw size={11} />
@@ -1068,7 +1146,7 @@ export const GitView: React.FC = () => {
                 }}
                 title={`${c.hash}\n${c.message}\n(Click to copy full commit hash)`}
               >
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '6px' }}>
                   <span
                     style={{
                       fontSize: '11px',

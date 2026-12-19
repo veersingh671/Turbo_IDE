@@ -3,6 +3,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
+const { execFileSync } = require('node:child_process');
 
 const LibraryService = require('./libraryService.cjs');
 const serialService = require('./serialService.cjs');
@@ -10,6 +11,7 @@ const TurboEngine = require('./turboEngine.cjs');
 const GithubCliService = require('./githubCliService.cjs');
 const ToolchainService = require('./toolchainService.cjs');
 const UsbDriverService = require('./usbDriverService.cjs');
+const GitRemoteService = require('./gitRemoteService.cjs');
 
 const createTempDir = () => fs.mkdtempSync(path.join(os.tmpdir(), 'turbo-beta-test-'));
 
@@ -616,4 +618,48 @@ test('LibraryService.uninstall deletes user-owned external Arduino library folde
   });
   assert.equal(res.success, true);
   assert.equal(fs.existsSync(externalLib), false);
+});
+
+test('GitRemoteService connects and disconnects real git remotes cleanly', async (t) => {
+  const repoDir = createTempDir();
+  t.after(() => fs.rmSync(repoDir, { recursive: true, force: true }));
+
+  const sampleFile = path.join(repoDir, 'main.cpp');
+  fs.writeFileSync(sampleFile, 'void setup() {}\nvoid loop() {}\n', 'utf8');
+
+  const runGit = async (args) => {
+    try {
+      const stdout = execFileSync('git', args, { cwd: repoDir, encoding: 'utf8', windowsHide: true });
+      return { success: true, stdout: stdout.trim(), stderr: '' };
+    } catch (err) {
+      return {
+        success: false,
+        error: err.message,
+        stdout: err.stdout ? String(err.stdout).trim() : '',
+        stderr: err.stderr ? String(err.stderr).trim() : '',
+      };
+    }
+  };
+
+  const connectRes = await GitRemoteService.connectRemote(runGit, 'https://github.com/example/esp32-demo.git');
+  assert.equal(connectRes.success, true);
+  assert.equal(connectRes.remoteUrl, 'https://github.com/example/esp32-demo.git');
+
+  // Add a secondary remote too so we verify disconnect cleans all remotes
+  await runGit(['remote', 'add', 'upstream', 'https://github.com/upstream/esp32-demo.git']);
+
+  const before = await GitRemoteService.getPrimaryRemote(runGit);
+  assert.equal(before.remoteName, 'origin');
+  assert.equal(before.remoteUrl, 'https://github.com/example/esp32-demo.git');
+
+  const discRes = await GitRemoteService.disconnectRemote(runGit);
+  assert.equal(discRes.success, true);
+  assert.equal(discRes.disconnected, true);
+  assert.ok(discRes.removedRemotes.includes('origin'));
+  assert.ok(discRes.removedRemotes.includes('upstream'));
+
+  const after = await GitRemoteService.getPrimaryRemote(runGit);
+  assert.equal(after.remoteName, null);
+  assert.equal(after.remoteUrl, null);
+  assert.equal(fs.existsSync(sampleFile), true);
 });
