@@ -1,5 +1,7 @@
 [data-theme="light"] {
-  /* Main backgrounds - Crisp Coastal Paper */
+  color-scheme: light;
+
+  /* Crisp Coastal Paper */
   --bg-main: #f8fafc;
   --bg-sidebar: #f1f5f9;
   --bg-activity: #e9eef5;
@@ -27,7 +29,7 @@
   --accent-primary: #0891b2;
   --accent-hover: #06b6d4;
   --accent-active: #0e7490;
-  --accent-bright: #06b6d4;
+  --accent-bright: #0891b2;
   --accent-secondary: #059669;
   --accent-glow: rgba(8, 145, 178, 0.18);
 

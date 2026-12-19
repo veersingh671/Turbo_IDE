@@ -1,15 +1,23 @@
 import { create } from 'zustand';
 import { BottomPanelTab } from '../types/workbench';
+import { useSettingsStore } from './settingsStore';
 
 export interface PlotDataPoint {
   time: number;
   values: number[];
 }
 
+export interface SerialLogEntry {
+  timestamp: string;
+  epochMs: number;
+  text: string;
+  type: 'rx' | 'tx' | 'system';
+}
+
 interface PanelStore {
   activeTab: BottomPanelTab;
   outputLogs: string[];
-  serialLogs: { timestamp: string; text: string; type: 'rx' | 'tx' | 'system' }[];
+  serialLogs: SerialLogEntry[];
   plotData: PlotDataPoint[];
   plotChannels: string[];
   isPlotterRunning: boolean;
@@ -73,9 +81,11 @@ export const usePanelStore = create<PanelStore>((set, get) => ({
   clearOutput: () => set({ outputLogs: [] }),
 
   addSerialLog: (text, type = 'rx') => {
-    const timestamp = new Date().toTimeString().split(' ')[0] + '.' + String(Date.now() % 1000).padStart(3, '0');
+    const now = Date.now();
+    const timestamp = new Date(now).toTimeString().split(' ')[0] + '.' + String(now % 1000).padStart(3, '0');
+    const maxLogs = useSettingsStore.getState().serialBufferSize || 500;
     set((state) => ({
-      serialLogs: [...state.serialLogs.slice(-500), { timestamp, text, type }],
+      serialLogs: [...state.serialLogs, { timestamp, epochMs: now, text, type }].slice(-maxLogs),
     }));
   },
 
@@ -84,13 +94,14 @@ export const usePanelStore = create<PanelStore>((set, get) => ({
     const now = Date.now();
     const baseTime = new Date(now).toTimeString().split(' ')[0];
     const timestamp = `${baseTime}.${String(now % 1000).padStart(3, '0')}`;
-    const newLogs: { timestamp: string; text: string; type: 'rx' | 'tx' | 'system' }[] = [];
+    const newLogs: SerialLogEntry[] = [];
     const newPoints: PlotDataPoint[] = [];
     const plotterRunning = get().isPlotterRunning;
+    const { serialBufferSize, plotterMaxSamples } = useSettingsStore.getState();
 
     for (const line of lines) {
       if (!line && lines.length > 1) continue;
-      newLogs.push({ timestamp, text: line, type: 'rx' });
+      newLogs.push({ timestamp, epochMs: now, text: line, type: 'rx' });
       if (plotterRunning) {
         const numbers = line
           .trim()
@@ -104,9 +115,11 @@ export const usePanelStore = create<PanelStore>((set, get) => ({
     }
 
     if (newLogs.length === 0 && newPoints.length === 0) return;
+    const maxLogs = serialBufferSize || 500;
+    const maxSamples = plotterMaxSamples || 200;
     set((state) => ({
-      ...(newLogs.length > 0 ? { serialLogs: [...state.serialLogs, ...newLogs].slice(-500) } : {}),
-      ...(newPoints.length > 0 ? { plotData: [...state.plotData, ...newPoints].slice(-200) } : {}),
+      ...(newLogs.length > 0 ? { serialLogs: [...state.serialLogs, ...newLogs].slice(-maxLogs) } : {}),
+      ...(newPoints.length > 0 ? { plotData: [...state.plotData, ...newPoints].slice(-maxSamples) } : {}),
     }));
   },
 
@@ -116,10 +129,12 @@ export const usePanelStore = create<PanelStore>((set, get) => ({
     set({ serialLogs: [] });
   },
 
-  addPlotDataPoint: (point) =>
+  addPlotDataPoint: (point) => {
+    const maxSamples = useSettingsStore.getState().plotterMaxSamples || 200;
     set((state) => ({
-      plotData: [...state.plotData.slice(-200), point],
-    })),
+      plotData: [...state.plotData, point].slice(-maxSamples),
+    }));
+  },
 
   clearPlotData: () => set({ plotData: [] }),
 

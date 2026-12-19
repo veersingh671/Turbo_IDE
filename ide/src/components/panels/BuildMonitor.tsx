@@ -1,13 +1,27 @@
-import React, { useLayoutEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useProjectStore } from '../../stores/projectStore';
+import { useSettingsStore } from '../../stores/settingsStore';
 import { Hammer, CheckCircle, AlertCircle, Loader2, ArrowDownToLine } from 'lucide-react';
 import { Button } from '../common/Button';
 import { IconButton } from '../common/IconButton';
 
 export const BuildMonitor: React.FC = () => {
   const { buildProgress, boardConfig, startBuild, cleanBuild } = useProjectStore();
-  const [autoScroll, setAutoScroll] = useState(true);
+  const ramWarningThreshold = useSettingsStore((s) => s.ramWarningThreshold);
+  const flashWarningThreshold = useSettingsStore((s) => s.flashWarningThreshold);
+  const buildAutoScrollDefault = useSettingsStore((s) => s.buildAutoScrollDefault);
+  const [autoScroll, setAutoScroll] = useState(buildAutoScrollDefault);
   const logsRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    setAutoScroll(buildAutoScrollDefault);
+  }, [buildAutoScrollDefault]);
+
+  useEffect(() => {
+    if (buildProgress.status === 'building') {
+      setAutoScroll(buildAutoScrollDefault);
+    }
+  }, [buildProgress.status, buildAutoScrollDefault]);
 
   const ramPercent = buildProgress.ramUsageBytes && buildProgress.ramMaxBytes
     ? Math.round((buildProgress.ramUsageBytes / buildProgress.ramMaxBytes) * 100)
@@ -16,6 +30,11 @@ export const BuildMonitor: React.FC = () => {
   const flashPercent = buildProgress.flashUsageBytes && buildProgress.flashMaxBytes
     ? Math.round((buildProgress.flashUsageBytes / buildProgress.flashMaxBytes) * 100)
     : 0;
+
+  const ramHigh = ramPercent >= ramWarningThreshold;
+  const ramCritical = ramPercent >= 95;
+  const flashHigh = flashPercent >= flashWarningThreshold;
+  const flashCritical = flashPercent >= 95;
 
   useLayoutEffect(() => {
     if (!autoScroll || !logsRef.current) return;
@@ -161,28 +180,48 @@ export const BuildMonitor: React.FC = () => {
       {/* Hardware Memory Gauges (RAM & Flash) */}
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '16px', padding: '6px 0', flexShrink: 0 }}>
         {/* RAM usage */}
-        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '4px' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px' }}>
-            <span style={{ color: 'var(--text-secondary)' }}>RAM: {ramPercent}%</span>
+        <div style={{ flex: 1, minWidth: '180px', display: 'flex', flexDirection: 'column', gap: '4px' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '11px', gap: '6px' }}>
+            <span style={{ color: ramCritical ? 'var(--error)' : ramHigh ? 'var(--warning)' : 'var(--text-secondary)', fontWeight: ramHigh ? 600 : 400 }}>
+              RAM: {ramPercent}%
+              {ramHigh && ` (>${ramWarningThreshold}% limit)`}
+            </span>
             <span style={{ color: 'var(--text-muted)' }}>
               {Math.round((buildProgress.ramUsageBytes || 0) / 1024)} KB / {Math.round((buildProgress.ramMaxBytes || 0) / 1024)} KB
             </span>
           </div>
           <div style={{ height: '4px', backgroundColor: 'var(--bg-main)', borderRadius: '2px', overflow: 'hidden' }}>
-            <div style={{ height: '100%', width: `${ramPercent}%`, backgroundColor: 'var(--accent-primary)' }} />
+            <div
+              style={{
+                height: '100%',
+                width: `${Math.min(100, ramPercent)}%`,
+                backgroundColor: ramCritical ? 'var(--error)' : ramHigh ? 'var(--warning)' : 'var(--accent-primary)',
+                transition: 'width 200ms ease, background-color 200ms ease',
+              }}
+            />
           </div>
         </div>
 
         {/* Flash usage */}
-        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '4px' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px' }}>
-            <span style={{ color: 'var(--text-secondary)' }}>Flash: {flashPercent}%</span>
+        <div style={{ flex: 1, minWidth: '180px', display: 'flex', flexDirection: 'column', gap: '4px' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '11px', gap: '6px' }}>
+            <span style={{ color: flashCritical ? 'var(--error)' : flashHigh ? 'var(--warning)' : 'var(--text-secondary)', fontWeight: flashHigh ? 600 : 400 }}>
+              Flash: {flashPercent}%
+              {flashHigh && ` (>${flashWarningThreshold}% limit)`}
+            </span>
             <span style={{ color: 'var(--text-muted)' }}>
               {Math.round((buildProgress.flashUsageBytes || 0) / 1024)} KB / {Math.round((buildProgress.flashMaxBytes || 0) / 1024)} KB
             </span>
           </div>
           <div style={{ height: '4px', backgroundColor: 'var(--bg-main)', borderRadius: '2px', overflow: 'hidden' }}>
-            <div style={{ height: '100%', width: `${flashPercent}%`, backgroundColor: 'var(--warning)' }} />
+            <div
+              style={{
+                height: '100%',
+                width: `${Math.min(100, flashPercent)}%`,
+                backgroundColor: flashCritical ? 'var(--error)' : flashHigh ? 'var(--warning)' : 'var(--success)',
+                transition: 'width 200ms ease, background-color 200ms ease',
+              }}
+            />
           </div>
         </div>
       </div>

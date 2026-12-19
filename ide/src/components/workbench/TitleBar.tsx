@@ -22,6 +22,7 @@ import { usePanelStore } from '../../stores/panelStore';
 import { useGitStore } from '../../stores/gitStore';
 import { useDeviceStore } from '../../stores/deviceStore';
 import { useDebugStore } from '../../stores/debugStore';
+import { useSettingsStore } from '../../stores/settingsStore';
 import { notificationService } from '../../services/notificationService';
 
 export const TitleBar: React.FC = () => {
@@ -235,8 +236,10 @@ export const TitleBar: React.FC = () => {
       label: 'Verify / Build Firmware',
       shortcut: 'Ctrl+Shift+B',
       action: async () => {
-        setActiveTab('build');
-        setBottomPanelVisible(true);
+        if (useSettingsStore.getState().autoOpenBuildMonitor) {
+          setActiveTab('build');
+          setBottomPanelVisible(true);
+        }
         await startBuild();
       },
     },
@@ -244,8 +247,10 @@ export const TitleBar: React.FC = () => {
       label: 'Upload Firmware to Board',
       shortcut: 'Ctrl+Shift+U',
       action: async () => {
-        setActiveTab('build');
-        setBottomPanelVisible(true);
+        if (useSettingsStore.getState().autoOpenBuildMonitor) {
+          setActiveTab('build');
+          setBottomPanelVisible(true);
+        }
         await startUpload();
       },
     },
@@ -361,8 +366,10 @@ export const TitleBar: React.FC = () => {
           <button
             type="button"
             onClick={() => {
-              setActiveTab('build');
-              setBottomPanelVisible(true);
+              if (useSettingsStore.getState().autoOpenBuildMonitor) {
+                setActiveTab('build');
+                setBottomPanelVisible(true);
+              }
               startBuild();
             }}
             disabled={isBuilding || isUploading}
@@ -376,8 +383,10 @@ export const TitleBar: React.FC = () => {
           <button
             type="button"
             onClick={() => {
-              setActiveTab('build');
-              setBottomPanelVisible(true);
+              if (useSettingsStore.getState().autoOpenBuildMonitor) {
+                setActiveTab('build');
+                setBottomPanelVisible(true);
+              }
               startUpload();
             }}
             disabled={isBuilding || isUploading}

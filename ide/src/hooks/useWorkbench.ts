@@ -108,13 +108,17 @@ export const useWorkbench = () => {
         void editor.saveAll();
       } else if (commandKey && ((e.shiftKey && key === 'b') || (!e.shiftKey && key === 'r'))) {
         e.preventDefault();
-        panel.setActiveTab('build');
-        app.setBottomPanelVisible(true);
+        if (settings.autoOpenBuildMonitor) {
+          panel.setActiveTab('build');
+          app.setBottomPanelVisible(true);
+        }
         void project.startBuild();
       } else if (commandKey && key === 'u') {
         e.preventDefault();
-        panel.setActiveTab('build');
-        app.setBottomPanelVisible(true);
+        if (settings.autoOpenBuildMonitor) {
+          panel.setActiveTab('build');
+          app.setBottomPanelVisible(true);
+        }
         void project.startUpload();
       } else if (commandKey && e.shiftKey && key === 'd') {
         e.preventDefault();

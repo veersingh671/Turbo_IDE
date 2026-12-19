@@ -1,6 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import MonacoEditor, { OnMount } from '@monaco-editor/react';
-import './monacoSetup';
+import { registerTurboMonacoThemes } from './monacoSetup';
 import { useEditorStore } from '../../stores/editorStore';
 import { useSettingsStore } from '../../stores/settingsStore';
 import { useDebugStore } from '../../stores/debugStore';
@@ -16,15 +16,10 @@ import {
   StepForward,
 } from 'lucide-react';
 import { useProjectStore } from '../../stores/projectStore';
+import { getThemeDefinition } from '../../themes/themeRegistry';
+import { getCodeFontDefinition } from '../../themes/fontRegistry';
 
-const getMonacoTheme = (theme: string) =>
-  theme === 'light' || theme === 'solarized'
-    ? 'light'
-    : theme === 'darcula'
-      ? 'darcula'
-      : theme === 'dark'
-        ? 'turbo-dark'
-        : 'vs-dark';
+const getMonacoTheme = (theme: string) => `turbo-theme-${getThemeDefinition(theme).id}`;
 
 export const CodeEditor: React.FC = () => {
   const openFiles = useEditorStore((s) => s.openFiles);
@@ -34,12 +29,17 @@ export const CodeEditor: React.FC = () => {
   const setCursorPosition = useEditorStore((s) => s.setCursorPosition);
 
   const theme = useSettingsStore((s) => s.theme);
+  const codeFontFamily = useSettingsStore((s) => s.codeFontFamily);
   const editorFontSize = useSettingsStore((s) => s.editorFontSize);
   const editorLineHeight = useSettingsStore((s) => s.editorLineHeight);
   const minimap = useSettingsStore((s) => s.minimap);
   const lineNumbers = useSettingsStore((s) => s.lineNumbers);
   const wordWrap = useSettingsStore((s) => s.wordWrap);
   const tabSize = useSettingsStore((s) => s.tabSize);
+  const insertSpaces = useSettingsStore((s) => s.insertSpaces);
+  const renderWhitespace = useSettingsStore((s) => s.renderWhitespace);
+  const stickyScroll = useSettingsStore((s) => s.stickyScroll);
+  const bracketGuides = useSettingsStore((s) => s.bracketGuides);
 
   const breakpoints = useDebugStore((s) => s.breakpoints);
   const activeLocation = useDebugStore((s) => s.activeLocation);
@@ -138,82 +138,7 @@ export const CodeEditor: React.FC = () => {
     editorRef.current = editor;
     monacoRef.current = monaco;
 
-    monaco.editor.defineTheme('turbo-dark', {
-      base: 'vs-dark',
-      inherit: true,
-      rules: [
-        { token: 'comment', foreground: '6a9955', fontStyle: 'italic' },
-        { token: 'keyword', foreground: '569cd6' },
-        { token: 'keyword.control', foreground: 'c586c0' },
-        { token: 'keyword.directive', foreground: 'c586c0' },
-        { token: 'type', foreground: '4ec9b0' },
-        { token: 'type.identifier', foreground: '4ec9b0' },
-        { token: 'identifier', foreground: 'd4d4d4' },
-        { token: 'string', foreground: 'ce9178' },
-        { token: 'string.escape', foreground: 'd7ba7d' },
-        { token: 'number', foreground: 'b5cea8' },
-        { token: 'delimiter', foreground: 'd4d4d4' },
-        { token: 'annotation', foreground: 'dcdcaa' },
-        { token: 'tag', foreground: '569cd6' },
-        { token: 'attribute.name', foreground: '9cdcfe' },
-        { token: 'attribute.value', foreground: 'ce9178' },
-      ],
-      colors: {
-        'editor.background': '#030305',
-        'editor.foreground': '#d4d4d4',
-        'editorLineNumber.foreground': '#4a4a58',
-        'editorLineNumber.activeForeground': '#a78bfa',
-        'editor.selectionBackground': '#7c3aed40',
-        'editor.inactiveSelectionBackground': '#7c3aed20',
-        'editor.lineHighlightBackground': '#10101899',
-        'editorCursor.foreground': '#a78bfa',
-        'editorWhitespace.foreground': '#181822',
-        'editorIndentGuide.background1': '#12121a',
-        'editorIndentGuide.activeBackground1': '#2a2a38',
-        'editorGutter.background': '#030305',
-        'editorWidget.background': '#020203',
-        'editorWidget.border': '#171720',
-        'editorSuggestWidget.background': '#020203',
-        'editorSuggestWidget.selectedBackground': '#191229',
-        'editorSuggestWidget.highlightForeground': '#a78bfa',
-      },
-    });
-
-    monaco.editor.defineTheme('darcula', {
-      base: 'vs-dark',
-      inherit: true,
-      rules: [
-        { token: 'comment', foreground: '707070', fontStyle: 'italic' },
-        { token: 'keyword', foreground: 'CC8242' },
-        { token: 'type', foreground: '7A9EC2' },
-        { token: 'identifier', foreground: 'CCCCCC' },
-        { token: 'string', foreground: '6A8759' },
-        { token: 'number', foreground: '7A9EC2' },
-        { token: 'delimiter', foreground: 'CCCCCC' },
-        { token: 'tag', foreground: 'FFC66D' },
-        { token: 'attribute.name', foreground: 'CCCCCC' },
-        { token: 'attribute.value', foreground: '6A8759' },
-      ],
-      colors: {
-        'editor.background': '#242424',
-        'editor.foreground': '#CCCCCC',
-        'editorLineNumber.foreground': '#606366',
-        'editorLineNumber.activeForeground': '#CCCCCC',
-        'editor.selectionBackground': '#204182CC',
-        'editor.inactiveSelectionBackground': '#20418266',
-        'editor.lineHighlightBackground': '#FFFFFF0B',
-        'editorCursor.foreground': '#BBBBBB',
-        'editorWhitespace.foreground': '#3B3B3B',
-        'editorIndentGuide.background1': '#3B3B3B',
-        'editorIndentGuide.activeBackground1': '#707070',
-        'editorGutter.background': '#242424',
-        'editorWidget.background': '#303030',
-        'editorWidget.border': '#3C3F41',
-        'editorSuggestWidget.background': '#303030',
-        'editorSuggestWidget.selectedBackground': '#204182',
-        'editorSuggestWidget.highlightForeground': '#CC8242',
-      },
-    });
+    registerTurboMonacoThemes(monaco);
     monaco.editor.setTheme(getMonacoTheme(theme));
 
     editor.onDidChangeCursorPosition((e) => {
@@ -509,20 +434,31 @@ export const CodeEditor: React.FC = () => {
           fontSize: editorFontSize,
           lineHeight: editorLineHeight,
           letterSpacing: 0.25,
-          fontFamily: "'Cascadia Code', 'Cascadia Mono', Consolas, 'Courier New', monospace",
-          fontLigatures: true,
+          fontFamily: getCodeFontDefinition(codeFontFamily).stack,
+          fontLigatures: getCodeFontDefinition(codeFontFamily).ligatures,
           minimap: { enabled: minimap },
           lineNumbers: lineNumbers ? 'on' : 'off',
           glyphMargin: true,
           wordWrap: wordWrap ? 'on' : 'off',
           tabSize: tabSize,
+          insertSpaces: insertSpaces,
+          renderWhitespace: renderWhitespace,
+          stickyScroll: { enabled: stickyScroll },
           automaticLayout: true,
           scrollBeyondLastLine: false,
           smoothScrolling: true,
           cursorBlinking: 'smooth',
           cursorSmoothCaretAnimation: 'on',
           renderLineHighlight: 'all',
-          bracketPairColorization: { enabled: true },
+          bracketPairColorization: { enabled: bracketGuides },
+          guides: { bracketPairs: bracketGuides, indentation: bracketGuides },
+          quickSuggestions: { other: true, comments: false, strings: false },
+          suggestSelection: 'first',
+          suggest: {
+            showWords: true,
+            showIcons: true,
+            preview: true,
+          },
           padding: { top: 8, bottom: 8 },
         }}
       />

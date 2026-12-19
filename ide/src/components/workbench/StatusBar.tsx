@@ -16,6 +16,7 @@ import { usePanelStore } from '../../stores/panelStore';
 import { useAppStore } from '../../stores/appStore';
 import { useGitStore } from '../../stores/gitStore';
 import { useDebugStore } from '../../stores/debugStore';
+import { useSettingsStore } from '../../stores/settingsStore';
 
 export const StatusBar: React.FC = () => {
   const cursorPosition = useEditorStore((s) => s.cursorPosition);
@@ -34,6 +35,8 @@ export const StatusBar: React.FC = () => {
   const behind = useGitStore((s) => s.behind);
   const debugStatus = useDebugStore((s) => s.status);
   const activeLocation = useDebugStore((s) => s.activeLocation);
+  const tabSize = useSettingsStore((s) => s.tabSize);
+  const insertSpaces = useSettingsStore((s) => s.insertSpaces);
 
   const errorCount = problems.filter((p) => p.severity === 'error').length;
   const warningCount = problems.filter((p) => p.severity === 'warning').length;
@@ -145,6 +148,9 @@ export const StatusBar: React.FC = () => {
       <div className="statusbar-group">
         <span className="statusbar-item is-tabular" title="Current Line & Column">
           Ln {cursorPosition.lineNumber}, Col {cursorPosition.column}
+        </span>
+        <span className="statusbar-item" title="Editor Indentation">
+          {insertSpaces ? `Spaces: ${tabSize}` : `Tabs: ${tabSize}`}
         </span>
         <span className="statusbar-item" title="File Encoding">
           UTF-8

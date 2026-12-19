@@ -2,28 +2,28 @@
 [data-theme="dark"] {
   color-scheme: dark;
 
-  /* Void Amethyst — Ultra-Dark OLED Canvas, Electric Amethyst & Champagne Gold */
-  --bg-main: #030305;
-  --bg-sidebar: #020203;
-  --bg-activity: #000000;
-  --bg-panel: #020203;
-  --bg-titlebar: #010102;
-  --bg-editor-tab: #010102;
-  --bg-editor-active: #030305;
-  --bg-hover: #101016;
-  --bg-selected: #191229;
-  --bg-input: #08080c;
+  /* Void Amethyst — Balanced OLED Obsidian, Electric Amethyst & Champagne Gold */
+  --bg-main: #09090f;
+  --bg-sidebar: #06060a;
+  --bg-activity: #030306;
+  --bg-panel: #07070c;
+  --bg-titlebar: #050508;
+  --bg-editor-tab: #050508;
+  --bg-editor-active: #09090f;
+  --bg-hover: #141422;
+  --bg-selected: #1f1635;
+  --bg-input: #0e0e17;
 
-  /* Ultra-dark hairline borders */
-  --border-primary: #171720;
-  --border-secondary: #0f0f15;
+  /* Balanced hairline borders */
+  --border-primary: #222234;
+  --border-secondary: #161624;
   --border-focus: #a78bfa;
 
   /* Typography */
   --text-primary: #f4f4f6;
-  --text-secondary: #a1a1b0;
-  --text-muted: #6c6c7d;
-  --text-disabled: #484856;
+  --text-secondary: #b0b0c2;
+  --text-muted: #7c7c92;
+  --text-disabled: #505062;
   --text-selected: #f5f3ff;
 
   /* Electric Amethyst + Champagne Gold Accents */

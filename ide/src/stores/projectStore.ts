@@ -3,6 +3,7 @@ import { BoardConfig, BuildProgress, LibraryItem } from '../types/project';
 import { FileTreeItemData } from '../types/editor';
 import { useDeviceStore } from './deviceStore';
 import { useEditorStore } from './editorStore';
+import { useSettingsStore } from './settingsStore';
 import { explainBuildFailure, parseBuildProblems } from '../utils/buildFailureExplainer';
 
 interface ProjectStore {
@@ -280,7 +281,9 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
   },
 
   startBuild: async () => {
-    await useEditorStore.getState().saveAll();
+    if (useSettingsStore.getState().saveBeforeBuild) {
+      await useEditorStore.getState().saveAll();
+    }
 
     set({
       buildProgress: {
@@ -439,6 +442,25 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
     await startBuild();
     if (get().buildProgress.status !== 'success') return;
 
+    const latestDevice = useDeviceStore.getState().connection;
+    const reconnectTarget =
+      latestDevice.isConnected && latestDevice.port
+        ? { port: latestDevice.port, baudRate: latestDevice.baudRate }
+        : null;
+
+    if (reconnectTarget) {
+      await useDeviceStore.getState().disconnect();
+      set((state) => ({
+        buildProgress: {
+          ...state.buildProgress,
+          logs: [
+            ...state.buildProgress.logs,
+            `[TurboEngine] Released Serial Monitor on ${reconnectTarget.port} for firmware flashing...`,
+          ],
+        },
+      }));
+    }
+
     set((state) => ({
       buildProgress: {
         ...state.buildProgress,
@@ -479,6 +501,23 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
               percentage: 100,
             },
           }));
+          if (reconnectTarget && useSettingsStore.getState().autoReconnectSerialAfterUpload) {
+            await new Promise((resolve) => window.setTimeout(resolve, 350));
+            const reconnected = await useDeviceStore
+              .getState()
+              .connect(reconnectTarget.port, reconnectTarget.baudRate);
+            set((state) => ({
+              buildProgress: {
+                ...state.buildProgress,
+                logs: [
+                  ...state.buildProgress.logs,
+                  reconnected.success
+                    ? `[TurboEngine] Reconnected Serial Monitor to ${reconnectTarget.port} @ ${reconnectTarget.baudRate} bps.`
+                    : `[TurboEngine] Could not auto-reconnect Serial Monitor to ${reconnectTarget.port}: ${reconnected.error || 'Port busy'}`,
+                ],
+              },
+            }));
+          }
         } else {
           const errMsg = res?.error || 'Upload failed';
           set((state) => {

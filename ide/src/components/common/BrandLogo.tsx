@@ -9,9 +9,9 @@ interface BrandLogoProps {
 }
 
 /**
- * Turbo IDE Precision Emblem:
- * Ultra-dark OLED obsidian housing with an electric amethyst-to-gold
- * rotary turbine and live telemetry pulse.
+ * Turbo IDE Emblem:
+ * Embedded microcontroller IC package with copper-gold leads,
+ * code-bracket traces (< >), and a central Turbo lightning bolt.
  */
 export const TurboIdeLogo: React.FC<BrandLogoProps> = ({
   size = 24,
@@ -22,8 +22,9 @@ export const TurboIdeLogo: React.FC<BrandLogoProps> = ({
 }) => {
   const uid = useId().replace(/:/g, '');
   const shellId = `turbo-shell-${uid}`;
-  const ringId = `turbo-ring-${uid}`;
-  const coreId = `turbo-core-${uid}`;
+  const dieBorderId = `turbo-die-${uid}`;
+  const boltId = `turbo-bolt-${uid}`;
+  const pinId = `turbo-pin-${uid}`;
   const isWatermark = variant === 'watermark';
   const isMark = variant === 'mark';
 
@@ -46,71 +47,100 @@ export const TurboIdeLogo: React.FC<BrandLogoProps> = ({
       <title>{title}</title>
       <defs>
         <linearGradient id={shellId} x1="4" y1="4" x2="60" y2="60" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#1b1b21" />
-          <stop offset="100%" stopColor="#09090b" />
+          <stop offset="0%" stopColor="#181926" />
+          <stop offset="100%" stopColor="#07080d" />
         </linearGradient>
-        <linearGradient id={ringId} x1="10" y1="10" x2="54" y2="54" gradientUnits="userSpaceOnUse">
+        <linearGradient id={dieBorderId} x1="14" y1="14" x2="50" y2="50" gradientUnits="userSpaceOnUse">
           <stop offset="0%" stopColor="#a78bfa" />
-          <stop offset="55%" stopColor="#7c3aed" />
-          <stop offset="100%" stopColor="#fbbf24" />
+          <stop offset="50%" stopColor="#7c3aed" />
+          <stop offset="100%" stopColor="#38bdf8" />
         </linearGradient>
-        <linearGradient id={coreId} x1="18" y1="16" x2="46" y2="48" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#c4b5fd" />
-          <stop offset="100%" stopColor="#7c3aed" />
+        <linearGradient id={boltId} x1="26" y1="21" x2="38" y2="43" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#fde047" />
+          <stop offset="55%" stopColor="#fbbf24" />
+          <stop offset="100%" stopColor="#f59e0b" />
+        </linearGradient>
+        <linearGradient id={pinId} x1="10" y1="10" x2="54" y2="54" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#fbbf24" />
+          <stop offset="100%" stopColor="#d97706" />
         </linearGradient>
       </defs>
 
       {!isMark && (
-        <path
-          d="M16 3h26l19 19v26a13 13 0 0 1-13 13H16A13 13 0 0 1 3 48V16A13 13 0 0 1 16 3Z"
+        <rect
+          x="3"
+          y="3"
+          width="58"
+          height="58"
+          rx="14"
           fill={isWatermark ? 'transparent' : `url(#${shellId})`}
-          stroke={isWatermark ? 'currentColor' : '#2a2a33'}
-          strokeWidth="1.75"
+          stroke={isWatermark ? 'currentColor' : '#2b2d42'}
+          strokeWidth="1.6"
         />
       )}
 
-      {/* Precision calibration arc */}
-      <circle
-        cx="32"
-        cy="32"
-        r="20"
-        fill="none"
-        stroke={isWatermark ? 'currentColor' : `url(#${ringId})`}
-        strokeWidth="2.4"
-        strokeDasharray="90 16"
-        strokeLinecap="round"
-        transform="rotate(-35 32 32)"
-      />
-
-      {/* 3-vane rotary turbine core */}
-      <g fill={isWatermark ? 'currentColor' : `url(#${coreId})`}>
-        <path d="M32 15c5.8 0 10.6 4.2 10.8 9.2-3.4-1.8-7.4-1.4-10.8 1.5V15Z" />
-        <path d="M46.7 40.5c-2.9 5-8.9 7.1-13.4 4.8 3.2-2.1 4.9-5.7 4.1-10l9.3 5.2Z" />
-        <path d="M17.3 40.5 26.6 35.3c-.8 4.3.9 7.9 4.1 10-4.5 2.3-10.5.2-13.4-4.8Z" />
+      {/* Microcontroller IC Pins (Top, Bottom, Left, Right) */}
+      <g fill={isWatermark ? 'currentColor' : `url(#${pinId})`}>
+        {/* Top leads */}
+        <rect x="22.5" y="9" width="3" height="5.5" rx="1.2" />
+        <rect x="30.5" y="9" width="3" height="5.5" rx="1.2" />
+        <rect x="38.5" y="9" width="3" height="5.5" rx="1.2" />
+        {/* Bottom leads */}
+        <rect x="22.5" y="49.5" width="3" height="5.5" rx="1.2" />
+        <rect x="30.5" y="49.5" width="3" height="5.5" rx="1.2" />
+        <rect x="38.5" y="49.5" width="3" height="5.5" rx="1.2" />
+        {/* Left leads */}
+        <rect x="9" y="22.5" width="5.5" height="3" rx="1.2" />
+        <rect x="9" y="30.5" width="5.5" height="3" rx="1.2" />
+        <rect x="9" y="38.5" width="5.5" height="3" rx="1.2" />
+        {/* Right leads */}
+        <rect x="49.5" y="22.5" width="5.5" height="3" rx="1.2" />
+        <rect x="49.5" y="30.5" width="5.5" height="3" rx="1.2" />
+        <rect x="49.5" y="38.5" width="5.5" height="3" rx="1.2" />
       </g>
 
-      {/* Center axis hub */}
-      <circle
-        cx="32"
-        cy="32"
-        r="5.5"
-        fill={isWatermark ? 'transparent' : '#050507'}
-        stroke={isWatermark ? 'currentColor' : '#fbbf24'}
-        strokeWidth="2.4"
-      />
-      <circle
-        cx="32"
-        cy="32"
-        r="2"
-        fill={isWatermark ? 'currentColor' : '#a78bfa'}
+      {/* Silicon IC Package Body */}
+      <rect
+        x="14.5"
+        y="14.5"
+        width="35"
+        height="35"
+        rx="6.5"
+        fill={isWatermark ? 'transparent' : '#0b0c14'}
+        stroke={isWatermark ? 'currentColor' : `url(#${dieBorderId})`}
+        strokeWidth="2.2"
       />
 
-      {/* Live status LED */}
+      {/* Pin-1 / Live Hardware Telemetry Indicator */}
       <circle
-        cx="49.5"
-        cy="14.5"
-        r="2.6"
-        fill={isWatermark ? 'currentColor' : '#fbbf24'}
+        cx="19"
+        cy="19"
+        r="1.5"
+        fill={isWatermark ? 'currentColor' : '#34d399'}
+      />
+
+      {/* Embedded Code Brackets (< >) */}
+      <path
+        d="M24.2 26.5L19.2 32L24.2 37.5"
+        fill="none"
+        stroke={isWatermark ? 'currentColor' : '#c4b5fd'}
+        strokeWidth="2.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M39.8 26.5L44.8 32L39.8 37.5"
+        fill="none"
+        stroke={isWatermark ? 'currentColor' : '#7dd3fc'}
+        strokeWidth="2.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+
+      {/* Central Turbo Lightning Bolt */}
+      <path
+        d="M34.2 21.5L26.4 33H31.5L29.8 42.5L37.6 31H32.5L34.2 21.5Z"
+        fill={isWatermark ? 'currentColor' : `url(#${boltId})`}
       />
     </svg>
   );

@@ -21,6 +21,8 @@ import { useProjectStore } from '../../stores/projectStore';
 import { useAppStore } from '../../stores/appStore';
 import { usePanelStore } from '../../stores/panelStore';
 import { notificationService } from '../../services/notificationService';
+import { getThemeDefinition } from '../../themes/themeRegistry';
+import { getCodeFontDefinition } from '../../themes/fontRegistry';
 
 export type ShellType = 'powershell' | 'pwsh' | 'cmd' | 'bash' | 'wsl';
 
@@ -32,77 +34,7 @@ interface TerminalSessionState {
   exited?: boolean;
 }
 
-const getXtermTheme = (theme: string): ITheme => {
-  if (theme === 'light' || theme === 'solarized') {
-    return {
-      background: '#f8fafc',
-      foreground: '#0f172a',
-      cursor: '#0891b2',
-      cursorAccent: '#ffffff',
-      selectionBackground: 'rgba(8, 145, 178, 0.25)',
-      selectionForeground: '#0f172a',
-      black: '#0f172a',
-      red: '#c50f1f',
-      green: '#13a10e',
-      yellow: '#c19c00',
-      blue: '#0037da',
-      magenta: '#881798',
-      cyan: '#3a96dd',
-      white: '#475569',
-    };
-  }
-  if (theme === 'darcula') {
-    return {
-      background: '#242424',
-      foreground: '#CCCCCC',
-      cursor: '#FFFFFF',
-      cursorAccent: '#242424',
-      selectionBackground: '#204182CC',
-      selectionForeground: '#FFFFFF',
-      black: '#0C0C0C',
-      red: '#C50F1F',
-      green: '#13A10E',
-      yellow: '#C19C00',
-      blue: '#0037DA',
-      magenta: '#881798',
-      cyan: '#3A96DD',
-      white: '#CCCCCC',
-      brightBlack: '#767676',
-      brightRed: '#E74856',
-      brightGreen: '#16C60C',
-      brightYellow: '#F9F1A5',
-      brightBlue: '#3B78FF',
-      brightMagenta: '#B4009E',
-      brightCyan: '#61D6D6',
-      brightWhite: '#F2F2F2',
-    };
-  }
-  // Authentic Windows Terminal Campbell palette on Void Amethyst OLED canvas
-  return {
-    background: '#030305',
-    foreground: '#f2f2f2',
-    cursor: '#a78bfa',
-    cursorAccent: '#030305',
-    selectionBackground: 'rgba(139, 92, 246, 0.28)',
-    selectionForeground: '#ffffff',
-    black: '#0c0c0c',
-    red: '#c50f1f',
-    green: '#13a10e',
-    yellow: '#c19c00',
-    blue: '#0037da',
-    magenta: '#881798',
-    cyan: '#3a96dd',
-    white: '#cccccc',
-    brightBlack: '#767676',
-    brightRed: '#e74856',
-    brightGreen: '#16c60c',
-    brightYellow: '#f9f1a5',
-    brightBlue: '#3b78ff',
-    brightMagenta: '#b4009e',
-    brightCyan: '#61d6d6',
-    brightWhite: '#f2f2f2',
-  };
-};
+const getXtermTheme = (theme: string): ITheme => getThemeDefinition(theme).terminal;
 
 const SHELL_META: Record<ShellType, { label: string; glyph: string; color: string }> = {
   powershell: { label: 'Windows PowerShell', glyph: 'PS', color: '#3b78ff' },
@@ -128,6 +60,7 @@ const QUICK_SNIPPETS = [
 
 export const TerminalPanel: React.FC = () => {
   const theme = useSettingsStore((s) => s.theme);
+  const codeFontFamily = useSettingsStore((s) => s.codeFontFamily);
   const projectPath = useProjectStore((s) => s.projectPath);
   const bottomPanelVisible = useAppStore((s) => s.bottomPanelVisible);
   const bottomPanelMaximized = useAppStore((s) => s.bottomPanelMaximized);
@@ -192,11 +125,13 @@ export const TerminalPanel: React.FC = () => {
     return () => window.removeEventListener('mousedown', onPointerDown);
   }, [newShellDropdownOpen, snippetsOpen]);
 
-  // Live-update xterm palette & font size without restarting running shells
+  // Live-update xterm palette, font family & font size without restarting running shells
   useEffect(() => {
     const nextTheme = getXtermTheme(theme);
+    const nextFontFamily = getCodeFontDefinition(codeFontFamily).stack;
     terminalsRef.current.forEach(({ term, fitAddon }, id) => {
       term.options.theme = nextTheme;
+      term.options.fontFamily = nextFontFamily;
       term.options.fontSize = fontSize;
       const cont = containersRef.current.get(id);
       if (cont && cont.clientWidth >= 40 && cont.clientHeight >= 40) {
@@ -209,7 +144,7 @@ export const TerminalPanel: React.FC = () => {
         } catch {}
       }
     });
-  }, [theme, fontSize]);
+  }, [theme, codeFontFamily, fontSize]);
 
   const sendInput = useCallback((sessionId: string, data: string) => {
     if (window.ideBackend?.terminal?.write) {
@@ -227,7 +162,7 @@ export const TerminalPanel: React.FC = () => {
         cursorBlink: true,
         cursorStyle: 'bar',
         cursorWidth: 2,
-        fontFamily: "'Cascadia Mono', 'Cascadia Code', Consolas, 'Courier New', monospace",
+        fontFamily: getCodeFontDefinition(codeFontFamily).stack,
         fontSize,
         lineHeight: 1.28,
         letterSpacing: 0,
@@ -411,7 +346,7 @@ export const TerminalPanel: React.FC = () => {
         });
       }
     },
-    [fontSize, projectPath, sendInput, theme]
+    [codeFontFamily, fontSize, projectPath, sendInput, theme]
   );
 
   // Mount and fit active session whenever tab, visibility, or maximize state changes

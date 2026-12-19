@@ -1235,7 +1235,7 @@ export const RTOSStudio: React.FC = () => {
                 border: '1px solid var(--border-primary)',
                 borderRadius: '6px',
                 padding: '12px',
-                fontFamily: 'Consolas, monospace',
+                fontFamily: 'var(--font-code)',
                 fontSize: '11px',
                 color: '#9CDCFE',
                 resize: 'none',

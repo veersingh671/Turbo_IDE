@@ -21,21 +21,50 @@ import { Button } from '../common/Button';
 import { notificationService } from '../../services/notificationService';
 import { platformioService } from '../../services/platformioService';
 import { useProjectStore } from '../../stores/projectStore';
+import {
+  DEFAULT_SERIAL_QUICK_COMMANDS,
+  SerialTimestampFormat,
+  useSettingsStore,
+} from '../../stores/settingsStore';
+import { SerialLogEntry } from '../../stores/panelStore';
 
 const BAUD_RATES = [
   300, 1200, 2400, 4800, 9600, 19200, 38400, 57600, 74880, 115200, 230400, 460800, 921600,
 ];
 
-const QUICK_COMMANDS = [
-  { command: 'status', label: 'Status' },
-  { command: 'csq', label: 'Signal' },
-  { command: 'net', label: 'Network' },
-  { command: 'test', label: 'Diagnostics' },
-  { command: 'play', label: 'Play chime' },
-  { command: 'vol 80', label: 'Volume 80' },
-  { command: 'mute', label: 'Mute' },
-  { command: 'unmute', label: 'Unmute' },
-];
+function parseQuickCommands(raw: string): Array<{ command: string; label: string }> {
+  const source = raw.trim() ? raw : DEFAULT_SERIAL_QUICK_COMMANDS;
+  return source
+    .split(/[,\n]+/)
+    .map((entry) => entry.trim())
+    .filter(Boolean)
+    .slice(0, 14)
+    .map((command) => ({ command, label: command }));
+}
+
+function formatHexBytes(text: string): string {
+  const bytes = new TextEncoder().encode(text);
+  return Array.from(bytes.slice(0, 48))
+    .map((b) => b.toString(16).toUpperCase().padStart(2, '0'))
+    .join(' ') + (bytes.length > 48 ? ' ...' : '');
+}
+
+function formatSerialTimestamp(
+  entry: SerialLogEntry,
+  prevEntry: SerialLogEntry | undefined,
+  format: SerialTimestampFormat
+): string {
+  if (format === 'time') {
+    return entry.timestamp.split('.')[0] || entry.timestamp;
+  }
+  if (format === 'delta') {
+    if (!prevEntry) return '+0ms';
+    const deltaMs = Math.max(0, (entry.epochMs ?? 0) - (prevEntry.epochMs ?? 0));
+    if (deltaMs >= 1000) return `+${(deltaMs / 1000).toFixed(2)}s`;
+    return `+${deltaMs}ms`;
+  }
+  return entry.timestamp;
+}
 
 const HISTORY_STORAGE_KEY = 'turbo-ide.serial-command-history';
 const LEGACY_HISTORY_STORAGE_KEY = 'aether-studio.serial-command-history';
@@ -44,8 +73,19 @@ export const SerialMonitor: React.FC = () => {
   const { availablePorts, connection, isConnecting, scanPorts, connect, disconnect, setBaudRate, setPort, setLineEnding, toggleAutoScroll } = useDeviceStore();
   const { serialLogs, addSerialLog, clearSerialLogs, isSerialPaused: isPaused, setSerialPaused: setIsPaused } = usePanelStore();
   const setProjectBoardConfig = useProjectStore((state) => state.setBoardConfig);
+  const showTimestamps = useSettingsStore((s) => s.serialShowTimestamps);
+  const setShowTimestamps = useSettingsStore((s) => s.setSerialShowTimestamps);
+  const serialTimestampFormat = useSettingsStore((s) => s.serialTimestampFormat);
+  const serialLocalEcho = useSettingsStore((s) => s.serialLocalEcho);
+  const serialHexView = useSettingsStore((s) => s.serialHexView);
+  const setSerialHexView = useSettingsStore((s) => s.setSerialHexView);
+  const serialQuickCommandsRaw = useSettingsStore((s) => s.serialQuickCommands);
+  const quickCommands = React.useMemo(
+    () => parseQuickCommands(serialQuickCommandsRaw),
+    [serialQuickCommandsRaw]
+  );
+
   const [inputText, setInputText] = useState('');
-  const [showTimestamps, setShowTimestamps] = useState(true);
   const [isScanning, setIsScanning] = useState(false);
   const [commandHistory, setCommandHistory] = useState<string[]>([]);
   const [historyIndex, setHistoryIndex] = useState(-1);
@@ -143,7 +183,9 @@ export const SerialMonitor: React.FC = () => {
         return;
       }
 
-      addSerialLog(trimmedCommand, 'tx');
+      if (serialLocalEcho) {
+        addSerialLog(trimmedCommand, 'tx');
+      }
       setCommandHistory((previous) => {
         const nextHistory = [trimmedCommand, ...previous.filter((item) => item !== trimmedCommand)].slice(0, 30);
         try {
@@ -307,6 +349,25 @@ export const SerialMonitor: React.FC = () => {
             icon={<Clock size={13} />}
             onClick={() => setShowTimestamps(!showTimestamps)}
           />
+          <button
+            type="button"
+            title={serialHexView ? 'Hide HEX Byte View' : 'Show HEX Byte View'}
+            onClick={() => setSerialHexView(!serialHexView)}
+            style={{
+              height: '22px',
+              padding: '0 6px',
+              borderRadius: 'var(--radius-small)',
+              fontSize: '10px',
+              fontWeight: 700,
+              fontFamily: 'var(--font-code)',
+              border: serialHexView ? '1px solid var(--accent-primary)' : '1px solid var(--border-secondary)',
+              backgroundColor: serialHexView ? 'color-mix(in srgb, var(--accent-primary) 16%, transparent)' : 'transparent',
+              color: serialHexView ? 'var(--accent-bright)' : 'var(--text-muted)',
+              cursor: 'pointer',
+            }}
+          >
+            HEX
+          </button>
           <IconButton
             size="sm"
             title={connection.autoScroll ? 'Disable Auto-scroll' : 'Enable Auto-scroll'}
@@ -337,7 +398,7 @@ export const SerialMonitor: React.FC = () => {
             <Zap size={12} />
             Quick actions
           </span>
-          {QUICK_COMMANDS.map(({ command, label }) => (
+          {quickCommands.map(({ command, label }) => (
             <button
               key={command}
               type="button"
@@ -393,19 +454,33 @@ export const SerialMonitor: React.FC = () => {
             key={idx}
             style={{
               display: 'flex',
+              flexWrap: 'wrap',
+              alignItems: 'baseline',
               gap: '8px',
               color: log.type === 'tx' ? 'var(--syntax-keyword)' : log.type === 'system' ? 'var(--syntax-comment)' : 'var(--text-primary)',
             }}
           >
             {showTimestamps && (
-              <span style={{ color: 'var(--text-muted)', userSelect: 'none' }}>
-                [{log.timestamp}]
+              <span style={{ color: 'var(--text-muted)', userSelect: 'none', flexShrink: 0 }}>
+                [{formatSerialTimestamp(log, serialLogs[idx - 1], serialTimestampFormat)}]
               </span>
             )}
-            <span style={{ userSelect: 'none', color: log.type === 'tx' ? 'var(--syntax-keyword)' : 'var(--text-muted)' }}>
+            <span style={{ userSelect: 'none', flexShrink: 0, color: log.type === 'tx' ? 'var(--syntax-keyword)' : 'var(--text-muted)' }}>
               {log.type === 'tx' ? '>> ' : '<< '}
             </span>
             <span style={{ wordBreak: 'break-all' }}>{log.text}</span>
+            {serialHexView && log.text.length > 0 && (
+              <span
+                style={{
+                  color: 'var(--text-muted)',
+                  fontSize: '10.5px',
+                  opacity: 0.85,
+                  letterSpacing: '0.02em',
+                }}
+              >
+                [{formatHexBytes(log.text)}]
+              </span>
+            )}
           </div>
         ))}
       </div>

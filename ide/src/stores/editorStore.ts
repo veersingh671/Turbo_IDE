@@ -6,6 +6,21 @@ import { doesProblemMatchFile } from '../utils/buildFailureExplainer';
 
 const autoSaveTimers = new Map<string, number>();
 
+function prepareContentForSave(content: string, isAutoSave = false): string {
+  const { trimTrailingWhitespace, insertFinalNewline } = useSettingsStore.getState();
+  let next = content;
+
+  if (!isAutoSave && trimTrailingWhitespace) {
+    next = next.replace(/[ \t]+(?=\r?\n|$)/g, '');
+  }
+
+  if (!isAutoSave && insertFinalNewline && next.length > 0 && !next.endsWith('\n')) {
+    next += next.includes('\r\n') ? '\r\n' : '\n';
+  }
+
+  return next;
+}
+
 interface EditorStore {
   openFiles: EditorFile[];
   activeFilePath: string | null;
@@ -19,7 +34,7 @@ interface EditorStore {
   closeOtherFiles: (path: string) => void;
   closeAllFiles: () => void;
   updateFileContent: (path: string, content: string) => void;
-  saveFile: (path: string) => Promise<boolean>;
+  saveFile: (path: string, options?: { isAutoSave?: boolean }) => Promise<boolean>;
   saveAll: () => Promise<boolean>;
   createNewFileTab: (fileName?: string) => Promise<void>;
   setActiveFile: (path: string) => void;
@@ -85,6 +100,7 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
       autoSaveTimers.delete(path);
     }
 
+    const delayMs = useSettingsStore.getState().autoSaveDelayMs || 1200;
     const targetFile = get().openFiles.find((f) => f.path === path);
     if (
       useSettingsStore.getState().autoSave &&
@@ -96,9 +112,9 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
         autoSaveTimers.delete(path);
         const latest = get().openFiles.find((f) => f.path === path);
         if (latest?.isDirty && useSettingsStore.getState().autoSave) {
-          void get().saveFile(path);
+          void get().saveFile(path, { isAutoSave: true });
         }
-      }, 1200);
+      }, delayMs);
       autoSaveTimers.set(path, timer);
     }
   },
@@ -220,13 +236,14 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
     });
   },
 
-  saveFile: async (path: string) => {
+  saveFile: async (path: string, options?: { isAutoSave?: boolean }) => {
     const file = get().openFiles.find((f) => f.path === path);
     if (!file) return false;
+    const contentToSave = prepareContentForSave(file.content, options?.isAutoSave);
     const ide = (window as any).ideBackend;
     if (ide && ide.fs && ide.fs.writeFile) {
       try {
-        const result = await ide.fs.writeFile(file.path, file.content);
+        const result = await ide.fs.writeFile(file.path, contentToSave);
         if (result && result.success === false) throw new Error(result.error || 'File write failed');
       } catch (e) {
         console.error('Failed writing file to disk:', e);
@@ -238,7 +255,7 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
     }
     set((state) => ({
       openFiles: state.openFiles.map((f) =>
-        f.path === path ? { ...f, isDirty: false } : f
+        f.path === path ? { ...f, content: contentToSave, isDirty: false } : f
       ),
     }));
     return true;
@@ -252,12 +269,13 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
 
     let allSaved = true;
     for (const f of dirtyFiles) {
+      const contentToSave = prepareContentForSave(f.content, false);
       try {
-        const result = await ide.fs.writeFile(f.path, f.content);
+        const result = await ide.fs.writeFile(f.path, contentToSave);
         if (result && result.success === false) throw new Error(result.error || 'File write failed');
         set((state) => ({
           openFiles: state.openFiles.map((openFile) =>
-            openFile.path === f.path ? { ...openFile, isDirty: false } : openFile
+            openFile.path === f.path ? { ...openFile, content: contentToSave, isDirty: false } : openFile
           ),
         }));
       } catch (e) {

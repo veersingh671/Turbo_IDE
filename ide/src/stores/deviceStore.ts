@@ -14,6 +14,7 @@ interface DeviceStore {
   setBaudRate: (baud: number) => void;
   setPort: (port: string) => void;
   setLineEnding: (ending: LineEnding) => void;
+  setAutoScroll: (enabled: boolean) => void;
   toggleAutoScroll: () => void;
   toggleTimestamps: () => void;
 }
@@ -125,6 +126,11 @@ export const useDeviceStore = create<DeviceStore>((set, get) => ({
   setLineEnding: (ending) =>
     set((state) => ({
       connection: { ...state.connection, lineEnding: ending },
+    })),
+
+  setAutoScroll: (autoScroll) =>
+    set((state) => ({
+      connection: { ...state.connection, autoScroll },
     })),
 
   toggleAutoScroll: () =>

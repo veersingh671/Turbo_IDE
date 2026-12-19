@@ -11,6 +11,27 @@ import { platformioService } from '../services/platformioService';
 import { notificationService } from '../services/notificationService';
 import { StartupScreen } from '../components/startup/StartupScreen';
 
+const NightLightOverlay: React.FC = () => {
+  const enabled = useSettingsStore((s) => s.nightLightEnabled);
+  const intensity = useSettingsStore((s) => s.nightLightIntensity);
+
+  if (!enabled || intensity <= 0) return null;
+
+  const t = Math.max(0, Math.min(1, intensity / 100));
+  const g = Math.round(255 - t * 82);
+  const b = Math.round(255 - t * 175);
+
+  return (
+    <div
+      className="night-light-overlay"
+      aria-hidden="true"
+      style={{
+        backgroundColor: `rgb(255, ${g}, ${b})`,
+      }}
+    />
+  );
+};
+
 export const App: React.FC = () => {
   const [isStarting, setIsStarting] = React.useState(true);
   // Mount global keyboard shortcuts and theme sync
@@ -19,10 +40,25 @@ export const App: React.FC = () => {
 
   React.useEffect(() => {
     let cancelled = false;
-    const defaultBaud = useSettingsStore.getState().defaultBaudRate;
+    const {
+      defaultBaudRate,
+      defaultLineEnding,
+      defaultUploadSpeed,
+      serialAutoScrollDefault,
+    } = useSettingsStore.getState();
     const device = useDeviceStore.getState();
-    if (!device.connection.isConnected && defaultBaud && device.connection.baudRate !== defaultBaud) {
-      device.setBaudRate(defaultBaud);
+    if (!device.connection.isConnected) {
+      if (defaultBaudRate && device.connection.baudRate !== defaultBaudRate) {
+        device.setBaudRate(defaultBaudRate);
+      }
+      if (defaultLineEnding && device.connection.lineEnding !== defaultLineEnding) {
+        device.setLineEnding(defaultLineEnding);
+      }
+    }
+    device.setAutoScroll(serialAutoScrollDefault);
+    const project = useProjectStore.getState();
+    if (defaultUploadSpeed && project.boardConfig.uploadSpeed !== defaultUploadSpeed) {
+      project.setBoardConfig({ uploadSpeed: defaultUploadSpeed });
     }
 
     const syncPromise = useProjectStore.getState().syncWorkspaceFromBackend();
@@ -114,5 +150,10 @@ export const App: React.FC = () => {
     return unsubscribe;
   }, []);
 
-  return isStarting ? <StartupScreen /> : <Workbench />;
+  return (
+    <>
+      {isStarting ? <StartupScreen /> : <Workbench />}
+      <NightLightOverlay />
+    </>
+  );
 };

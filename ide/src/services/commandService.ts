@@ -8,6 +8,8 @@ import { useRTOSStore } from '../stores/rtosStore';
 import { useDebugStore } from '../stores/debugStore';
 import { useEditorStore } from '../stores/editorStore';
 import { notificationService } from './notificationService';
+import { THEME_DEFINITIONS, getThemeDefinition } from '../themes/themeRegistry';
+import { CODE_FONT_DEFINITIONS, UI_FONT_DEFINITIONS } from '../themes/fontRegistry';
 
 export const getCommandRegistry = (): CommandItem[] => {
   const project = useProjectStore.getState();
@@ -32,8 +34,10 @@ export const getCommandRegistry = (): CommandItem[] => {
       category: 'Build',
       shortcut: 'Ctrl+Shift+B',
       action: async () => {
-        panel.setActiveTab('build');
-        app.setBottomPanelVisible(true);
+        if (useSettingsStore.getState().autoOpenBuildMonitor) {
+          panel.setActiveTab('build');
+          app.setBottomPanelVisible(true);
+        }
         notificationService.info('Starting Turbo IDE build for ' + project.boardConfig.environment + '...');
         await project.startBuild();
         const status = useProjectStore.getState().buildProgress.status;
@@ -50,8 +54,10 @@ export const getCommandRegistry = (): CommandItem[] => {
       category: 'Upload',
       shortcut: 'Ctrl+Shift+U',
       action: async () => {
-        panel.setActiveTab('build');
-        app.setBottomPanelVisible(true);
+        if (useSettingsStore.getState().autoOpenBuildMonitor) {
+          panel.setActiveTab('build');
+          app.setBottomPanelVisible(true);
+        }
         notificationService.info('Uploading firmware to ' + (project.boardConfig.port || 'Auto') + '...');
         await project.startUpload();
         const status = useProjectStore.getState().buildProgress.status;
@@ -150,14 +156,56 @@ export const getCommandRegistry = (): CommandItem[] => {
     },
     {
       id: 'theme.toggle',
-      title: 'Toggle Color Theme (Dark/Light)',
+      title: 'Cycle Color Theme',
       category: 'Preferences',
       action: () => {
-        const nextTheme = settings.theme === 'dark' ? 'darcula' : settings.theme === 'darcula' ? 'light' : 'dark';
-        settings.setTheme(nextTheme);
-        notificationService.info(`Switched to ${nextTheme === 'darcula' ? 'Darcula' : nextTheme === 'dark' ? 'Dark Modern' : 'Light Modern'} theme`);
+        const idx = THEME_DEFINITIONS.findIndex((t) => t.id === settings.theme);
+        const next = THEME_DEFINITIONS[(idx + 1) % THEME_DEFINITIONS.length];
+        settings.setTheme(next.id);
+        notificationService.info(`Switched to ${next.name} theme`);
       },
     },
+    {
+      id: 'theme.night_light_toggle',
+      title: `Night Light: ${settings.nightLightEnabled ? 'Turn Off' : 'Turn On'} (${settings.nightLightIntensity}%)`,
+      category: 'Preferences',
+      action: () => {
+        settings.toggleNightLight();
+        const next = useSettingsStore.getState();
+        notificationService.info(
+          next.nightLightEnabled
+            ? `Night Light enabled (${next.nightLightIntensity}% intensity)`
+            : 'Night Light turned off'
+        );
+      },
+    },
+    ...THEME_DEFINITIONS.map((def) => ({
+      id: `theme.set.${def.id}`,
+      title: `Theme: ${def.name} (${def.tone})`,
+      category: 'Theme',
+      action: () => {
+        settings.setTheme(def.id);
+        notificationService.info(`Switched to ${def.name} theme`);
+      },
+    })),
+    ...UI_FONT_DEFINITIONS.map((font) => ({
+      id: `font.ui.${font.id}`,
+      title: `Interface Font: ${font.name}`,
+      category: 'Font',
+      action: () => {
+        settings.setUiFontFamily(font.id);
+        notificationService.info(`Interface font set to ${font.name}`);
+      },
+    })),
+    ...CODE_FONT_DEFINITIONS.map((font) => ({
+      id: `font.code.${font.id}`,
+      title: `Code Font: ${font.name}`,
+      category: 'Font',
+      action: () => {
+        settings.setCodeFontFamily(font.id);
+        notificationService.info(`Code & terminal font set to ${font.name}`);
+      },
+    })),
     {
       id: 'app.settings',
       title: 'Open IDE Settings',
