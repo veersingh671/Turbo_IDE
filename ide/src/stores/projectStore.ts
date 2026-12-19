@@ -4,6 +4,7 @@ import { FileTreeItemData } from '../types/editor';
 import { useDeviceStore } from './deviceStore';
 import { useEditorStore } from './editorStore';
 import { useSettingsStore } from './settingsStore';
+import { useAppStore } from './appStore';
 import { explainBuildFailure, parseBuildProblems } from '../utils/buildFailureExplainer';
 
 interface ProjectStore {
@@ -198,6 +199,7 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
       }
     }
     useEditorStore.getState().closeAllFiles();
+    useAppStore.getState().setSidebarVisible(false);
     set({ projectPath: '', projectName: 'Welcome', fileTree: [] });
   },
 

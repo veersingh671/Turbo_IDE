@@ -35,6 +35,7 @@ interface TerminalSessionState {
 }
 
 const getXtermTheme = (theme: string): ITheme => getThemeDefinition(theme).terminal;
+const getMinimumContrast = (theme: string): number => (getThemeDefinition(theme).tone === 'light' ? 4.5 : 1);
 
 const SHELL_META: Record<ShellType, { label: string; glyph: string; color: string }> = {
   powershell: { label: 'Windows PowerShell', glyph: 'PS', color: '#3b78ff' },
@@ -128,8 +129,10 @@ export const TerminalPanel: React.FC = () => {
   // Live-update xterm palette, font family & font size without restarting running shells
   useEffect(() => {
     const nextTheme = getXtermTheme(theme);
+    const nextContrast = getMinimumContrast(theme);
     const nextFontFamily = getCodeFontDefinition(codeFontFamily).stack;
     terminalsRef.current.forEach(({ term, fitAddon }, id) => {
+      term.options.minimumContrastRatio = nextContrast;
       term.options.theme = nextTheme;
       term.options.fontFamily = nextFontFamily;
       term.options.fontSize = fontSize;
@@ -169,6 +172,7 @@ export const TerminalPanel: React.FC = () => {
         allowTransparency: false,
         scrollback: 10000,
         rightClickSelectsWord: false,
+        minimumContrastRatio: getMinimumContrast(theme),
         theme: getXtermTheme(theme),
       });
 

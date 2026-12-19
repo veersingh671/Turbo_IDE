@@ -31,8 +31,8 @@ interface AppStore {
 
 export const useAppStore = create<AppStore>((set) => ({
   activeView: 'explorer',
-  sidebarVisible: true,
-  bottomPanelVisible: true,
+  sidebarVisible: false,
+  bottomPanelVisible: false,
   bottomPanelMaximized: false,
   commandPaletteOpen: false,
   newProjectModalOpen: false,

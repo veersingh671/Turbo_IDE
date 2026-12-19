@@ -428,10 +428,14 @@ export const TitleBar: React.FC = () => {
           <button
             type="button"
             onClick={() => {
-              setActiveTab('terminal');
-              setBottomPanelVisible(true);
+              if (bottomPanelVisible && activeTab === 'terminal') {
+                setBottomPanelVisible(false);
+              } else {
+                setActiveTab('terminal');
+                setBottomPanelVisible(true);
+              }
             }}
-            title="Windows Terminal (Ctrl+`)"
+            title="Toggle Windows Terminal (Ctrl+`)"
             className={`titlebar-dock-btn ${bottomPanelVisible && activeTab === 'terminal' ? 'is-active' : ''}`}
           >
             <Terminal size={13.5} />
@@ -440,13 +444,17 @@ export const TitleBar: React.FC = () => {
           <button
             type="button"
             onClick={() => {
-              setActiveTab('serial');
-              setBottomPanelVisible(true);
+              if (bottomPanelVisible && activeTab === 'serial') {
+                setBottomPanelVisible(false);
+              } else {
+                setActiveTab('serial');
+                setBottomPanelVisible(true);
+              }
             }}
             title={
               connection.isConnected
-                ? `Serial Monitor connected on ${connection.port || 'port'}`
-                : 'Serial Monitor'
+                ? `Toggle Serial Monitor (${connection.port || 'port'})`
+                : 'Toggle Serial Monitor'
             }
             className={`titlebar-dock-btn ${bottomPanelVisible && activeTab === 'serial' ? 'is-active' : ''}`}
           >

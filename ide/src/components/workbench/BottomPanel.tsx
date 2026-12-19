@@ -39,7 +39,7 @@ export const BottomPanel: React.FC = () => {
   const bottomPanelMaximized = useAppStore((s) => s.bottomPanelMaximized);
   const toggleBottomPanelMaximized = useAppStore((s) => s.toggleBottomPanelMaximized);
   const problems = useEditorStore((state) => state.problems);
-  const [terminalActivated, setTerminalActivated] = useState(activeTab === 'terminal');
+  const [terminalActivated, setTerminalActivated] = useState(bottomPanelVisible && activeTab === 'terminal');
 
   useEffect(() => {
     if (bottomPanelVisible && activeTab === 'terminal') {

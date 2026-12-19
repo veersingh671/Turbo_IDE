@@ -62,13 +62,13 @@ export const App: React.FC = () => {
     }
 
     const syncPromise = useProjectStore.getState().syncWorkspaceFromBackend();
-    const minPaint = new Promise((resolve) => window.setTimeout(resolve, 120));
+    const minPaint = new Promise((resolve) => window.setTimeout(resolve, 900));
     Promise.allSettled([syncPromise, minPaint]).then(() => {
       if (!cancelled) setIsStarting(false);
     });
     const fallbackTimer = window.setTimeout(() => {
       if (!cancelled) setIsStarting(false);
-    }, 650);
+    }, 1400);
 
     return () => {
       cancelled = true;
