@@ -1,9 +1,100 @@
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const https = require('https');
+const zlib = require('zlib');
 const { execSync, execFileSync } = require('child_process');
 
 class LibraryService {
+  static resolveManagedLibDir({ exePath, isPackaged, workspaceRoot, userProfile } = {}) {
+    if (isPackaged && exePath) {
+      const exeLibDir = path.join(path.dirname(exePath), 'libraries');
+      try {
+        fs.mkdirSync(exeLibDir, { recursive: true });
+        const probe = path.join(exeLibDir, `.turbo-write-probe-${process.pid}`);
+        fs.writeFileSync(probe, '');
+        fs.unlinkSync(probe);
+        return exeLibDir;
+      } catch {
+        // Fall back to user-writable workspace libraries folder when install dir is read-only
+      }
+    }
+
+    const baseUser = userProfile || process.env.USERPROFILE || os.homedir() || '';
+    const wsRoot = workspaceRoot || path.join(baseUser, 'Turbo IDE Workspace');
+    const wsLibDir = path.join(wsRoot, 'libraries');
+    try {
+      fs.mkdirSync(wsLibDir, { recursive: true });
+    } catch {}
+    return wsLibDir;
+  }
+
+  static _scanLocalLibraryDir(dirPath, { idPrefix = 'local_', installSource = 'local_zip', label = 'lib' } = {}) {
+    const items = [];
+    if (!dirPath || !fs.existsSync(dirPath)) return items;
+    try {
+      const entries = fs.readdirSync(dirPath, { withFileTypes: true });
+      for (const entry of entries) {
+        if (!entry.isDirectory() || entry.name.startsWith('_temp_') || entry.name.startsWith('.')) continue;
+        const folderPath = path.join(dirPath, entry.name);
+        const propsFile = path.join(folderPath, 'library.properties');
+        const pioJsonFile = path.join(folderPath, 'library.json');
+        let libName = entry.name;
+        let libVersion = '1.0.0';
+        let libAuthor = installSource === 'turbo_lib' ? 'Turbo IDE Library' : 'Local User / ZIP Library';
+        let libDesc = `Installed in ${label}/${entry.name}`;
+        let homepage;
+
+        if (fs.existsSync(propsFile)) {
+          try {
+            const props = fs.readFileSync(propsFile, 'utf8');
+            const nameM = props.match(/^name=(.*)$/m);
+            const verM = props.match(/^version=(.*)$/m);
+            const authM = props.match(/^author=(.*)$/m);
+            const descM = props.match(/^(?:sentence|paragraph)=(.*)$/m);
+            const urlM = props.match(/^url=(.*)$/m);
+            if (nameM && nameM[1].trim()) libName = nameM[1].trim();
+            if (verM && verM[1].trim()) libVersion = verM[1].trim();
+            if (authM && authM[1].trim()) libAuthor = authM[1].trim();
+            if (descM && descM[1].trim()) libDesc = descM[1].trim();
+            if (urlM && urlM[1].trim()) homepage = urlM[1].trim();
+          } catch {}
+        } else if (fs.existsSync(pioJsonFile)) {
+          try {
+            const manifest = JSON.parse(fs.readFileSync(pioJsonFile, 'utf8'));
+            if (manifest.name) libName = String(manifest.name);
+            if (manifest.version) libVersion = String(manifest.version);
+            if (Array.isArray(manifest.authors) && manifest.authors[0]?.name) {
+              libAuthor = String(manifest.authors[0].name);
+            } else if (typeof manifest.author === 'string' && manifest.author) {
+              libAuthor = manifest.author;
+            }
+            if (manifest.description) libDesc = String(manifest.description);
+            if (manifest.homepage) homepage = String(manifest.homepage);
+          } catch {}
+        }
+
+        items.push({
+          id: idPrefix + entry.name.toLowerCase().replace(/[^a-z0-9_]/g, '_'),
+          packageSpec: entry.name,
+          name: libName,
+          author: libAuthor,
+          description: libDesc,
+          ...(homepage ? { homepage } : {}),
+          version: libVersion,
+          versions: [libVersion],
+          isInstalled: true,
+          installedVersion: libVersion,
+          installSource,
+          installedPath: folderPath,
+        });
+      }
+    } catch (e) {
+      console.error(`Error scanning ${label}/ folder:`, e);
+    }
+    return items;
+  }
+
   static CATALOG = [
     {
       id: 'arduinojson',
@@ -214,7 +305,7 @@ class LibraryService {
   /**
    * Scans project directory (platformio.ini and lib/) to determine which libraries are installed
    */
-  static getLibraries(projectDir) {
+  static getLibraries(projectDir, { cacheDir, managedLibDir } = {}) {
     const list = this.CATALOG.map((lib) => ({ ...lib, versions: [...lib.versions] }));
     for (const lib of list) {
       lib.installSources = lib.installSource ? [lib.installSource] : [];
@@ -310,91 +401,61 @@ class LibraryService {
       }
     }
 
-    if (!projectDir || !fs.existsSync(projectDir)) {
-      return list;
-    }
-
-    // 1. Check platformio.ini for lib_deps
-    const iniPath = path.join(projectDir, 'platformio.ini');
     const installedDeps = new Map(); // name/spec -> version
-
-    if (fs.existsSync(iniPath)) {
-      try {
-        const content = fs.readFileSync(iniPath, 'utf8');
-        const lines = content.split(/\r?\n/);
-        let inLibDeps = false;
-
-        for (const line of lines) {
-          const trimmed = line.trim();
-          if (trimmed.startsWith('lib_deps')) {
-            inLibDeps = true;
-            const afterEq = trimmed.split('=')[1]?.trim();
-            if (afterEq) {
-              this.parseDepLine(afterEq, installedDeps);
-            }
-            continue;
-          }
-
-          if (inLibDeps) {
-            if (trimmed.startsWith('[') || (line.length > 0 && !line.startsWith(' ') && !line.startsWith('\t') && trimmed.includes('='))) {
-              inLibDeps = false;
-            } else if (trimmed) {
-              this.parseDepLine(trimmed, installedDeps);
-            }
-          }
-        }
-      } catch (e) {
-        console.error('Error reading platformio.ini for libraries:', e);
-      }
-    }
-
-    // 2. Scan lib/ directory for locally installed or ZIP libraries
-    const libDir = path.join(projectDir, 'lib');
     const localLibraries = [];
 
-    if (fs.existsSync(libDir)) {
-      try {
-        const entries = fs.readdirSync(libDir, { withFileTypes: true });
-        for (const entry of entries) {
-          if (entry.isDirectory()) {
-            const folderPath = path.join(libDir, entry.name);
-            const propsFile = path.join(folderPath, 'library.properties');
-            let libName = entry.name;
-            let libVersion = '1.0.0';
-            let libAuthor = 'Local User / ZIP Library';
-            let libDesc = `Local embedded library in lib/${entry.name}`;
+    // Scan IDE managed shared libraries folder (created automatically after install)
+    if (managedLibDir) {
+      localLibraries.push(
+        ...this._scanLocalLibraryDir(managedLibDir, {
+          idPrefix: 'turbo_',
+          installSource: 'turbo_lib',
+          label: 'libraries',
+        })
+      );
+    }
 
-            if (fs.existsSync(propsFile)) {
-              try {
-                const props = fs.readFileSync(propsFile, 'utf8');
-                const nameM = props.match(/^name=(.*)$/m);
-                const verM = props.match(/^version=(.*)$/m);
-                const authM = props.match(/^author=(.*)$/m);
-                const descM = props.match(/^(?:sentence|paragraph)=(.*)$/m);
-                if (nameM) libName = nameM[1].trim();
-                if (verM) libVersion = verM[1].trim();
-                if (authM) libAuthor = authM[1].trim();
-                if (descM) libDesc = descM[1].trim();
-              } catch {}
+    if (projectDir && fs.existsSync(projectDir)) {
+      // 1. Check platformio.ini for lib_deps
+      const iniPath = path.join(projectDir, 'platformio.ini');
+      if (fs.existsSync(iniPath)) {
+        try {
+          const content = fs.readFileSync(iniPath, 'utf8');
+          const lines = content.split(/\r?\n/);
+          let inLibDeps = false;
+
+          for (const line of lines) {
+            const trimmed = line.trim();
+            if (trimmed.startsWith('lib_deps')) {
+              inLibDeps = true;
+              const afterEq = trimmed.split('=')[1]?.trim();
+              if (afterEq) {
+                this.parseDepLine(afterEq, installedDeps);
+              }
+              continue;
             }
 
-            localLibraries.push({
-              id: 'local_' + entry.name.toLowerCase().replace(/[^a-z0-9_]/g, '_'),
-              packageSpec: entry.name,
-              name: libName,
-              author: libAuthor,
-              description: libDesc,
-              version: libVersion,
-              versions: [libVersion],
-              isInstalled: true,
-              installedVersion: libVersion,
-              installSource: 'local_zip',
-            });
+            if (inLibDeps) {
+              if (trimmed.startsWith('[') || (line.length > 0 && !line.startsWith(' ') && !line.startsWith('\t') && trimmed.includes('='))) {
+                inLibDeps = false;
+              } else if (trimmed) {
+                this.parseDepLine(trimmed, installedDeps);
+              }
+            }
           }
+        } catch (e) {
+          console.error('Error reading platformio.ini for libraries:', e);
         }
-      } catch (e) {
-        console.error('Error scanning lib/ folder:', e);
       }
+
+      // 2. Scan project lib/ directory
+      localLibraries.push(
+        ...this._scanLocalLibraryDir(path.join(projectDir, 'lib'), {
+          idPrefix: 'local_',
+          installSource: 'local_zip',
+          label: 'lib',
+        })
+      );
     }
 
     // Merge status with catalog
@@ -420,16 +481,82 @@ class LibraryService {
       }
     }
 
-    // Append any extra local libraries found in lib/
+    // Append/merge managed & project lib/ libraries
     for (const local of localLibraries) {
       const existing = list.find((l) => l.name.toLowerCase() === local.name.toLowerCase());
       if (existing) {
         existing.isInstalled = true;
         existing.installedVersion = local.version;
-        existing.installSource = 'local_zip';
-        existing.installSources = [...new Set([...(existing.installSources || []), 'local_zip'])];
+        existing.installSource = local.installSource;
+        existing.installSources = [...new Set([...(existing.installSources || []), local.installSource])];
+        existing.installedPath = local.installedPath;
+        if (!existing.versions.includes(local.version)) {
+          existing.versions.unshift(local.version);
+        }
       } else {
         list.push(local);
+      }
+    }
+
+    // Include any lib_deps entries in platformio.ini that were not already represented in list
+    for (const [depSpec, ver] of installedDeps.entries()) {
+      const cleanSpec = depSpec.toLowerCase();
+      const depLeaf = cleanSpec.split('/').pop();
+      const matched = list.some(
+        (l) =>
+          cleanSpec === l.id.toLowerCase() ||
+          (l.packageSpec && cleanSpec === l.packageSpec.toLowerCase()) ||
+          cleanSpec === l.name.toLowerCase() ||
+          (depLeaf && (depLeaf === l.name.toLowerCase() || depLeaf === l.id.toLowerCase()))
+      );
+      if (!matched) {
+        const displayName = depSpec.split('/').pop() || depSpec;
+        list.push({
+          id: 'pio_' + depSpec.toLowerCase().replace(/[^a-z0-9_]/g, '_'),
+          packageSpec: depSpec,
+          name: displayName,
+          author: depSpec.includes('/') ? depSpec.split('/')[0] : 'PlatformIO',
+          description: `Configured in platformio.ini (${depSpec})`,
+          version: ver || '1.0.0',
+          versions: ver ? [ver] : ['1.0.0'],
+          isInstalled: true,
+          installedVersion: ver || '1.0.0',
+          installSource: 'platformio',
+          installSources: ['platformio'],
+        });
+      }
+    }
+
+    // Enrich installed/local entries with known version history from cached Arduino index
+    let ardIndex = this._arduinoOnlineCache?.libraries;
+    if (!ardIndex) {
+      const cacheFile = path.join(cacheDir || os.tmpdir(), 'turbo-arduino-library-index.v1.json');
+      if (fs.existsSync(cacheFile)) {
+        try {
+          const parsed = JSON.parse(fs.readFileSync(cacheFile, 'utf8'));
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            ardIndex = parsed;
+            this._arduinoOnlineCache = { timestamp: Date.now(), libraries: parsed };
+          }
+        } catch {}
+      }
+    }
+    if (Array.isArray(ardIndex) && ardIndex.length > 0) {
+      const ardByName = new Map(ardIndex.map((a) => [a.name.toLowerCase(), a]));
+      for (const lib of list) {
+        if (lib.installSource === 'builtin') continue;
+        const ard =
+          ardByName.get(lib.name.toLowerCase()) ||
+          (lib.packageSpec ? ardByName.get(String(lib.packageSpec).toLowerCase()) : undefined);
+        if (ard) {
+          const mergedVersions = Array.from(
+            new Set([...(lib.versions || []), ...(ard.versions || []), lib.installedVersion].filter(Boolean))
+          ).sort((a, b) => this._compareVersionsDesc(a, b));
+          lib.versions = mergedVersions;
+          lib.versionUrls = { ...(ard.versionUrls || {}), ...(lib.versionUrls || {}) };
+          if (!lib.downloadUrl && ard.downloadUrl) lib.downloadUrl = ard.downloadUrl;
+          if (!lib.registrySource) lib.registrySource = 'arduino_registry';
+        }
       }
     }
 
@@ -446,9 +573,11 @@ class LibraryService {
     }
   }
 
-  static getExamples(projectDir, { libId, packageSpec, name }) {
-    if (!projectDir || !fs.existsSync(projectDir)) {
-      throw new Error('No active project workspace directory found.');
+  static getExamples(projectDir, { libId, packageSpec, name, managedLibDir } = {}) {
+    const hasProject = Boolean(projectDir && fs.existsSync(projectDir));
+    const hasManaged = Boolean(managedLibDir && fs.existsSync(managedLibDir));
+    if (!hasProject && !hasManaged) {
+      throw new Error('No active project workspace or library directory found.');
     }
 
     const normalize = (value) => String(value || '').toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -459,17 +588,22 @@ class LibraryService {
     ].filter(Boolean));
     const libraryDirs = new Set();
     const addDirectLibraries = (root) => {
-      if (!fs.existsSync(root)) return;
+      if (!root || !fs.existsSync(root)) return;
       for (const entry of fs.readdirSync(root, { withFileTypes: true })) {
         if (entry.isDirectory()) libraryDirs.add(path.join(root, entry.name));
       }
     };
 
-    addDirectLibraries(path.join(projectDir, 'lib'));
-    const pioLibDeps = path.join(projectDir, '.pio', 'libdeps');
-    if (fs.existsSync(pioLibDeps)) {
-      for (const env of fs.readdirSync(pioLibDeps, { withFileTypes: true })) {
-        if (env.isDirectory()) addDirectLibraries(path.join(pioLibDeps, env.name));
+    if (hasManaged) {
+      addDirectLibraries(managedLibDir);
+    }
+    if (hasProject) {
+      addDirectLibraries(path.join(projectDir, 'lib'));
+      const pioLibDeps = path.join(projectDir, '.pio', 'libdeps');
+      if (fs.existsSync(pioLibDeps)) {
+        for (const env of fs.readdirSync(pioLibDeps, { withFileTypes: true })) {
+          if (env.isDirectory()) addDirectLibraries(path.join(pioLibDeps, env.name));
+        }
       }
     }
 
@@ -658,40 +792,99 @@ class LibraryService {
   /**
    * Uninstalls a library from platformio.ini and lib/
    */
-  static uninstall({ projectDir, libId, packageSpec, name }) {
-    if (!projectDir || !fs.existsSync(projectDir)) {
-      throw new Error('Project directory does not exist.');
-    }
+  static uninstall({ projectDir, managedLibDir, libId, packageSpec, name, installedPath }) {
+    const norm = (val) => String(val || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    const strippedId = String(libId || '').replace(/^(local|arduino|ardreg|pio|turbo)_/i, '');
+    const specLeaf = packageSpec ? String(packageSpec).split('/').pop() : '';
+    const candidateRaw = new Set(
+      [packageSpec, specLeaf, name, strippedId, libId].filter(Boolean).map((s) => String(s).toLowerCase())
+    );
+    const candidateNorm = new Set(
+      [packageSpec, specLeaf, name, strippedId].filter(Boolean).map(norm).filter(Boolean)
+    );
 
-    // 1. Remove from platformio.ini if present
-    const iniPath = path.join(projectDir, 'platformio.ini');
-    if (fs.existsSync(iniPath)) {
+    const matchesDep = (depStr) => {
+      const rawSpec = String(depStr || '').split('@')[0].trim().toLowerCase();
+      if (!rawSpec) return false;
+      const rawLeaf = rawSpec.split('/').pop() || rawSpec;
+      const nSpec = norm(rawSpec);
+      const nLeaf = norm(rawLeaf);
+      for (const cand of candidateRaw) {
+        if (rawSpec === cand || rawLeaf === cand) return true;
+      }
+      for (const candN of candidateNorm) {
+        if (candN.length >= 2 && (nSpec === candN || nLeaf === candN)) return true;
+      }
+      return false;
+    };
+
+    let removedFromIni = false;
+    let removedFolders = 0;
+
+    // 1. Remove from project platformio.ini if present
+    const hasValidProject = Boolean(projectDir && fs.existsSync(projectDir));
+    const iniPath = hasValidProject ? path.join(projectDir, 'platformio.ini') : '';
+    if (iniPath && fs.existsSync(iniPath)) {
       const content = fs.readFileSync(iniPath, 'utf8');
       const lines = content.split(/\r?\n/);
       const newLines = [];
       let inLibDeps = false;
-      const targetQuery = (packageSpec || libId || name || '').toLowerCase();
+      let currentHeaderIdx = -1;
+      let currentDepCount = 0;
+
+      const pruneEmptyHeader = () => {
+        if (currentHeaderIdx !== -1 && currentDepCount === 0 && newLines[currentHeaderIdx]?.trim().startsWith('lib_deps')) {
+          newLines.splice(currentHeaderIdx, 1);
+        }
+        currentHeaderIdx = -1;
+        currentDepCount = 0;
+      };
 
       for (const line of lines) {
         const trimmed = line.trim();
         if (trimmed.startsWith('lib_deps')) {
+          pruneEmptyHeader();
           inLibDeps = true;
-          newLines.push(line);
+          const eqIdx = trimmed.indexOf('=');
+          const inlineVal = eqIdx !== -1 ? trimmed.slice(eqIdx + 1).trim() : '';
+          if (inlineVal) {
+            const parts = inlineVal.split(',').map((s) => s.trim()).filter(Boolean);
+            const kept = [];
+            for (const part of parts) {
+              if (matchesDep(part)) removedFromIni = true;
+              else kept.push(part);
+            }
+            if (kept.length > 0) {
+              currentHeaderIdx = newLines.length;
+              currentDepCount = kept.length;
+              newLines.push(`lib_deps = ${kept.join(', ')}`);
+            } else {
+              currentHeaderIdx = newLines.length;
+              currentDepCount = 0;
+              newLines.push('lib_deps =');
+            }
+          } else {
+            currentHeaderIdx = newLines.length;
+            currentDepCount = 0;
+            newLines.push(line);
+          }
           continue;
         }
 
         if (inLibDeps) {
           if (trimmed.startsWith('[') || (line.length > 0 && !line.startsWith(' ') && !line.startsWith('\t') && trimmed.includes('='))) {
             inLibDeps = false;
+            pruneEmptyHeader();
             newLines.push(line);
           } else if (trimmed) {
-            const low = trimmed.toLowerCase();
-            if (low.includes(targetQuery)) {
-              // Skip line to remove
+            if (matchesDep(trimmed)) {
+              removedFromIni = true;
               continue;
-            } else {
-              newLines.push(line);
             }
+            currentDepCount += 1;
+            newLines.push(line);
+          } else {
+            newLines.push(line);
           }
           continue;
         }
@@ -699,40 +892,117 @@ class LibraryService {
         newLines.push(line);
       }
 
+      if (inLibDeps) pruneEmptyHeader();
       fs.writeFileSync(iniPath, newLines.join('\n'), 'utf8');
     }
 
-    // 2. Remove from lib/ folder if local
-    const libDir = path.join(projectDir, 'lib');
-    if (fs.existsSync(libDir)) {
-      const entries = fs.readdirSync(libDir);
-      const query = (name || libId || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-      for (const entry of entries) {
-        const clean = entry.toLowerCase().replace(/[^a-z0-9]/g, '');
-        if (clean === query || (query.length > 3 && clean.includes(query))) {
+    // 2. Collect all writable library roots (IDE managed folder, project lib/, .pio/libdeps, user Arduino folders)
+    const homeDir = process.env.USERPROFILE || os.homedir();
+    const safeLibraryRoots = [
+      managedLibDir,
+      hasValidProject ? path.join(projectDir, 'lib') : '',
+      path.join(homeDir, 'Documents', 'Arduino', 'libraries'),
+      path.join(homeDir, 'OneDrive', 'Documents', 'Arduino', 'libraries'),
+      path.join(homeDir, 'AppData', 'Local', 'Arduino15', 'libraries'),
+    ].filter(Boolean);
+
+    if (hasValidProject) {
+      const pioLibDepsRoot = path.join(projectDir, '.pio', 'libdeps');
+      if (fs.existsSync(pioLibDepsRoot)) {
+        try {
+          for (const envEntry of fs.readdirSync(pioLibDepsRoot, { withFileTypes: true })) {
+            if (envEntry.isDirectory()) {
+              safeLibraryRoots.push(path.join(pioLibDepsRoot, envEntry.name));
+            }
+          }
+        } catch {}
+      }
+    }
+
+    const resolvedSafeRoots = safeLibraryRoots.map((r) => path.resolve(r));
+    if (installedPath && fs.existsSync(installedPath)) {
+      const resolvedTarget = path.resolve(installedPath);
+      const insideAllowedRoot = resolvedSafeRoots.some(
+        (root) => resolvedTarget.startsWith(root + path.sep) && resolvedTarget !== root
+      );
+      if (insideAllowedRoot) {
+        try {
+          fs.rmSync(resolvedTarget, { recursive: true, force: true });
+          removedFolders += 1;
+        } catch {}
+      }
+    }
+
+    // 3. Remove matching directories across all managed & project library roots
+    const scanRoots = [
+      managedLibDir,
+      hasValidProject ? path.join(projectDir, 'lib') : '',
+      ...(hasValidProject ? safeLibraryRoots.filter((r) => r.includes(`${path.sep}.pio${path.sep}libdeps`)) : []),
+      path.join(homeDir, 'Documents', 'Arduino', 'libraries'),
+      path.join(homeDir, 'OneDrive', 'Documents', 'Arduino', 'libraries'),
+    ].filter(Boolean);
+
+    for (const rootDir of scanRoots) {
+      if (!fs.existsSync(rootDir)) continue;
+      for (const entry of fs.readdirSync(rootDir, { withFileTypes: true })) {
+        if (!entry.isDirectory()) continue;
+        const folderPath = path.join(rootDir, entry.name);
+        const dirNorm = norm(entry.name);
+        let manifestName = '';
+        const propsFile = path.join(folderPath, 'library.properties');
+        const jsonFile = path.join(folderPath, 'library.json');
+        if (fs.existsSync(propsFile)) {
           try {
-            fs.rmSync(path.join(libDir, entry), { recursive: true, force: true });
-          } catch (e) {}
+            manifestName = fs.readFileSync(propsFile, 'utf8').match(/^name=(.*)$/m)?.[1]?.trim() || '';
+          } catch {}
+        } else if (fs.existsSync(jsonFile)) {
+          try {
+            manifestName = JSON.parse(fs.readFileSync(jsonFile, 'utf8'))?.name || '';
+          } catch {}
+        }
+        const manifestNorm = norm(manifestName);
+        let shouldDelete = false;
+        for (const candN of candidateNorm) {
+          if (
+            candN.length >= 2 &&
+            (dirNorm === candN ||
+              (manifestNorm && manifestNorm === candN) ||
+              (candN.length > 3 && dirNorm.includes(candN)))
+          ) {
+            shouldDelete = true;
+            break;
+          }
+        }
+        if (shouldDelete) {
+          try {
+            fs.rmSync(folderPath, { recursive: true, force: true });
+            removedFolders += 1;
+          } catch {}
         }
       }
     }
 
-    return { success: true, libId };
+    this._arduinoScanCache = null;
+
+    return { success: true, libId, removedFromIni, removedFolders };
   }
 
   /**
    * Installs a library from a .ZIP file into project lib/
    */
-  static installZip({ projectDir, zipFilePath }) {
+  static installZip({ projectDir, managedLibDir, zipFilePath }) {
     if (!fs.existsSync(zipFilePath)) {
       throw new Error(`ZIP archive not found: ${zipFilePath}`);
     }
 
-    const libDir = path.join(projectDir, 'lib');
-    fs.mkdirSync(libDir, { recursive: true });
+    const primaryLibRoot = managedLibDir || (projectDir ? path.join(projectDir, 'lib') : '');
+    if (!primaryLibRoot) {
+      throw new Error('No library destination folder is configured.');
+    }
+    fs.mkdirSync(primaryLibRoot, { recursive: true });
 
     const zipBaseName = path.basename(zipFilePath, path.extname(zipFilePath)).replace(/[-_]master$/i, '');
-    const tempExtract = path.join(libDir, `_temp_${Date.now()}`);
+    const tempExtract = path.join(primaryLibRoot, `_temp_${Date.now()}`);
     fs.mkdirSync(tempExtract, { recursive: true });
 
     // Extract using built-in Windows tar or PowerShell Expand-Archive
@@ -783,9 +1053,9 @@ class LibraryService {
       } catch {}
     }
 
-    // Clean destination directory in lib/
+    // Clean destination directory in managed library root (and sync to project lib/ if active workspace exists)
     const safeFolderName = detectedName.replace(/[^a-zA-Z0-9._-]/g, '_');
-    const finalDestDir = path.join(libDir, safeFolderName);
+    const finalDestDir = path.join(primaryLibRoot, safeFolderName);
     if (fs.existsSync(finalDestDir)) {
       fs.rmSync(finalDestDir, { recursive: true, force: true });
     }
@@ -793,6 +1063,15 @@ class LibraryService {
     // Move from temp to final destination
     fs.cpSync(finalSourceDir, finalDestDir, { recursive: true });
     try { fs.rmSync(tempExtract, { recursive: true, force: true }); } catch {}
+
+    if (projectDir && fs.existsSync(path.join(projectDir, 'platformio.ini'))) {
+      const projectLibDest = path.join(projectDir, 'lib', safeFolderName);
+      if (path.resolve(projectLibDest) !== path.resolve(finalDestDir)) {
+        fs.mkdirSync(path.dirname(projectLibDest), { recursive: true });
+        if (fs.existsSync(projectLibDest)) fs.rmSync(projectLibDest, { recursive: true, force: true });
+        fs.cpSync(finalDestDir, projectLibDest, { recursive: true });
+      }
+    }
 
     return {
       success: true,
@@ -808,7 +1087,7 @@ class LibraryService {
   /**
    * Installs an Arduino / embedded library directly from a GitHub URL
    */
-  static installGit({ projectDir, repoUrl, branch }) {
+  static installGit({ projectDir, managedLibDir, repoUrl, branch }) {
     if (!repoUrl || !repoUrl.trim()) {
       throw new Error('GitHub repository URL is required.');
     }
@@ -819,7 +1098,10 @@ class LibraryService {
       cleanUrl = `https://github.com/${cleanUrl}.git`;
     }
 
-    const libDir = path.join(projectDir, 'lib');
+    const libDir = managedLibDir || (projectDir ? path.join(projectDir, 'lib') : '');
+    if (!libDir) {
+      throw new Error('No library destination folder is configured.');
+    }
     fs.mkdirSync(libDir, { recursive: true });
 
     // Derive library folder name from repository URL
@@ -876,7 +1158,7 @@ class LibraryService {
 
         if (downloaded) {
           try {
-            const zipRes = this.installZip({ projectDir, zipFilePath: tempZip });
+            const zipRes = this.installZip({ projectDir, managedLibDir, zipFilePath: tempZip });
             try { fs.unlinkSync(tempZip); } catch {}
             return { ...zipRes, source: 'github_zip' };
           } catch (extractErr) {
@@ -912,6 +1194,15 @@ class LibraryService {
       } catch {}
     }
 
+    if (projectDir && fs.existsSync(path.join(projectDir, 'platformio.ini'))) {
+      const projectLibDest = path.join(projectDir, 'lib', safeFolderName);
+      if (path.resolve(projectLibDest) !== path.resolve(targetDir)) {
+        fs.mkdirSync(path.dirname(projectLibDest), { recursive: true });
+        if (fs.existsSync(projectLibDest)) fs.rmSync(projectLibDest, { recursive: true, force: true });
+        fs.cpSync(targetDir, projectLibDest, { recursive: true });
+      }
+    }
+
     return {
       success: true,
       name: libName,
@@ -922,6 +1213,539 @@ class LibraryService {
       installedPath: targetDir,
       repoUrl: cleanUrl,
       source: 'github',
+    };
+  }
+
+  static _compareVersionsDesc(a, b) {
+    const pa = String(a || '0').replace(/^[^0-9]*/, '').split('.').map((n) => parseInt(n, 10) || 0);
+    const pb = String(b || '0').replace(/^[^0-9]*/, '').split('.').map((n) => parseInt(n, 10) || 0);
+    const len = Math.max(pa.length, pb.length);
+    for (let i = 0; i < len; i += 1) {
+      const diff = (pb[i] || 0) - (pa[i] || 0);
+      if (diff !== 0) return diff;
+    }
+    return String(b || '').localeCompare(String(a || ''));
+  }
+
+  static _fetchBuffer(url, { timeoutMs = 20000, redirectsLeft = 5 } = {}) {
+    return new Promise((resolve, reject) => {
+      const req = https.get(
+        url,
+        {
+          headers: {
+            'User-Agent': 'Turbo-IDE/1.2.0',
+            Accept: 'application/json, application/gzip, */*',
+          },
+        },
+        (res) => {
+          const status = res.statusCode || 0;
+          if (status >= 300 && status < 400 && res.headers.location && redirectsLeft > 0) {
+            res.resume();
+            const nextUrl = new URL(res.headers.location, url).toString();
+            resolve(this._fetchBuffer(nextUrl, { timeoutMs, redirectsLeft: redirectsLeft - 1 }));
+            return;
+          }
+          if (status < 200 || status >= 300) {
+            res.resume();
+            reject(new Error(`HTTP ${status} fetching ${url}`));
+            return;
+          }
+          const chunks = [];
+          res.on('data', (chunk) => chunks.push(chunk));
+          res.on('end', () => resolve(Buffer.concat(chunks)));
+          res.on('error', reject);
+        }
+      );
+      req.setTimeout(timeoutMs, () => req.destroy(new Error(`Request timed out for ${url}`)));
+      req.on('error', reject);
+    });
+  }
+
+  static groupArduinoIndexEntries(rawLibraries) {
+    const grouped = new Map();
+    for (const entry of Array.isArray(rawLibraries) ? rawLibraries : []) {
+      if (!entry?.name || !entry?.version || !entry?.url) continue;
+      const key = String(entry.name).trim().toLowerCase();
+      let record = grouped.get(key);
+      if (!record) {
+        const cleanAuthor = String(entry.author || entry.maintainer || 'Arduino Community')
+          .replace(/<[^>]*>/g, '')
+          .trim() || 'Arduino Community';
+        record = {
+          id: 'ardreg_' + key.replace(/[^a-z0-9_]/g, '_'),
+          name: String(entry.name).trim(),
+          packageSpec: String(entry.name).trim(),
+          author: cleanAuthor,
+          description: String(entry.sentence || entry.paragraph || 'Arduino Library Registry package').trim(),
+          homepage: entry.website || undefined,
+          category: entry.category || 'Uncategorized',
+          versionUrls: {},
+          versions: [],
+          registrySource: 'arduino_registry',
+        };
+        grouped.set(key, record);
+      }
+      if (!record.versionUrls[entry.version]) {
+        record.versionUrls[entry.version] = entry.url;
+        record.versions.push(entry.version);
+      }
+      // Prefer latest entry metadata for description/website
+      if (this._compareVersionsDesc(entry.version, record.version || '0.0.0') <= 0) {
+        record.version = entry.version;
+        record.downloadUrl = entry.url;
+        if (entry.sentence || entry.paragraph) {
+          record.description = String(entry.sentence || entry.paragraph).trim();
+        }
+        if (entry.website) record.homepage = entry.website;
+      }
+    }
+
+    const results = [];
+    for (const record of grouped.values()) {
+      record.versions.sort((a, b) => this._compareVersionsDesc(a, b));
+      record.version = record.versions[0] || record.version || '1.0.0';
+      record.downloadUrl = record.versionUrls[record.version] || record.downloadUrl;
+      record.versions = record.versions.slice(0, 15);
+      const trimmedUrls = {};
+      for (const ver of record.versions) {
+        trimmedUrls[ver] = record.versionUrls[ver];
+      }
+      record.versionUrls = trimmedUrls;
+      results.push(record);
+    }
+    return results;
+  }
+
+  static async _loadArduinoRegistry({ cacheDir, forceRefresh = false } = {}) {
+    const ttlMs = 12 * 60 * 60 * 1000;
+    const now = Date.now();
+    if (!forceRefresh && this._arduinoOnlineCache && now - this._arduinoOnlineCache.timestamp < ttlMs) {
+      return this._arduinoOnlineCache.libraries;
+    }
+
+    const baseCacheDir = cacheDir || os.tmpdir();
+    const cacheFile = path.join(baseCacheDir, 'turbo-arduino-library-index.v1.json');
+
+    if (!forceRefresh && fs.existsSync(cacheFile)) {
+      try {
+        const stat = fs.statSync(cacheFile);
+        if (now - stat.mtimeMs < ttlMs) {
+          const cached = JSON.parse(fs.readFileSync(cacheFile, 'utf8'));
+          if (Array.isArray(cached) && cached.length > 0) {
+            this._arduinoOnlineCache = { timestamp: now, libraries: cached };
+            return cached;
+          }
+        }
+      } catch {}
+    }
+
+    const gzBuf = await this._fetchBuffer('https://downloads.arduino.cc/libraries/library_index.json.gz', {
+      timeoutMs: 60000,
+    });
+    const jsonText = zlib.gunzipSync(gzBuf).toString('utf8');
+    const parsed = JSON.parse(jsonText);
+    const libraries = this.groupArduinoIndexEntries(parsed?.libraries || []);
+
+    try {
+      fs.mkdirSync(baseCacheDir, { recursive: true });
+      fs.writeFileSync(cacheFile, JSON.stringify(libraries), 'utf8');
+    } catch {}
+
+    this._arduinoOnlineCache = { timestamp: now, libraries };
+    return libraries;
+  }
+
+  static async searchArduinoRegistry({ query = '', limit = 25, cacheDir, forceRefresh = false } = {}) {
+    const all = await this._loadArduinoRegistry({ cacheDir, forceRefresh });
+    const q = String(query || '').trim().toLowerCase();
+    if (!q) {
+      const popular = new Set([
+        'ArduinoJson',
+        'PubSubClient',
+        'Adafruit NeoPixel',
+        'DHT sensor library',
+        'Adafruit SSD1306',
+        'FastLED',
+        'LiquidCrystal I2C',
+        'TFT_eSPI',
+        'Bounce2',
+        'Servo',
+        'ArduinoMqttClient',
+        'ESP32Servo',
+        'AsyncTCP',
+        'MPU6050',
+        'TinyGPSPlus',
+      ]);
+      return all
+        .filter((lib) => popular.has(lib.name))
+        .slice(0, limit)
+        .map((lib) => ({ ...lib, isInstalled: false }));
+    }
+
+    const tokens = q.split(/[\s_-]+/).filter(Boolean);
+    const scored = [];
+    for (const lib of all) {
+      const nameLow = lib.name.toLowerCase();
+      const authorLow = lib.author.toLowerCase();
+      const descLow = lib.description.toLowerCase();
+      const catLow = String(lib.category || '').toLowerCase();
+      const combinedLow = `${nameLow} ${authorLow} ${catLow} ${descLow}`;
+      const normName = nameLow.replace(/[\s_-]+/g, '');
+      const normQuery = q.replace(/[\s_-]+/g, '');
+
+      let score = 0;
+      if (nameLow === q || normName === normQuery) score = 120;
+      else if (nameLow.startsWith(q) || normName.startsWith(normQuery)) score = 85;
+      else if (nameLow.includes(q) || normName.includes(normQuery)) score = 60;
+      else if (tokens.length > 0 && tokens.every((t) => nameLow.includes(t))) score = 48;
+      else if (tokens.length > 0 && tokens.every((t) => combinedLow.includes(t))) score = 24;
+      else if (authorLow.includes(q) || catLow.includes(q)) score = 16;
+      if (score > 0) scored.push({ lib, score });
+    }
+    scored.sort((a, b) => b.score - a.score || a.lib.name.localeCompare(b.lib.name));
+    return scored.slice(0, limit).map(({ lib }) => ({ ...lib, isInstalled: false }));
+  }
+
+  static parsePlatformIOSearchResponse(payload) {
+    const items = Array.isArray(payload?.items) ? payload.items : [];
+    const results = [];
+    for (const item of items) {
+      if (!item?.name) continue;
+      const owner = item.owner?.username || 'platformio';
+      const name = String(item.name).trim();
+      const versionName = item.version?.name ? String(item.version.name) : '1.0.0';
+      const downloadUrl =
+        item.version?.files?.find((f) => f && f.download_url)?.download_url || undefined;
+      const slug = `${owner}_${name}`.toLowerCase().replace(/[^a-z0-9_]/g, '_');
+      results.push({
+        id: `pio_${slug}`,
+        packageSpec: `${owner}/${name}`,
+        name,
+        author: owner,
+        description: String(item.description || 'PlatformIO Registry Library').trim(),
+        homepage:
+          item.homepage ||
+          item.repository?.url ||
+          `https://registry.platformio.org/libraries/${encodeURIComponent(owner)}/${encodeURIComponent(name)}`,
+        version: versionName,
+        versions: [versionName],
+        downloadUrl,
+        ...(downloadUrl ? { versionUrls: { [versionName]: downloadUrl } } : {}),
+        stars: typeof item.stars_count === 'number' ? item.stars_count : undefined,
+        headers: Array.isArray(item.headers) ? item.headers : undefined,
+        keywords: Array.isArray(item.keywords) ? item.keywords : undefined,
+        registrySource: 'platformio_registry',
+        isInstalled: false,
+      });
+    }
+    return results;
+  }
+
+  static async searchPlatformIORegistry({ query = '', limit = 25 } = {}) {
+    const q = String(query || '').trim();
+    const searchExpr = q ? `type:library ${q}` : 'type:library esp32';
+    const url = `https://api.registry.platformio.org/v3/search?query=${encodeURIComponent(searchExpr)}&limit=${Math.min(50, Math.max(1, limit))}`;
+    const buf = await this._fetchBuffer(url, { timeoutMs: 15000 });
+    const parsed = JSON.parse(buf.toString('utf8'));
+    return this.parsePlatformIOSearchResponse(parsed);
+  }
+
+  static async searchOnline({
+    projectDir = '',
+    query = '',
+    source = 'all',
+    limit = 25,
+    cacheDir,
+    managedLibDir = '',
+    forceRefresh = false,
+  } = {}) {
+    const warnings = [];
+    let arduinoResults = [];
+    let pioResults = [];
+
+    const wantArduino = source === 'all' || source === 'arduino_registry';
+    const wantPio = source === 'all' || source === 'platformio_registry';
+    const perSourceLimit = source === 'all' ? Math.max(12, Math.ceil(limit / 2) + 5) : limit;
+
+    const tasks = [
+      wantArduino
+        ? this.searchArduinoRegistry({ query, limit: perSourceLimit, cacheDir, forceRefresh })
+        : Promise.resolve([]),
+      wantPio
+        ? this.searchPlatformIORegistry({ query, limit: perSourceLimit })
+        : Promise.resolve([]),
+    ];
+
+    const [ardRes, pioRes] = await Promise.allSettled(tasks);
+    if (ardRes.status === 'fulfilled') {
+      arduinoResults = ardRes.value;
+    } else if (wantArduino) {
+      warnings.push(`Arduino Registry: ${ardRes.reason?.message || 'unavailable'}`);
+    }
+
+    if (pioRes.status === 'fulfilled') {
+      pioResults = pioRes.value;
+    } else if (wantPio) {
+      warnings.push(`PlatformIO Registry: ${pioRes.reason?.message || 'unavailable'}`);
+    }
+
+    const installed =
+      (projectDir && fs.existsSync(projectDir)) || (managedLibDir && fs.existsSync(managedLibDir))
+        ? this.getLibraries(projectDir, { cacheDir, managedLibDir })
+        : [];
+    const installedBySpec = new Map();
+    const installedByName = new Map();
+    for (const item of installed) {
+      if (!item.isInstalled) continue;
+      if (item.packageSpec) installedBySpec.set(item.packageSpec.toLowerCase(), item);
+      installedByName.set(item.name.toLowerCase(), item);
+    }
+
+    const combined = [];
+    const seen = new Set();
+    const maxLen = Math.max(arduinoResults.length, pioResults.length);
+    for (let i = 0; i < maxLen; i += 1) {
+      for (const candidate of [pioResults[i], arduinoResults[i]]) {
+        if (!candidate) continue;
+        const dedupeKey = `${candidate.registrySource}:${(candidate.packageSpec || candidate.name).toLowerCase()}`;
+        if (seen.has(dedupeKey)) continue;
+        seen.add(dedupeKey);
+
+        const match =
+          installedBySpec.get((candidate.packageSpec || '').toLowerCase()) ||
+          installedByName.get(candidate.name.toLowerCase());
+        if (match) {
+          candidate.isInstalled = true;
+          candidate.installedVersion = match.installedVersion || match.version;
+          candidate.installedPath = match.installedPath;
+        }
+        combined.push(candidate);
+      }
+    }
+
+    const q = String(query || '').trim().toLowerCase();
+    const scoreItem = (item) => {
+      if (!q) return item.stars || 0;
+      const nameLow = item.name.toLowerCase();
+      const specLow = (item.packageSpec || '').toLowerCase();
+      const normName = nameLow.replace(/[\s_-]+/g, '');
+      const normQ = q.replace(/[\s_-]+/g, '');
+      const tokens = q.split(/[\s_-]+/).filter(Boolean);
+      let score = 0;
+      if (nameLow === q || normName === normQ) score += 1000;
+      else if (nameLow.startsWith(q) || normName.startsWith(normQ)) score += 700;
+      else if (nameLow.includes(q) || normName.includes(normQ)) score += 450;
+      else if (tokens.length > 0 && tokens.every((t) => nameLow.includes(t))) score += 320;
+      else if (specLow.includes(q)) score += 200;
+      else score += 60;
+      return score * 1000 + Math.min(999, item.stars || 0);
+    };
+
+    if (q) {
+      combined.sort((a, b) => scoreItem(b) - scoreItem(a) || a.name.localeCompare(b.name));
+    }
+
+    return {
+      success: arduinoResults.length > 0 || pioResults.length > 0 || warnings.length === 0,
+      libraries: combined.slice(0, limit * 2),
+      arduinoCount: arduinoResults.length,
+      platformioCount: pioResults.length,
+      warnings,
+    };
+  }
+
+  static _installTarGzBuffer({ projectDir, managedLibDir, buffer, fallbackName }) {
+    const libDir = managedLibDir || path.join(projectDir, 'lib');
+    fs.mkdirSync(libDir, { recursive: true });
+    const tempRoot = path.join(os.tmpdir(), `turbo-pio-lib-${Date.now()}`);
+    const archivePath = path.join(tempRoot, 'library.tar.gz');
+    const extractDir = path.join(tempRoot, 'extracted');
+    fs.mkdirSync(extractDir, { recursive: true });
+
+    try {
+      fs.writeFileSync(archivePath, buffer);
+      execFileSync('tar', ['-xzf', archivePath, '-C', extractDir], { windowsHide: true, stdio: 'ignore' });
+
+      const entries = fs.readdirSync(extractDir);
+      let sourceDir = extractDir;
+      if (entries.length === 1 && fs.statSync(path.join(extractDir, entries[0])).isDirectory()) {
+        sourceDir = path.join(extractDir, entries[0]);
+      }
+
+      let detectedName = fallbackName || 'Library';
+      const pioJson = path.join(sourceDir, 'library.json');
+      const propsFile = path.join(sourceDir, 'library.properties');
+      if (fs.existsSync(pioJson)) {
+        try {
+          const manifest = JSON.parse(fs.readFileSync(pioJson, 'utf8'));
+          if (manifest.name) detectedName = String(manifest.name).trim();
+        } catch {}
+      } else if (fs.existsSync(propsFile)) {
+        try {
+          const props = fs.readFileSync(propsFile, 'utf8');
+          const m = props.match(/^name=(.*)$/m);
+          if (m && m[1].trim()) detectedName = m[1].trim();
+        } catch {}
+      }
+
+      const safeFolderName = detectedName.replace(/[^a-zA-Z0-9._-]/g, '_');
+      const finalDestDir = path.join(libDir, safeFolderName);
+      if (fs.existsSync(finalDestDir)) {
+        fs.rmSync(finalDestDir, { recursive: true, force: true });
+      }
+      fs.cpSync(sourceDir, finalDestDir, { recursive: true });
+      if (projectDir && fs.existsSync(path.join(projectDir, 'platformio.ini'))) {
+        const projectLibDest = path.join(projectDir, 'lib', safeFolderName);
+        if (path.resolve(projectLibDest) !== path.resolve(finalDestDir)) {
+          fs.mkdirSync(path.dirname(projectLibDest), { recursive: true });
+          if (fs.existsSync(projectLibDest)) fs.rmSync(projectLibDest, { recursive: true, force: true });
+          fs.cpSync(finalDestDir, projectLibDest, { recursive: true });
+        }
+      }
+      return { name: detectedName, installedPath: finalDestDir };
+    } finally {
+      fs.rmSync(tempRoot, { recursive: true, force: true });
+    }
+  }
+
+  static async getVersions({ packageSpec, name, cacheDir } = {}) {
+    const versionUrls = {};
+    const versionsSet = new Set();
+
+    // 1. Check Arduino Library Registry
+    try {
+      const targetName = String(name || packageSpec || '').trim().toLowerCase();
+      if (targetName) {
+        const ardAll = await this._loadArduinoRegistry({ cacheDir });
+        const exact =
+          ardAll.find((a) => a.name.toLowerCase() === targetName) ||
+          (packageSpec ? ardAll.find((a) => a.name.toLowerCase() === String(packageSpec).toLowerCase()) : null);
+        if (exact) {
+          for (const ver of exact.versions || []) {
+            versionsSet.add(ver);
+            if (exact.versionUrls?.[ver]) versionUrls[ver] = exact.versionUrls[ver];
+          }
+        }
+      }
+    } catch {}
+
+    // 2. Check PlatformIO Registry package details (full historical versions)
+    try {
+      let owner = '';
+      let pkgName = '';
+      if (packageSpec && String(packageSpec).includes('/') && !String(packageSpec).startsWith('builtin/')) {
+        [owner, pkgName] = String(packageSpec).split('/');
+      } else if (name || packageSpec) {
+        const matches = await this.searchPlatformIORegistry({ query: name || packageSpec, limit: 5 });
+        const match =
+          matches.find((m) => m.name.toLowerCase() === String(name || packageSpec).toLowerCase()) || matches[0];
+        if (match?.packageSpec?.includes('/')) {
+          [owner, pkgName] = match.packageSpec.split('/');
+        }
+      }
+
+      if (owner && pkgName) {
+        const pkgUrl = `https://api.registry.platformio.org/v3/packages/${encodeURIComponent(owner)}/library/${encodeURIComponent(pkgName)}`;
+        const buf = await this._fetchBuffer(pkgUrl, { timeoutMs: 12000 });
+        const pkg = JSON.parse(buf.toString('utf8'));
+        for (const verObj of Array.isArray(pkg?.versions) ? pkg.versions : []) {
+          if (!verObj?.name) continue;
+          const verStr = String(verObj.name);
+          versionsSet.add(verStr);
+          const dl = verObj.files?.find((f) => f?.download_url)?.download_url;
+          if (dl && !versionUrls[verStr]) {
+            versionUrls[verStr] = dl;
+          }
+        }
+      }
+    } catch {}
+
+    const versions = Array.from(versionsSet)
+      .sort((a, b) => this._compareVersionsDesc(a, b))
+      .slice(0, 30);
+    return { success: true, versions, versionUrls };
+  }
+
+  static async installOnline({
+    projectDir,
+    managedLibDir,
+    libId,
+    name,
+    packageSpec,
+    version,
+    downloadUrl,
+    versionUrls,
+    registrySource,
+    installedPath: previousInstalledPath,
+    cacheDir,
+  } = {}) {
+    const hasProjectIni = Boolean(projectDir && fs.existsSync(path.join(projectDir, 'platformio.ini')));
+    const targetLibRoot = managedLibDir || (projectDir ? path.join(projectDir, 'lib') : '');
+    if (!targetLibRoot && !hasProjectIni) {
+      throw new Error('No managed library folder or workspace directory is available.');
+    }
+
+    const iniResult = hasProjectIni
+      ? this.install({ projectDir, libId, packageSpec: packageSpec || name, version })
+      : { success: true, libId, packageSpec: packageSpec || name, version };
+    let resolvedUrl = (version && versionUrls?.[version]) || downloadUrl;
+
+    // Resolve archive URL for the exact requested version if not supplied by caller
+    if (!resolvedUrl && (name || packageSpec)) {
+      try {
+        const resolvedVersions = await this.getVersions({ packageSpec, name, cacheDir });
+        if (version && resolvedVersions.versionUrls?.[version]) {
+          resolvedUrl = resolvedVersions.versionUrls[version];
+        } else if (resolvedVersions.versions?.length > 0) {
+          resolvedUrl = resolvedVersions.versionUrls[resolvedVersions.versions[0]];
+        }
+      } catch {}
+    }
+
+    let installedPath;
+    if (resolvedUrl) {
+      // Clear any previous local folder inside managedLibDir or projectDir/lib before extracting the new/older version
+      const allowedCleanupRoots = [
+        managedLibDir ? path.resolve(managedLibDir) : '',
+        projectDir ? path.resolve(path.join(projectDir, 'lib')) : '',
+      ].filter(Boolean);
+      if (previousInstalledPath && fs.existsSync(previousInstalledPath)) {
+        const resolvedPrev = path.resolve(previousInstalledPath);
+        if (allowedCleanupRoots.some((root) => resolvedPrev.startsWith(root + path.sep))) {
+          try {
+            fs.rmSync(resolvedPrev, { recursive: true, force: true });
+          } catch {}
+        }
+      }
+
+      const archiveBuf = await this._fetchBuffer(resolvedUrl, { timeoutMs: 60000 });
+      if (/\.tar\.gz($|\?)|\.tgz($|\?)/i.test(resolvedUrl)) {
+        const tarRes = this._installTarGzBuffer({
+          projectDir,
+          managedLibDir,
+          buffer: archiveBuf,
+          fallbackName: name || packageSpec?.split('/').pop(),
+        });
+        installedPath = tarRes.installedPath;
+      } else {
+        const tempZip = path.join(os.tmpdir(), `turbo-ard-lib-${Date.now()}.zip`);
+        try {
+          fs.writeFileSync(tempZip, archiveBuf);
+          const zipRes = this.installZip({ projectDir, managedLibDir, zipFilePath: tempZip });
+          installedPath = zipRes.installedPath;
+        } finally {
+          fs.rmSync(tempZip, { force: true });
+        }
+      }
+    }
+
+    this._arduinoScanCache = null;
+
+    return {
+      ...iniResult,
+      ...(installedPath ? { installedPath } : {}),
+      ...(resolvedUrl ? { downloadUrl: resolvedUrl } : {}),
+      onlineInstalled: Boolean(installedPath),
     };
   }
 }

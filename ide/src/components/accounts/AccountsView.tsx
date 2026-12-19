@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Github, LogIn, LogOut, RefreshCw, ExternalLink, Cloud, CheckCircle2, Copy, Smartphone } from 'lucide-react';
+import { Github, LogIn, LogOut, RefreshCw, ExternalLink, Cloud, CheckCircle2, Copy, Smartphone, Download, AlertTriangle } from 'lucide-react';
 import { useAppStore } from '../../stores/appStore';
 import { useSettingsStore } from '../../stores/settingsStore';
 import { notificationService } from '../../services/notificationService';
@@ -7,9 +7,21 @@ import { useAccountStore } from '../../stores/accountStore';
 import { SidebarViewHeader } from '../common/SidebarViewHeader';
 
 export const AccountsView: React.FC = () => {
-  const { connected, account, loading, error, refresh, login: loginAccount, logout: logoutAccount } = useAccountStore();
+  const {
+    connected,
+    ghInstalled,
+    installingGh,
+    account,
+    loading,
+    error,
+    refresh,
+    login: loginAccount,
+    installCli: installGhCli,
+    logout: logoutAccount,
+  } = useAccountStore();
   const [syncing, setSyncing] = useState(false);
   const [loginProgress, setLoginProgress] = useState('');
+  const [confirmInstallOpen, setConfirmInstallOpen] = useState(false);
   const { setSettingsModalOpen } = useAppStore();
   const settings = useSettingsStore();
 
@@ -30,21 +42,51 @@ export const AccountsView: React.FC = () => {
 
   useEffect(() => {
     refresh();
-    const unsubscribe = window.ideBackend?.github?.onLoginProgress?.((text) => {
+    const unsubLogin = window.ideBackend?.github?.onLoginProgress?.((text) => {
       setLoginProgress((previous) => `${previous}${text}`.slice(-1200));
     });
-    return unsubscribe;
+    const unsubInstall = window.ideBackend?.github?.onInstallProgress?.((text) => {
+      setLoginProgress((previous) => `${previous}${text}`.slice(-1200));
+    });
+    return () => {
+      unsubLogin?.();
+      unsubInstall?.();
+    };
   }, []);
 
-  const login = async () => {
-    setLoginProgress('');
+  const performLogin = async () => {
     const result = await loginAccount();
+    if (result?.needsGhInstall) {
+      setConfirmInstallOpen(true);
+      return;
+    }
     if (result?.success) {
       notificationService.success('Signed in to GitHub');
       await refresh();
     } else {
       notificationService.error(result?.error || 'GitHub sign-in failed');
     }
+  };
+
+  const login = async () => {
+    setLoginProgress('');
+    if (ghInstalled === false) {
+      setConfirmInstallOpen(true);
+      return;
+    }
+    await performLogin();
+  };
+
+  const handleConfirmInstallGh = async () => {
+    setConfirmInstallOpen(false);
+    setLoginProgress('Preparing GitHub CLI (gh) installation...\n');
+    const installRes = await installGhCli();
+    if (!installRes?.success) {
+      notificationService.error(installRes?.error || 'Failed to install GitHub CLI');
+      return;
+    }
+    notificationService.success('GitHub CLI installed! Opening GitHub sign-in...');
+    await performLogin();
   };
 
   const logout = async () => {
@@ -163,14 +205,114 @@ export const AccountsView: React.FC = () => {
             <div style={{ fontSize: '11px', lineHeight: 1.5, color: 'var(--text-muted)' }}>
               Sync settings and authenticate repository operations with your GitHub account.
             </div>
+            {ghInstalled === false && !confirmInstallOpen && !installingGh && (
+              <div
+                style={{
+                  padding: '8px 10px',
+                  borderRadius: '6px',
+                  border: '1px solid color-mix(in srgb, var(--warning) 40%, transparent)',
+                  background: 'color-mix(in srgb, var(--warning) 10%, var(--bg-panel))',
+                  color: 'var(--text-secondary)',
+                  fontSize: '11px',
+                  lineHeight: 1.45,
+                  display: 'flex',
+                  alignItems: 'flex-start',
+                  gap: '7px',
+                }}
+              >
+                <AlertTriangle size={14} style={{ color: 'var(--warning)', flexShrink: 0, marginTop: '1px' }} />
+                <span>
+                  GitHub CLI (<code>gh</code>) is not installed yet. Click <strong>Sign in with GitHub</strong> to install it with your confirmation.
+                </span>
+              </div>
+            )}
             <button
               onClick={login}
-              disabled={loading}
-              style={{ height: '32px', borderRadius: '5px', background: 'var(--accent-primary)', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '7px', fontSize: '12px' }}
+              disabled={loading || installingGh}
+              style={{
+                height: '32px',
+                borderRadius: '5px',
+                background: 'var(--accent-primary)',
+                color: '#fff',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '7px',
+                fontSize: '12px',
+                opacity: loading || installingGh ? 0.7 : 1,
+                cursor: loading || installingGh ? 'wait' : 'pointer',
+              }}
             >
               <LogIn size={13} />
-              {loading ? 'Opening GitHub...' : 'Sign in with GitHub'}
+              {installingGh
+                ? 'Installing GitHub CLI...'
+                : loading
+                  ? 'Opening GitHub...'
+                  : 'Sign in with GitHub'}
             </button>
+            {confirmInstallOpen && (
+              <div
+                role="dialog"
+                aria-label="Install GitHub CLI confirmation"
+                style={{
+                  padding: '11px',
+                  borderRadius: '7px',
+                  border: '1px solid var(--border-focus)',
+                  background: 'var(--bg-panel)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '8px',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', fontWeight: 600, color: 'var(--text-primary)' }}>
+                  <Download size={14} style={{ color: 'var(--accent-primary)', flexShrink: 0 }} />
+                  <span>Install GitHub CLI (gh)?</span>
+                </div>
+                <div style={{ fontSize: '11px', lineHeight: 1.45, color: 'var(--text-secondary)' }}>
+                  GitHub login uses the official <code>gh</code> CLI, which was not detected on this system. Would you like Turbo IDE to install it now and continue signing in?
+                </div>
+                <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    onClick={() => void handleConfirmInstallGh()}
+                    disabled={installingGh}
+                    style={{
+                      flex: 1,
+                      minWidth: '130px',
+                      height: '29px',
+                      borderRadius: '5px',
+                      background: 'var(--accent-primary)',
+                      color: '#fff',
+                      fontSize: '11px',
+                      fontWeight: 600,
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: '5px',
+                    }}
+                  >
+                    <Download size={12} />
+                    Install &amp; Sign In
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmInstallOpen(false)}
+                    disabled={installingGh}
+                    style={{
+                      height: '29px',
+                      padding: '0 10px',
+                      borderRadius: '5px',
+                      border: '1px solid var(--border-primary)',
+                      background: 'var(--bg-main)',
+                      color: 'var(--text-secondary)',
+                      fontSize: '11px',
+                    }}
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            )}
             {loginProgress && (
               <div
                 style={{

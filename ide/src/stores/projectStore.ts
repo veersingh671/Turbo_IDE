@@ -6,6 +6,7 @@ import { useEditorStore } from './editorStore';
 import { useSettingsStore } from './settingsStore';
 import { useAppStore } from './appStore';
 import { usePanelStore } from './panelStore';
+import { useToolchainStore } from './toolchainStore';
 import { DEFAULT_ESP32_TOOL_OPTIONS } from '../constants/esp32Tools';
 import { explainBuildFailure, parseBuildProblems } from '../utils/buildFailureExplainer';
 
@@ -15,6 +16,10 @@ interface ProjectStore {
   boardConfig: BoardConfig;
   buildProgress: BuildProgress;
   libraries: LibraryItem[];
+  onlineLibraries: LibraryItem[];
+  onlineSearching: boolean;
+  onlineSearchQuery: string;
+  onlineWarnings: string[];
   fileTree: FileTreeItemData[];
   setProjectPath: (path: string, name?: string) => void;
   syncWorkspaceFromBackend: () => Promise<void>;
@@ -46,14 +51,21 @@ interface ProjectStore {
   restoreOriginalFirmware: () => Promise<any>;
   loadFileTree: () => Promise<void>;
   loadLibraries: () => Promise<void>;
+  searchOnlineLibraries: (options?: {
+    query?: string;
+    source?: 'all' | 'arduino_registry' | 'platformio_registry';
+    limit?: number;
+    forceRefresh?: boolean;
+  }) => Promise<{ success: boolean; libraries: LibraryItem[]; warnings?: string[] }>;
   getLibraryExamples: (library: Pick<LibraryItem, 'id' | 'name' | 'packageSpec'>) => Promise<{
     success: boolean;
     examples?: Array<{ name: string; path: string }>;
     error?: string;
   }>;
   setLibraryVersion: (id: string, version: string) => void;
-  installLibrary: (id: string, version?: string) => Promise<any>;
-  uninstallLibrary: (id: string) => Promise<any>;
+  loadLibraryVersions: (lib: Pick<LibraryItem, 'id' | 'name' | 'packageSpec'>) => Promise<void>;
+  installLibrary: (id: string, version?: string, item?: LibraryItem) => Promise<any>;
+  uninstallLibrary: (id: string, item?: LibraryItem) => Promise<any>;
   installZipLibrary: (zipFilePath?: string) => Promise<any>;
   installGitLibrary: (repoUrl: string, branch?: string) => Promise<any>;
 }
@@ -221,6 +233,10 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
     logs: ['[PlatformIO] Environment ready: esp32dev'],
   },
   libraries: DEFAULT_LIBRARIES,
+  onlineLibraries: [],
+  onlineSearching: false,
+  onlineSearchQuery: '',
+  onlineWarnings: [],
 
   setProjectPath: (projectPath: string, name?: string) => {
     const projectName = name || projectPath.split(/[/\\]/).pop() || 'Project';
@@ -567,7 +583,18 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
           },
         }));
       } else {
-        recordBuildFailure(res?.error || 'Build failed', 'Build Failed');
+        recordBuildFailure(
+          res?.error || 'Build failed',
+          res?.needsToolchainInstall ? 'Compiler Toolchain Missing' : 'Build Failed'
+        );
+        if (res?.needsToolchainInstall) {
+          if (res.toolchainStatus) {
+            useToolchainStore.setState({ toolchainStatus: res.toolchainStatus });
+          } else {
+            void useToolchainStore.getState().checkToolchain();
+          }
+          useAppStore.getState().setSetupModalOpen(true);
+        }
       }
     } catch (e: any) {
       recordBuildFailure(e.message || String(e), 'Build Error');
@@ -910,6 +937,44 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
     }
   },
 
+  searchOnlineLibraries: (() => {
+    let latestSearchSeq = 0;
+    return async (options = {}) => {
+      const ide = (window as any).ideBackend;
+      if (!ide?.library?.searchOnline) {
+        return { success: false, libraries: [] };
+      }
+      const seq = ++latestSearchSeq;
+      const queryText = String(options.query || '');
+      set({ onlineSearching: true, onlineWarnings: [] });
+      try {
+        const res = await ide.library.searchOnline(options);
+        if (seq !== latestSearchSeq) {
+          return { success: true, libraries: get().onlineLibraries, warnings: [] };
+        }
+        const libs = Array.isArray(res?.libraries) ? res.libraries : [];
+        const warnings = Array.isArray(res?.warnings) ? res.warnings : [];
+        set({
+          onlineLibraries: libs,
+          onlineSearchQuery: queryText,
+          onlineWarnings: warnings,
+        });
+        return { success: Boolean(res?.success), libraries: libs, warnings };
+      } catch (err: any) {
+        if (seq !== latestSearchSeq) {
+          return { success: false, libraries: get().onlineLibraries, warnings: [] };
+        }
+        const msg = err?.message || String(err);
+        set({ onlineWarnings: [msg] });
+        return { success: false, libraries: [], warnings: [msg] };
+      } finally {
+        if (seq === latestSearchSeq) {
+          set({ onlineSearching: false });
+        }
+      }
+    };
+  })(),
+
   getLibraryExamples: async (library) => {
     const ide = (window as any).ideBackend;
     if (ide?.library?.examples) {
@@ -923,22 +988,72 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
       libraries: state.libraries.map((lib) =>
         lib.id === id ? { ...lib, selectedVersion } : lib
       ),
+      onlineLibraries: state.onlineLibraries.map((lib) =>
+        lib.id === id ? { ...lib, selectedVersion } : lib
+      ),
     }));
   },
 
-  installLibrary: async (id: string, version?: string) => {
+  loadLibraryVersions: async (lib) => {
     const ide = (window as any).ideBackend;
-    const lib = get().libraries.find((l) => l.id === id);
+    if (!ide?.library?.versions) return;
+    try {
+      const res = await ide.library.versions({
+        packageSpec: lib.packageSpec,
+        name: lib.name,
+      });
+      if (!res?.success || !Array.isArray(res.versions) || res.versions.length === 0) return;
+      const mergeInto = (items: LibraryItem[]) =>
+        items.map((entry) => {
+          if (entry.id !== lib.id && entry.name.toLowerCase() !== lib.name.toLowerCase()) {
+            return entry;
+          }
+          const combined = Array.from(
+            new Set([...(entry.versions || []), ...res.versions, entry.installedVersion].filter(Boolean) as string[])
+          );
+          return {
+            ...entry,
+            versions: combined,
+            versionUrls: { ...(res.versionUrls || {}), ...(entry.versionUrls || {}) },
+          };
+        });
+      set((state) => ({
+        libraries: mergeInto(state.libraries),
+        onlineLibraries: mergeInto(state.onlineLibraries),
+      }));
+    } catch {}
+  },
+
+  installLibrary: async (id: string, version?: string, item?: LibraryItem) => {
+    const ide = (window as any).ideBackend;
+    const lib =
+      item ||
+      get().libraries.find((l) => l.id === id) ||
+      get().onlineLibraries.find((l) => l.id === id);
     const targetVersion = version || lib?.selectedVersion || lib?.version || '1.0.0';
+    const resolvedDownloadUrl =
+      (targetVersion && lib?.versionUrls?.[targetVersion]) || lib?.downloadUrl;
 
     if (ide && ide.library && ide.library.install) {
       const res = await ide.library.install({
         libId: id,
-        packageSpec: lib?.packageSpec || id,
+        name: lib?.name,
+        packageSpec: lib?.packageSpec || lib?.name || id,
         version: targetVersion,
+        downloadUrl: resolvedDownloadUrl,
+        versionUrls: lib?.versionUrls,
+        registrySource: lib?.registrySource,
+        installedPath: lib?.installedPath,
       });
 
       if (res && res.success) {
+        set((state) => ({
+          onlineLibraries: state.onlineLibraries.map((l) =>
+            l.id === id
+              ? { ...l, isInstalled: true, installedVersion: targetVersion, installedPath: res.installedPath }
+              : l
+          ),
+        }));
         await get().loadLibraries();
         await get().loadFileTree();
       }
@@ -954,18 +1069,29 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
     return { success: true };
   },
 
-  uninstallLibrary: async (id: string) => {
+  uninstallLibrary: async (id: string, item?: LibraryItem) => {
     const ide = (window as any).ideBackend;
-    const lib = get().libraries.find((l) => l.id === id);
+    const lib =
+      item ||
+      get().libraries.find((l) => l.id === id) ||
+      get().onlineLibraries.find((l) => l.id === id);
 
     if (ide && ide.library && ide.library.uninstall) {
       const res = await ide.library.uninstall({
         libId: id,
         packageSpec: lib?.packageSpec,
         name: lib?.name,
+        installedPath: lib?.installedPath,
       });
 
       if (res && res.success) {
+        set((state) => ({
+          onlineLibraries: state.onlineLibraries.map((l) =>
+            l.id === id || (lib && l.name.toLowerCase() === lib.name.toLowerCase())
+              ? { ...l, isInstalled: false, installedVersion: undefined, installedPath: undefined }
+              : l
+          ),
+        }));
         await get().loadLibraries();
         await get().loadFileTree();
       }

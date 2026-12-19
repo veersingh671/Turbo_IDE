@@ -7,6 +7,9 @@ const test = require('node:test');
 const LibraryService = require('./libraryService.cjs');
 const serialService = require('./serialService.cjs');
 const TurboEngine = require('./turboEngine.cjs');
+const GithubCliService = require('./githubCliService.cjs');
+const ToolchainService = require('./toolchainService.cjs');
+const UsbDriverService = require('./usbDriverService.cjs');
 
 const createTempDir = () => fs.mkdtempSync(path.join(os.tmpdir(), 'turbo-beta-test-'));
 
@@ -219,4 +222,398 @@ test('TurboEngine._hasStandardEsp32Ini treats board_build overrides and build_ty
     'utf8'
   );
   assert.equal(engine._hasStandardEsp32Ini(), false);
+});
+
+test('GithubCliService detects missing vs installed gh CLI and selects release assets', () => {
+  const missing = GithubCliService.findGhExecutable({
+    platform: 'win32',
+    env: { PATH: 'C:\\Windows\\System32', LOCALAPPDATA: 'C:\\Users\\demo\\AppData\\Local' },
+    existsSync: () => false,
+  });
+  assert.equal(missing, null);
+
+  const localBinGh = path.join('C:\\Users\\demo\\AppData\\Local', 'GitHubCLI', 'bin', 'gh.exe');
+  const fromLocalAppData = GithubCliService.findGhExecutable({
+    platform: 'win32',
+    env: { PATH: 'C:\\Windows\\System32', LOCALAPPDATA: 'C:\\Users\\demo\\AppData\\Local' },
+    existsSync: (candidate) => candidate === localBinGh,
+  });
+  assert.equal(fromLocalAppData, localBinGh);
+
+  const pathGh = path.join('D:\\CustomTools\\bin', 'gh.exe');
+  const fromPath = GithubCliService.findGhExecutable({
+    platform: 'win32',
+    env: { PATH: `C:\\Windows\\System32${path.delimiter}D:\\CustomTools\\bin` },
+    existsSync: (candidate) => candidate === pathGh,
+  });
+  assert.equal(fromPath, pathGh);
+
+  const asset = GithubCliService.selectGhReleaseAsset(
+    {
+      assets: [
+        { name: 'gh_2.65.0_linux_amd64.tar.gz', browser_download_url: 'https://example.com/linux.tar.gz' },
+        { name: 'gh_2.65.0_windows_amd64.zip', browser_download_url: 'https://example.com/win64.zip' },
+        { name: 'gh_2.65.0_windows_arm64.zip', browser_download_url: 'https://example.com/arm64.zip' },
+      ],
+    },
+    'x64'
+  );
+  assert.equal(asset?.name, 'gh_2.65.0_windows_amd64.zip');
+});
+
+test('ToolchainService reports missing vs ready PlatformIO, pyserial, and compiler binaries', (t) => {
+  const fakeHome = createTempDir();
+  t.after(() => fs.rmSync(fakeHome, { recursive: true, force: true }));
+
+  const emptyEnv = {
+    USERPROFILE: fakeHome,
+    HOME: fakeHome,
+    PATH: '',
+  };
+  const missingStatus = ToolchainService.getToolchainStatus({
+    platform: 'win32',
+    environment: 'esp32dev',
+    env: emptyEnv,
+  });
+  assert.equal(missingStatus.ready, false);
+  assert.equal(missingStatus.pioInstalled, false);
+  assert.equal(missingStatus.compilerInstalled, false);
+  assert.equal(missingStatus.targetPlatform, 'espressif32');
+
+  const pioHome = path.join(fakeHome, '.platformio');
+  const pioExe = path.join(pioHome, 'penv', 'Scripts', 'pio.exe');
+  const pyExe = path.join(pioHome, 'penv', 'Scripts', 'python.exe');
+  const pyserialInit = path.join(pioHome, 'penv', 'Lib', 'site-packages', 'serial', '__init__.py');
+  const espPlatDir = path.join(pioHome, 'platforms', 'espressif32');
+  const gxxExe = path.join(pioHome, 'packages', 'toolchain-xtensa-esp-elf', 'bin', 'xtensa-esp32-elf-g++.exe');
+
+  for (const file of [pioExe, pyExe, pyserialInit, gxxExe]) {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, '');
+  }
+  fs.mkdirSync(espPlatDir, { recursive: true });
+
+  const readyStatus = ToolchainService.getToolchainStatus({
+    platform: 'win32',
+    environment: 'esp32dev',
+    env: emptyEnv,
+  });
+  assert.equal(readyStatus.ready, true);
+  assert.equal(readyStatus.pioInstalled, true);
+  assert.equal(readyStatus.pythonInstalled, true);
+  assert.equal(readyStatus.pyserialInstalled, true);
+  assert.equal(readyStatus.platformInstalled, true);
+  assert.equal(readyStatus.compilerInstalled, true);
+  assert.equal(readyStatus.compilerPath, gxxExe);
+});
+
+test('UsbDriverService identifies healthy USB serial devices and detects missing ESP32 drivers', () => {
+  const summary = UsbDriverService.summarizeUsbHardware([
+    {
+      Name: 'Silicon Labs CP210x USB to UART Bridge (COM5)',
+      DeviceID: 'USB\\VID_10C4&PID_EA60\\0001',
+      Status: 'OK',
+      ConfigManagerErrorCode: 0,
+      HardwareID: ['USB\\VID_10C4&PID_EA60'],
+    },
+    {
+      Name: 'USB2.0-Serial',
+      DeviceID: 'USB\\VID_1A86&PID_7523\\6&1234',
+      Status: 'Error',
+      ConfigManagerErrorCode: 28,
+      HardwareID: ['USB\\VID_1A86&PID_7523'],
+    },
+    {
+      Name: 'USB Root Hub',
+      DeviceID: 'USB\\ROOT_HUB30\\4&123',
+      Status: 'OK',
+      ConfigManagerErrorCode: 0,
+      HardwareID: ['USB\\ROOT_HUB30'],
+    },
+  ]);
+
+  assert.equal(summary.devices.length, 2);
+  assert.equal(summary.devices[0].comPort, 'COM5');
+  assert.equal(summary.devices[0].needsDriver, false);
+  assert.equal(summary.missingDrivers.length, 1);
+  assert.equal(summary.missingDrivers[0].driverId, 'wch-ch34x');
+  assert.equal(summary.missingDrivers[0].errorCode, 28);
+});
+
+test('LibraryService normalizes Arduino & PlatformIO online registry feeds and library.json manifests', (t) => {
+  const arduinoGrouped = LibraryService.groupArduinoIndexEntries([
+    {
+      name: 'AsyncMqttClient',
+      version: '0.8.2',
+      author: 'Marvin Roger <dev@example.com>',
+      sentence: 'Legacy release',
+      url: 'https://downloads.arduino.cc/libraries/AsyncMqttClient-0.8.2.zip',
+      category: 'Communication',
+    },
+    {
+      name: 'AsyncMqttClient',
+      version: '0.9.0',
+      author: 'Marvin Roger',
+      sentence: 'Async MQTT client for ESP32',
+      website: 'https://github.com/marvinroger/async-mqtt-client',
+      url: 'https://downloads.arduino.cc/libraries/AsyncMqttClient-0.9.0.zip',
+      category: 'Communication',
+    },
+  ]);
+
+  assert.equal(arduinoGrouped.length, 1);
+  assert.equal(arduinoGrouped[0].version, '0.9.0');
+  assert.deepEqual(arduinoGrouped[0].versions, ['0.9.0', '0.8.2']);
+  assert.equal(
+    arduinoGrouped[0].versionUrls['0.8.2'],
+    'https://downloads.arduino.cc/libraries/AsyncMqttClient-0.8.2.zip'
+  );
+  assert.equal(arduinoGrouped[0].registrySource, 'arduino_registry');
+
+  const pioParsed = LibraryService.parsePlatformIOSearchResponse({
+    items: [
+      {
+        name: 'mqtt-sn',
+        owner: { username: 'ajlennon' },
+        description: 'MQTT-SN client',
+        stars_count: 10,
+        headers: ['mqtt-sn.h'],
+        version: {
+          name: '0.11.7',
+          files: [{ download_url: 'https://dl.registry.platformio.org/download/ajlennon/library/mqtt-sn/0.11.7/mqtt-sn-0.11.7.tar.gz' }],
+        },
+      },
+    ],
+  });
+  assert.equal(pioParsed.length, 1);
+  assert.equal(pioParsed[0].packageSpec, 'ajlennon/mqtt-sn');
+  assert.equal(pioParsed[0].registrySource, 'platformio_registry');
+  assert.match(pioParsed[0].downloadUrl, /mqtt-sn-0\.11\.7\.tar\.gz$/);
+
+  const projectDir = createTempDir();
+  t.after(() => fs.rmSync(projectDir, { recursive: true, force: true }));
+  const libDir = path.join(projectDir, 'lib', 'CustomSensor');
+  fs.mkdirSync(libDir, { recursive: true });
+  fs.writeFileSync(
+    path.join(libDir, 'library.json'),
+    JSON.stringify({
+      name: 'CustomSensor',
+      version: '2.3.1',
+      description: 'Reads I2C sensor frames',
+      authors: [{ name: 'Embedded Team' }],
+    }),
+    'utf8'
+  );
+  const libs = LibraryService.getLibraries(projectDir);
+  const localItem = libs.find((l) => l.name === 'CustomSensor');
+  assert.ok(localItem);
+  assert.equal(localItem.version, '2.3.1');
+  assert.equal(localItem.author, 'Embedded Team');
+});
+
+test('LibraryService.searchArduinoRegistry matches multi-word and compressed queries', async () => {
+  LibraryService._arduinoOnlineCache = {
+    timestamp: Date.now(),
+    libraries: LibraryService.groupArduinoIndexEntries([
+      {
+        name: 'Adafruit BME280 Library',
+        version: '2.2.4',
+        author: 'Adafruit',
+        sentence: 'Arduino library for BME280 humidity, temperature and pressure sensor',
+        url: 'https://downloads.arduino.cc/libraries/Adafruit_BME280_Library-2.2.4.zip',
+        category: 'Sensors',
+      },
+      {
+        name: 'WiFiManager',
+        version: '2.0.17',
+        author: 'tzapu',
+        sentence: 'ESP8266/ESP32 WiFi Connection manager with fallback web config portal',
+        url: 'https://downloads.arduino.cc/libraries/WiFiManager-2.0.17.zip',
+        category: 'Communication',
+      },
+    ]),
+  };
+
+  try {
+    const multiWord = await LibraryService.searchArduinoRegistry({ query: 'bme 280' });
+    assert.equal(multiWord[0]?.name, 'Adafruit BME280 Library');
+
+    const spaced = await LibraryService.searchArduinoRegistry({ query: 'wifi manager' });
+    assert.equal(spaced[0]?.name, 'WiFiManager');
+  } finally {
+    LibraryService._arduinoOnlineCache = null;
+  }
+});
+
+test('LibraryService.uninstall cleans single-line and multi-line lib_deps, lib/, and .pio/libdeps/', (t) => {
+  const projectDir = createTempDir();
+  t.after(() => fs.rmSync(projectDir, { recursive: true, force: true }));
+
+  const iniPath = path.join(projectDir, 'platformio.ini');
+  fs.writeFileSync(
+    iniPath,
+    [
+      '[env:esp32dev]',
+      'platform = espressif32',
+      'board = esp32dev',
+      'lib_deps = Adafruit NeoPixel @ ^1.12.0, bblanchon/ArduinoJson @ ^6.21.4',
+      '',
+    ].join('\n'),
+    'utf8'
+  );
+
+  const localLib = path.join(projectDir, 'lib', 'Adafruit_NeoPixel');
+  const pioDep = path.join(projectDir, '.pio', 'libdeps', 'esp32dev', 'Adafruit NeoPixel');
+  fs.mkdirSync(localLib, { recursive: true });
+  fs.mkdirSync(pioDep, { recursive: true });
+  fs.writeFileSync(path.join(localLib, 'library.properties'), 'name=Adafruit NeoPixel\nversion=1.12.0\n', 'utf8');
+
+  const res = LibraryService.uninstall({
+    projectDir,
+    libId: 'local_adafruit_neopixel',
+    packageSpec: 'Adafruit_NeoPixel',
+    name: 'Adafruit NeoPixel',
+    installedPath: localLib,
+  });
+
+  assert.equal(res.success, true);
+  assert.equal(fs.existsSync(localLib), false);
+  assert.equal(fs.existsSync(pioDep), false);
+  const updatedIni = fs.readFileSync(iniPath, 'utf8');
+  assert.doesNotMatch(updatedIni, /Adafruit NeoPixel/);
+  assert.match(updatedIni, /bblanchon\/ArduinoJson @ \^6\.21\.4/);
+
+  // Removing the last remaining dependency cleans the empty lib_deps header too
+  const res2 = LibraryService.uninstall({
+    projectDir,
+    libId: 'arduinojson',
+    packageSpec: 'bblanchon/ArduinoJson',
+    name: 'ArduinoJson',
+  });
+  assert.equal(res2.success, true);
+  assert.doesNotMatch(fs.readFileSync(iniPath, 'utf8'), /lib_deps/);
+});
+
+test('LibraryService.getLibraries preserves previous versions for locally installed libraries', (t) => {
+  const projectDir = createTempDir();
+  t.after(() => {
+    LibraryService._arduinoOnlineCache = null;
+    fs.rmSync(projectDir, { recursive: true, force: true });
+  });
+
+  LibraryService._arduinoOnlineCache = {
+    timestamp: Date.now(),
+    libraries: LibraryService.groupArduinoIndexEntries([
+      {
+        name: 'WiFiManager',
+        version: '2.0.17',
+        author: 'tzapu',
+        sentence: 'ESP32 WiFi config portal',
+        url: 'https://downloads.arduino.cc/libraries/WiFiManager-2.0.17.zip',
+      },
+      {
+        name: 'WiFiManager',
+        version: '2.0.16-rc.2',
+        author: 'tzapu',
+        sentence: 'ESP32 WiFi config portal',
+        url: 'https://downloads.arduino.cc/libraries/WiFiManager-2.0.16-rc.2.zip',
+      },
+    ]),
+  };
+
+  const libDir = path.join(projectDir, 'lib', 'WiFiManager');
+  fs.mkdirSync(libDir, { recursive: true });
+  fs.writeFileSync(path.join(libDir, 'library.properties'), 'name=WiFiManager\nversion=2.0.17\n', 'utf8');
+
+  const libs = LibraryService.getLibraries(projectDir);
+  const wifiMgr = libs.find((l) => l.name === 'WiFiManager');
+  assert.ok(wifiMgr);
+  assert.equal(wifiMgr.isInstalled, true);
+  assert.equal(wifiMgr.installedPath, libDir);
+  assert.ok(wifiMgr.versions.includes('2.0.17'));
+  assert.ok(wifiMgr.versions.includes('2.0.16-rc.2'));
+  assert.equal(
+    wifiMgr.versionUrls['2.0.16-rc.2'],
+    'https://downloads.arduino.cc/libraries/WiFiManager-2.0.16-rc.2.zip'
+  );
+});
+
+test('LibraryService.resolveManagedLibDir creates libraries folder beside packaged exe or falls back to workspace root', (t) => {
+  const fakeExeDir = createTempDir();
+  const fakeWorkspaceRoot = createTempDir();
+  t.after(() => {
+    fs.rmSync(fakeExeDir, { recursive: true, force: true });
+    fs.rmSync(fakeWorkspaceRoot, { recursive: true, force: true });
+  });
+
+  const packagedDir = LibraryService.resolveManagedLibDir({
+    exePath: path.join(fakeExeDir, 'Turbo IDE.exe'),
+    isPackaged: true,
+    workspaceRoot: fakeWorkspaceRoot,
+  });
+  assert.equal(packagedDir, path.join(fakeExeDir, 'libraries'));
+  assert.equal(fs.existsSync(packagedDir), true);
+
+  const devDir = LibraryService.resolveManagedLibDir({
+    exePath: path.join(fakeExeDir, 'electron.exe'),
+    isPackaged: false,
+    workspaceRoot: fakeWorkspaceRoot,
+  });
+  assert.equal(devDir, path.join(fakeWorkspaceRoot, 'libraries'));
+  assert.equal(fs.existsSync(devDir), true);
+});
+
+test('LibraryService manages shared libraries (scan + uninstall) without an active projectDir', (t) => {
+  const managedLibDir = createTempDir();
+  t.after(() => fs.rmSync(managedLibDir, { recursive: true, force: true }));
+
+  const sharedLib = path.join(managedLibDir, 'FastLED');
+  fs.mkdirSync(path.join(sharedLib, 'src'), { recursive: true });
+  fs.writeFileSync(
+    path.join(sharedLib, 'library.properties'),
+    'name=FastLED\nversion=3.7.0\nauthor=Daniel Garcia\nsentence=Multi-platform LED control\n',
+    'utf8'
+  );
+
+  const libs = LibraryService.getLibraries('', { managedLibDir });
+  const fastLed = libs.find((l) => l.name === 'FastLED');
+  assert.ok(fastLed);
+  assert.equal(fastLed.isInstalled, true);
+  assert.equal(fastLed.installSource, 'turbo_lib');
+  assert.equal(fastLed.installedPath, sharedLib);
+
+  const res = LibraryService.uninstall({
+    projectDir: '',
+    managedLibDir,
+    libId: fastLed.id,
+    packageSpec: fastLed.packageSpec,
+    name: fastLed.name,
+    installedPath: fastLed.installedPath,
+  });
+  assert.equal(res.success, true);
+  assert.equal(fs.existsSync(sharedLib), false);
+});
+
+test('LibraryService.uninstall deletes user-owned external Arduino library folder safely without workspace mismatch error', (t) => {
+  const fakeHome = createTempDir();
+  const prevHome = process.env.USERPROFILE;
+  process.env.USERPROFILE = fakeHome;
+  t.after(() => {
+    process.env.USERPROFILE = prevHome;
+    fs.rmSync(fakeHome, { recursive: true, force: true });
+  });
+
+  const externalLib = path.join(fakeHome, 'Documents', 'Arduino', 'libraries', 'OldSensorLib');
+  fs.mkdirSync(externalLib, { recursive: true });
+  fs.writeFileSync(path.join(externalLib, 'library.properties'), 'name=OldSensorLib\nversion=1.0.2\n', 'utf8');
+
+  const res = LibraryService.uninstall({
+    projectDir: '',
+    libId: 'arduino_OldSensorLib',
+    packageSpec: 'OldSensorLib',
+    name: 'OldSensorLib',
+    installedPath: externalLib,
+  });
+  assert.equal(res.success, true);
+  assert.equal(fs.existsSync(externalLib), false);
 });

@@ -61,6 +61,12 @@
     ],
     "asar": true,
     "npmRebuild": false,
+    "extraFiles": [
+      {
+        "from": "build/libraries",
+        "to": "libraries"
+      }
+    ],
     "asarUnpack": [
       "electron/serialWorker.py",
       "node_modules/node-pty/**/*"

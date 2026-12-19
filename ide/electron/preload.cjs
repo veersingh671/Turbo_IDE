@@ -84,6 +84,10 @@ contextBridge.exposeInMainWorld('ideBackend', {
   },
   library: {
     list: () => ipcRenderer.invoke('library:list'),
+    getFolder: () => ipcRenderer.invoke('library:getFolder'),
+    openFolder: () => ipcRenderer.invoke('library:openFolder'),
+    versions: (params) => ipcRenderer.invoke('library:versions', params || {}),
+    searchOnline: (params) => ipcRenderer.invoke('library:searchOnline', params || {}),
     examples: (params) => ipcRenderer.invoke('library:examples', params),
     install: (params) => ipcRenderer.invoke('library:install', params),
     uninstall: (params) => ipcRenderer.invoke('library:uninstall', params),
@@ -100,12 +104,18 @@ contextBridge.exposeInMainWorld('ideBackend', {
   github: {
     status: () => ipcRenderer.invoke('github:status'),
     login: () => ipcRenderer.invoke('github:login'),
+    installCli: () => ipcRenderer.invoke('github:installCli'),
     logout: () => ipcRenderer.invoke('github:logout'),
     syncSettings: (settings) => ipcRenderer.invoke('github:syncSettings', settings),
     onLoginProgress: (callback) => {
       const listener = (event, text) => callback(text);
       ipcRenderer.on('github:login-progress', listener);
       return () => ipcRenderer.removeListener('github:login-progress', listener);
+    },
+    onInstallProgress: (callback) => {
+      const listener = (event, text) => callback(text);
+      ipcRenderer.on('github:install-progress', listener);
+      return () => ipcRenderer.removeListener('github:install-progress', listener);
     },
   },
 
@@ -167,6 +177,26 @@ contextBridge.exposeInMainWorld('ideBackend', {
       const listener = (event, entry) => callback(entry);
       ipcRenderer.on('debug:log', listener);
       return () => ipcRenderer.removeListener('debug:log', listener);
+    },
+  },
+
+  toolchain: {
+    status: (environment) => ipcRenderer.invoke('toolchain:status', { environment }),
+    install: (options) => ipcRenderer.invoke('toolchain:install', options || {}),
+    onProgress: (callback) => {
+      const listener = (event, text) => callback(text);
+      ipcRenderer.on('toolchain:setup-progress', listener);
+      return () => ipcRenderer.removeListener('toolchain:setup-progress', listener);
+    },
+  },
+
+  usbDriver: {
+    scan: () => ipcRenderer.invoke('usbDriver:scan'),
+    install: (driverId) => ipcRenderer.invoke('usbDriver:install', { driverId }),
+    onProgress: (callback) => {
+      const listener = (event, text) => callback(text);
+      ipcRenderer.on('usbDriver:install-progress', listener);
+      return () => ipcRenderer.removeListener('usbDriver:install-progress', listener);
     },
   },
 });

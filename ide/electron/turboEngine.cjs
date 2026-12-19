@@ -2,6 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { spawn, execFileSync } = require('child_process');
+const LibraryService = require('./libraryService.cjs');
 
 class TurboEngine {
   static _readArduinoFrameworkTag(pioPackages) {
@@ -45,10 +46,17 @@ class TurboEngine {
     };
   }
 
-  constructor(projectDir, env = 'esp32dev') {
+  constructor(projectDir, env = 'esp32dev', options = {}) {
     this.projectDir = projectDir;
     this.env = env || 'esp32dev';
     this.userProfile = process.env.USERPROFILE || process.env.HOME || '';
+    this.managedLibDir =
+      options?.managedLibDir ||
+      LibraryService.resolveManagedLibDir({
+        exePath: process.execPath,
+        isPackaged: Boolean(__dirname.includes('app.asar')),
+        userProfile: this.userProfile,
+      });
     this.pioPackages = path.join(this.userProfile, '.platformio', 'packages');
     this.cacheProfile = TurboEngine._readArduinoFrameworkTag(this.pioPackages);
     this.globalCacheDir = path.join(this.userProfile, '.platformio', 'turbo_cache', `${this.env}__${this.cacheProfile}`);
@@ -323,19 +331,35 @@ class TurboEngine {
     ];
 
     const projectLibDir = path.join(this.projectDir, 'lib');
-    if (fs.existsSync(projectLibDir)) {
-      allIncludeDirs.push(projectLibDir);
+    const localLibNames = new Set();
+    const managedLibCompileDirs = [];
+    const appendLibTree = (rootDir, { trackManaged = false } = {}) => {
+      if (!rootDir || !fs.existsSync(rootDir)) return;
+      allIncludeDirs.push(rootDir);
       try {
-        const libEntries = fs.readdirSync(projectLibDir, { withFileTypes: true });
+        const libEntries = fs.readdirSync(rootDir, { withFileTypes: true });
         for (const entry of libEntries) {
-          if (entry.isDirectory()) {
-            const subDir = path.join(projectLibDir, entry.name);
-            allIncludeDirs.push(subDir);
-            const srcSubDir = path.join(subDir, 'src');
-            if (fs.existsSync(srcSubDir)) allIncludeDirs.push(srcSubDir);
+          if (!entry.isDirectory()) continue;
+          const normName = entry.name.toLowerCase();
+          if (trackManaged && localLibNames.has(normName)) continue;
+          if (!trackManaged) localLibNames.add(normName);
+
+          const subDir = path.join(rootDir, entry.name);
+          allIncludeDirs.push(subDir);
+          const srcSubDir = path.join(subDir, 'src');
+          const hasSrc = fs.existsSync(srcSubDir);
+          if (hasSrc) allIncludeDirs.push(srcSubDir);
+
+          if (trackManaged) {
+            managedLibCompileDirs.push(hasSrc ? srcSubDir : subDir);
           }
         }
       } catch {}
+    };
+
+    appendLibTree(projectLibDir);
+    if (this.managedLibDir && path.resolve(this.managedLibDir) !== path.resolve(projectLibDir)) {
+      appendLibTree(this.managedLibDir, { trackManaged: true });
     }
 
     const includesRsp = allIncludeDirs.map(p => `-I"${this.escapePath(p)}"`).join(' ');
@@ -426,14 +450,15 @@ class TurboEngine {
       scanFileIncludes(filePath);
     }
 
-    // Resolve compatlib directories recursively for transitive framework includes
+    // Resolve compatlib & shared IDE library directories recursively for transitive includes
+    const candidateLibDirs = [...managedLibCompileDirs, ...(meta.includes.compatlib || [])];
     let foundNew = true;
     let hops = 0;
     while (foundNew && hops < 6) {
       foundNew = false;
       hops += 1;
       for (const header of Array.from(allHeadersScanned)) {
-        for (const libDir of (meta.includes.compatlib || [])) {
+        for (const libDir of candidateLibDirs) {
           if (fs.existsSync(path.join(libDir, header))) {
             if (!usedLibDirs.has(libDir)) {
               usedLibDirs.add(libDir);

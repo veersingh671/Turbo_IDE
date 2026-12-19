@@ -1,13 +1,17 @@
 import React from 'react';
-import { RefreshCw, CheckCircle2 } from 'lucide-react';
+import { RefreshCw, CheckCircle2, AlertTriangle, Download } from 'lucide-react';
 import { useDeviceStore } from '../../stores/deviceStore';
 import { useProjectStore } from '../../stores/projectStore';
+import { useAppStore } from '../../stores/appStore';
+import { useToolchainStore } from '../../stores/toolchainStore';
 import { notificationService } from '../../services/notificationService';
 import { SidebarViewHeader } from '../common/SidebarViewHeader';
 
 export const DeviceView: React.FC = () => {
   const { availablePorts, connection, isConnecting, scanPorts, connect } = useDeviceStore();
   const { boardConfig, selectPortWithBoardRestore } = useProjectStore();
+  const setSetupModalOpen = useAppStore((s) => s.setSetupModalOpen);
+  const { missingDrivers, installingDriverId, scanUsbHardware, installUsbDriver } = useToolchainStore();
 
   const handleSelectPort = async (port: string) => {
     if (isConnecting) return;
@@ -34,8 +38,8 @@ export const DeviceView: React.FC = () => {
           <button
             type="button"
             className="sidebar-icon-action"
-            onClick={() => scanPorts()}
-            title="Rescan Serial Ports"
+            onClick={() => void Promise.all([scanPorts(), scanUsbHardware()])}
+            title="Rescan Serial Ports & USB Hardware"
           >
             <RefreshCw size={13} />
           </button>
@@ -43,6 +47,77 @@ export const DeviceView: React.FC = () => {
       />
 
       <div className="sidebar-panel-scroll" style={{ padding: '12px', gap: '12px' }}>
+      {missingDrivers.length > 0 && (
+        <div
+          style={{
+            padding: '10px',
+            borderRadius: 'var(--radius-small)',
+            border: '1px solid color-mix(in srgb, var(--warning) 45%, transparent)',
+            backgroundColor: 'color-mix(in srgb, var(--warning) 10%, var(--bg-main))',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '6px',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', fontWeight: 600, color: 'var(--text-primary)' }}>
+            <AlertTriangle size={14} color="var(--warning)" />
+            <span>USB Board Driver Needed</span>
+          </div>
+          {missingDrivers.map((drv) => (
+            <div key={`${drv.driverId}-${drv.instanceId}`} style={{ display: 'flex', flexDirection: 'column', gap: '5px', fontSize: '11px', color: 'var(--text-secondary)' }}>
+              <span>
+                <strong>{drv.chipFamily}</strong> ({drv.hardwareId}) detected without a COM port driver.
+              </span>
+              <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  disabled={Boolean(installingDriverId)}
+                  onClick={async () => {
+                    const res = await installUsbDriver(drv.driverId);
+                    if (res.success) {
+                      notificationService.success(`${drv.driverName} installed!`);
+                      await scanPorts();
+                    } else {
+                      setSetupModalOpen(true);
+                      notificationService.error(res.error || 'Could not install driver');
+                    }
+                  }}
+                  style={{
+                    height: '25px',
+                    padding: '0 8px',
+                    borderRadius: '4px',
+                    backgroundColor: 'var(--accent-primary)',
+                    color: '#fff',
+                    fontSize: '11px',
+                    fontWeight: 600,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '4px',
+                  }}
+                >
+                  <Download size={11} />
+                  {installingDriverId === drv.driverId ? 'Installing...' : 'Install Driver'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSetupModalOpen(true)}
+                  style={{
+                    height: '25px',
+                    padding: '0 8px',
+                    borderRadius: '4px',
+                    border: '1px solid var(--border-primary)',
+                    backgroundColor: 'var(--bg-sidebar)',
+                    color: 'var(--text-secondary)',
+                    fontSize: '11px',
+                  }}
+                >
+                  Setup
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
       <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
         {availablePorts.map((p) => {
           const isTarget = boardConfig.port === p.port;

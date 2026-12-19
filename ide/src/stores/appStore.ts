@@ -14,6 +14,7 @@ interface AppStore {
   settingsModalOpen: boolean;
   inoConverterModalOpen: boolean;
   configureUploadModalOpen: boolean;
+  setupModalOpen: boolean;
   inoConverterInitialPath?: string;
   setActiveView: (view: ActivityView) => void;
   toggleSidebar: () => void;
@@ -29,6 +30,7 @@ interface AppStore {
   setSettingsModalOpen: (open: boolean) => void;
   setInoConverterModalOpen: (open: boolean, initialPath?: string) => void;
   setConfigureUploadModalOpen: (open: boolean) => void;
+  setSetupModalOpen: (open: boolean) => void;
 }
 
 export const useAppStore = create<AppStore>((set) => ({
@@ -44,6 +46,7 @@ export const useAppStore = create<AppStore>((set) => ({
   settingsModalOpen: false,
   inoConverterModalOpen: false,
   configureUploadModalOpen: false,
+  setupModalOpen: false,
   inoConverterInitialPath: undefined,
 
   setActiveView: (view) =>
@@ -81,4 +84,5 @@ export const useAppStore = create<AppStore>((set) => ({
   setInoConverterModalOpen: (open, initialPath) =>
     set({ inoConverterModalOpen: open, inoConverterInitialPath: initialPath }),
   setConfigureUploadModalOpen: (open) => set({ configureUploadModalOpen: open }),
+  setSetupModalOpen: (open) => set({ setupModalOpen: open }),
 }));

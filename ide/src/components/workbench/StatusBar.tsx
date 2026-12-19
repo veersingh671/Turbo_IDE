@@ -8,6 +8,7 @@ import {
   Radio,
   FileCode,
   Bug,
+  Wrench,
 } from 'lucide-react';
 import { useEditorStore } from '../../stores/editorStore';
 import { useProjectStore } from '../../stores/projectStore';
@@ -17,6 +18,7 @@ import { useAppStore } from '../../stores/appStore';
 import { useGitStore } from '../../stores/gitStore';
 import { useDebugStore } from '../../stores/debugStore';
 import { useSettingsStore } from '../../stores/settingsStore';
+import { useToolchainStore } from '../../stores/toolchainStore';
 
 export const StatusBar: React.FC = () => {
   const cursorPosition = useEditorStore((s) => s.cursorPosition);
@@ -30,6 +32,9 @@ export const StatusBar: React.FC = () => {
   const setActiveView = useAppStore((s) => s.setActiveView);
   const setSidebarVisible = useAppStore((s) => s.setSidebarVisible);
   const setBottomPanelVisible = useAppStore((s) => s.setBottomPanelVisible);
+  const setSetupModalOpen = useAppStore((s) => s.setSetupModalOpen);
+  const toolchainStatus = useToolchainStore((s) => s.toolchainStatus);
+  const missingDrivers = useToolchainStore((s) => s.missingDrivers);
   const branch = useGitStore((s) => s.branch);
   const ahead = useGitStore((s) => s.ahead);
   const behind = useGitStore((s) => s.behind);
@@ -140,6 +145,20 @@ export const StatusBar: React.FC = () => {
               {debugStatus === 'paused' && activeLocation
                 ? `Paused (${activeLocation.file.split('/').pop()}:${activeLocation.line})`
                 : `Debug: ${debugStatus.toUpperCase()}`}
+            </span>
+          </button>
+        )}
+
+        {(missingDrivers.length > 0 || (toolchainStatus && !toolchainStatus.ready)) && (
+          <button
+            type="button"
+            className="statusbar-pill is-warning"
+            onClick={() => setSetupModalOpen(true)}
+            title="Missing compiler toolchain or USB board driver — click to configure"
+          >
+            <Wrench size={12.5} style={{ color: 'var(--warning)' }} />
+            <span>
+              {missingDrivers.length > 0 ? 'Driver Missing' : 'Setup Toolchain'}
             </span>
           </button>
         )}

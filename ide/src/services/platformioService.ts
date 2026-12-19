@@ -105,6 +105,8 @@ export interface IDEBackend {
   github?: {
     status(): Promise<{
       success: boolean;
+      ghInstalled?: boolean;
+      ghPath?: string | null;
       connected: boolean;
       account: null | {
         login: string;
@@ -115,10 +117,19 @@ export interface IDEBackend {
         followers?: number;
       };
     }>;
-    login(): Promise<{ success: boolean; output?: string; error?: string }>;
+    login(): Promise<{ success: boolean; needsGhInstall?: boolean; output?: string; error?: string }>;
+    installCli(): Promise<{
+      success: boolean;
+      alreadyInstalled?: boolean;
+      method?: string;
+      ghPath?: string;
+      version?: string;
+      error?: string;
+    }>;
     logout(): Promise<{ success: boolean; output?: string; error?: string }>;
     syncSettings(settings: Record<string, unknown>): Promise<{ success: boolean; gistId?: string; error?: string }>;
     onLoginProgress?(callback: (text: string) => void): () => void;
+    onInstallProgress?(callback: (text: string) => void): () => void;
   };
   git?: IDEBackendGit;
   terminal?: IDEBackendTerminal;
@@ -131,6 +142,73 @@ export interface IDEBackend {
     sendCommand(command: string): Promise<{ success: boolean; error?: string }>;
     onEvent(callback: (event: DebugBackendEvent) => void): () => void;
     onLog(callback: (entry: { kind: string; text: string }) => void): () => void;
+  };
+  toolchain?: {
+    status(environment?: string): Promise<{
+      ready: boolean;
+      pioInstalled: boolean;
+      pioPath: string | null;
+      pythonInstalled: boolean;
+      pythonPath: string | null;
+      pyserialInstalled: boolean;
+      targetPlatform: string;
+      platformInstalled: boolean;
+      compilerInstalled: boolean;
+      compilerPath: string | null;
+    }>;
+    install(options?: { environment?: string; platform?: string }): Promise<{
+      success: boolean;
+      error?: string;
+      status?: any;
+    }>;
+    onProgress?(callback: (text: string) => void): () => void;
+  };
+  usbDriver?: {
+    scan(): Promise<{
+      success: boolean;
+      supported: boolean;
+      devices: Array<{
+        name: string;
+        vid: string;
+        pid: string;
+        hardwareId: string;
+        instanceId: string;
+        comPort: string | null;
+        errorCode: number;
+        status: string;
+        driverId: string;
+        driverName: string;
+        chipFamily: string;
+        suggestedBoard: string;
+        manualUrl?: string;
+        needsDriver: boolean;
+      }>;
+      missingDrivers: Array<{
+        name: string;
+        vid: string;
+        pid: string;
+        hardwareId: string;
+        instanceId: string;
+        comPort: string | null;
+        errorCode: number;
+        status: string;
+        driverId: string;
+        driverName: string;
+        chipFamily: string;
+        suggestedBoard: string;
+        manualUrl?: string;
+        needsDriver: boolean;
+      }>;
+      error?: string;
+    }>;
+    install(driverId: string): Promise<{
+      success: boolean;
+      method?: string;
+      manualUrl?: string;
+      error?: string;
+      scan?: any;
+    }>;
+    onProgress?(callback: (text: string) => void): () => void;
   };
   fs?: {
     readTree(customPath?: string): Promise<any>;

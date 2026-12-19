@@ -7,6 +7,8 @@ import { useEditorStore } from '../stores/editorStore';
 import { useDeviceStore } from '../stores/deviceStore';
 import { usePanelStore } from '../stores/panelStore';
 import { useSettingsStore } from '../stores/settingsStore';
+import { useAppStore } from '../stores/appStore';
+import { useToolchainStore } from '../stores/toolchainStore';
 import { platformioService } from '../services/platformioService';
 import { notificationService } from '../services/notificationService';
 import { StartupScreen } from '../components/startup/StartupScreen';
@@ -64,7 +66,28 @@ export const App: React.FC = () => {
     const syncPromise = useProjectStore.getState().syncWorkspaceFromBackend();
     const minPaint = new Promise((resolve) => window.setTimeout(resolve, 900));
     Promise.allSettled([syncPromise, minPaint]).then(() => {
-      if (!cancelled) setIsStarting(false);
+      if (cancelled) return;
+      setIsStarting(false);
+
+      const toolchain = useToolchainStore.getState();
+      void Promise.all([toolchain.checkToolchain(), toolchain.scanUsbHardware()]).then(
+        ([tcStatus, usbScan]) => {
+          if (cancelled) return;
+          const hasMissingDriver = usbScan.missingDrivers.length > 0;
+          if ((tcStatus && !tcStatus.pioInstalled) || hasMissingDriver) {
+            if (hasMissingDriver) {
+              const key = usbScan.missingDrivers
+                .map((d) => `${d.driverId}:${d.hardwareId}`)
+                .sort()
+                .join('|');
+              toolchain.setLastPromptedDriverKey(key);
+            }
+            if (!toolchain.startupPromptHandled) {
+              useAppStore.getState().setSetupModalOpen(true);
+            }
+          }
+        }
+      );
     });
     const fallbackTimer = window.setTimeout(() => {
       if (!cancelled) setIsStarting(false);
@@ -105,10 +128,31 @@ export const App: React.FC = () => {
     let disposed = false;
     let isScanning = false;
     let previousUsbPorts: Set<string> | null = null;
+    let usbPollTick = 0;
 
     const isBluetoothPort = (port: { description?: string; manufacturer?: string }) => {
       const text = `${port.description || ''} ${port.manufacturer || ''}`.toLowerCase();
       return text.includes('bluetooth') || text.includes('bthmodem');
+    };
+
+    const inspectMissingUsbDrivers = async () => {
+      const toolchain = useToolchainStore.getState();
+      if (toolchain.installingDriverId) return;
+      const scan = await toolchain.scanUsbHardware();
+      if (disposed || scan.missingDrivers.length === 0) return;
+
+      const key = scan.missingDrivers
+        .map((d) => `${d.driverId}:${d.hardwareId}`)
+        .sort()
+        .join('|');
+      if (key && key !== useToolchainStore.getState().lastPromptedDriverKey) {
+        toolchain.setLastPromptedDriverKey(key);
+        const first = scan.missingDrivers[0];
+        notificationService.warning(
+          `${first.chipFamily} detected (${first.hardwareId}) without a USB serial driver. Confirm installation in Setup.`
+        );
+        useAppStore.getState().setSetupModalOpen(true);
+      }
     };
 
     const syncPorts = async () => {
@@ -177,6 +221,11 @@ export const App: React.FC = () => {
           if (selected && project.boardConfig.port !== selected) {
             project.setBoardConfig({ port: selected });
           }
+        }
+
+        usbPollTick += 1;
+        if (usbPorts.length === 0 || usbPollTick % 3 === 0) {
+          await inspectMissingUsbDrivers();
         }
       } finally {
         isScanning = false;

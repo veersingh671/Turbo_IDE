@@ -53,7 +53,14 @@ export interface LibraryItem {
   packageSpec?: string;
   versions?: string[];
   selectedVersion?: string;
-  installSource?: 'platformio' | 'local_zip' | 'arduino' | 'builtin';
-  installSources?: Array<'platformio' | 'local_zip' | 'arduino' | 'builtin'>;
+  installSource?: 'platformio' | 'local_zip' | 'arduino' | 'builtin' | 'turbo_lib' | 'arduino_registry' | 'platformio_registry';
+  installSources?: Array<'platformio' | 'local_zip' | 'arduino' | 'builtin' | 'turbo_lib' | 'arduino_registry' | 'platformio_registry'>;
+  registrySource?: 'arduino_registry' | 'platformio_registry';
+  downloadUrl?: string;
+  versionUrls?: Record<string, string>;
+  category?: string;
+  stars?: number;
+  headers?: string[];
+  keywords?: string[];
   installedPath?: string;
 }

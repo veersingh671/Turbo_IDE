@@ -10,6 +10,9 @@ const LibraryService = require('./libraryService.cjs');
 const TerminalService = require('./terminalService.cjs');
 const SerialService = require('./serialService.cjs');
 const DebugService = require('./debugService.cjs');
+const GithubCliService = require('./githubCliService.cjs');
+const ToolchainService = require('./toolchainService.cjs');
+const UsbDriverService = require('./usbDriverService.cjs');
 
 const execAsync = util.promisify(exec);
 const execFileAsync = util.promisify(execFile);
@@ -35,6 +38,14 @@ function getDefaultWorkspaceRoot() {
   } catch {
     return require('os').homedir();
   }
+}
+
+function getManagedLibraryDir() {
+  return LibraryService.resolveManagedLibDir({
+    exePath: process.execPath,
+    isPackaged: isPackagedRuntime(),
+    workspaceRoot: getDefaultWorkspaceRoot(),
+  });
 }
 
 function getCurrentExeStamp() {
@@ -123,15 +134,7 @@ let currentWorkspacePath = initialWorkspaceState.workspacePath;
 let hasActiveWorkspace = initialWorkspaceState.hasWorkspace;
 
 function resolvePlatformIOExecutable() {
-  const userProfile = process.env.USERPROFILE || process.env.HOME || '';
-  const candidates = [
-    path.join(userProfile, '.platformio', 'penv', 'Scripts', 'pio.exe'),
-    path.join(userProfile, '.platformio', 'penv', 'bin', 'pio'),
-  ];
-  for (const candidate of candidates) {
-    if (candidate && fs.existsSync(candidate)) return candidate;
-  }
-  return process.platform === 'win32' ? 'pio.exe' : 'pio';
+  return ToolchainService.resolvePioExecutable() || (process.platform === 'win32' ? 'pio.exe' : 'pio');
 }
 
 function sendBuildLog(message) {
@@ -382,6 +385,7 @@ function createWindow() {
 
 app.whenReady().then(() => {
   if (!gotSingleInstanceLock) return;
+  getManagedLibraryDir();
   createWindow();
 
   app.on('activate', () => {
@@ -965,7 +969,9 @@ ipcMain.handle('project:build', async (event, env) => {
 
   try {
     if (TurboEngine.isSupported(currentWorkspacePath, selectedEnv)) {
-      const engine = new TurboEngine(currentWorkspacePath, selectedEnv);
+      const engine = new TurboEngine(currentWorkspacePath, selectedEnv, {
+        managedLibDir: getManagedLibraryDir(),
+      });
       try {
         const turboResult = await engine.build({
           onLog: sendBuildLog,
@@ -980,6 +986,23 @@ ipcMain.handle('project:build', async (event, env) => {
         }
         sendBuildLog(`[TurboEngine] Falling back to PlatformIO (${msg.split(/\r?\n/)[0]})...`);
       }
+    }
+
+    const toolchain = ToolchainService.getToolchainStatus({
+      projectDir: hasActiveWorkspace ? currentWorkspacePath : '',
+      environment: selectedEnv,
+    });
+    if (!toolchain.pioInstalled) {
+      const msg = 'Compiler toolchain (PlatformIO) is not installed on this system.';
+      sendBuildLog(`[ERROR] ${msg}`);
+      return {
+        success: false,
+        needsToolchainInstall: true,
+        missingPlatform: toolchain.targetPlatform,
+        toolchainStatus: toolchain,
+        env: selectedEnv,
+        error: msg,
+      };
     }
 
     sendBuildLog(`[Turbo IDE] Building PlatformIO environment: ${selectedEnv}`);
@@ -1056,7 +1079,9 @@ ipcMain.handle('project:upload', async (event, {
 
     const selectedEnv = resolveWorkspaceEnvironment(env);
     if (!useProgrammer && TurboEngine.isSupported(currentWorkspacePath, selectedEnv)) {
-      const engine = new TurboEngine(currentWorkspacePath, selectedEnv);
+      const engine = new TurboEngine(currentWorkspacePath, selectedEnv, {
+        managedLibDir: getManagedLibraryDir(),
+      });
       const turboBin = path.join(engine.turboDir, 'firmware.bin');
       const pioBin = path.join(engine.buildDir, 'firmware.bin');
       const turboIsFresh =
@@ -1690,31 +1715,94 @@ ipcMain.handle('serial:reset', async (event, port) => {
   return SerialService.resetBoard(port);
 });
 
+ipcMain.handle('library:getFolder', async () => {
+  try {
+    const dir = getManagedLibraryDir();
+    return { success: true, path: dir };
+  } catch (err) {
+    return { success: false, error: err.message, path: '' };
+  }
+});
+
+ipcMain.handle('library:openFolder', async () => {
+  try {
+    const dir = getManagedLibraryDir();
+    const openErr = await shell.openPath(dir);
+    if (openErr) {
+      return { success: false, error: openErr, path: dir };
+    }
+    return { success: true, path: dir };
+  } catch (err) {
+    return { success: false, error: err.message, path: '' };
+  }
+});
+
 ipcMain.handle('library:list', async () => {
   try {
-    const list = LibraryService.getLibraries(currentWorkspacePath);
-    return { success: true, libraries: list };
+    const list = LibraryService.getLibraries(hasActiveWorkspace ? currentWorkspacePath : '', {
+      cacheDir: app.getPath('userData'),
+      managedLibDir: getManagedLibraryDir(),
+    });
+    return { success: true, libraries: list, managedLibDir: getManagedLibraryDir() };
   } catch (err) {
     return { success: false, error: err.message, libraries: [] };
   }
 });
 
+ipcMain.handle('library:versions', async (event, { packageSpec, name } = {}) => {
+  try {
+    return await LibraryService.getVersions({
+      packageSpec,
+      name,
+      cacheDir: app.getPath('userData'),
+    });
+  } catch (err) {
+    return { success: false, error: err.message, versions: [], versionUrls: {} };
+  }
+});
+
 ipcMain.handle('library:examples', async (event, library) => {
   try {
-    const examples = LibraryService.getExamples(currentWorkspacePath, library || {});
+    const examples = LibraryService.getExamples(hasActiveWorkspace ? currentWorkspacePath : '', {
+      ...(library || {}),
+      managedLibDir: getManagedLibraryDir(),
+    });
     return { success: true, examples };
   } catch (err) {
     return { success: false, error: err.message, examples: [] };
   }
 });
 
-ipcMain.handle('library:install', async (event, { libId, packageSpec, version }) => {
+ipcMain.handle('library:searchOnline', async (event, { query, source, limit, forceRefresh } = {}) => {
   try {
-    const res = LibraryService.install({
-      projectDir: currentWorkspacePath,
+    return await LibraryService.searchOnline({
+      projectDir: hasActiveWorkspace ? currentWorkspacePath : '',
+      query,
+      source,
+      limit,
+      cacheDir: app.getPath('userData'),
+      managedLibDir: getManagedLibraryDir(),
+      forceRefresh: Boolean(forceRefresh),
+    });
+  } catch (err) {
+    return { success: false, error: err.message, libraries: [], warnings: [err.message] };
+  }
+});
+
+ipcMain.handle('library:install', async (event, { libId, name, packageSpec, version, downloadUrl, versionUrls, registrySource, installedPath } = {}) => {
+  try {
+    const res = await LibraryService.installOnline({
+      projectDir: hasActiveWorkspace ? currentWorkspacePath : '',
+      managedLibDir: getManagedLibraryDir(),
       libId,
+      name,
       packageSpec,
       version,
+      downloadUrl,
+      versionUrls,
+      registrySource,
+      installedPath,
+      cacheDir: app.getPath('userData'),
     });
     return { success: true, ...res };
   } catch (err) {
@@ -1722,15 +1810,17 @@ ipcMain.handle('library:install', async (event, { libId, packageSpec, version })
   }
 });
 
-ipcMain.handle('library:uninstall', async (event, { libId, packageSpec, name }) => {
+ipcMain.handle('library:uninstall', async (event, { libId, packageSpec, name, installedPath } = {}) => {
   try {
     const res = LibraryService.uninstall({
-      projectDir: currentWorkspacePath,
+      projectDir: hasActiveWorkspace ? currentWorkspacePath : '',
+      managedLibDir: getManagedLibraryDir(),
       libId,
       packageSpec,
       name,
+      installedPath,
     });
-    return { success: true, ...res };
+    return res;
   } catch (err) {
     return { success: false, error: err.message };
   }
@@ -1752,7 +1842,8 @@ ipcMain.handle('library:installZip', async (event, { zipFilePath } = {}) => {
     }
 
     const res = LibraryService.installZip({
-      projectDir: currentWorkspacePath,
+      projectDir: hasActiveWorkspace ? currentWorkspacePath : '',
+      managedLibDir: getManagedLibraryDir(),
       zipFilePath: targetZip,
     });
     return { success: true, ...res };
@@ -1764,7 +1855,8 @@ ipcMain.handle('library:installZip', async (event, { zipFilePath } = {}) => {
 ipcMain.handle('library:installGit', async (event, { repoUrl, branch } = {}) => {
   try {
     const res = LibraryService.installGit({
-      projectDir: currentWorkspacePath,
+      projectDir: hasActiveWorkspace ? currentWorkspacePath : '',
+      managedLibDir: getManagedLibraryDir(),
       repoUrl,
       branch,
     });
@@ -1804,125 +1896,65 @@ async function runGit(argsOrCmd, targetCwd = currentWorkspacePath) {
 }
 
 
-  function findGhExecutable() {
-    const candidates = [
-      'C:\\Program Files\\GitHub CLI\\gh.exe',
-      path.join(process.env.LOCALAPPDATA || '', 'GitHubCLI', 'bin', 'gh.exe'),
-    ];
-    for (const candidate of candidates) {
-      if (candidate && fs.existsSync(candidate)) return candidate;
-    }
-    return 'gh';
-  }
-
-  async function runGh(args) {
-    const gh = findGhExecutable();
-    try {
-      const { stdout, stderr } = await execAsync(`"${gh}" ${args}`, {
-        cwd: currentWorkspacePath,
-        windowsHide: true,
-        maxBuffer: 10 * 1024 * 1024,
-        env: buildEnvironmentForGithub(),
-      });
-      return { success: true, stdout: stdout ? stdout.trim() : '', stderr: stderr ? stderr.trim() : '' };
-    } catch (err) {
-      return {
-        success: false,
-        error: err.message,
-        stdout: err.stdout ? err.stdout.trim() : '',
-        stderr: err.stderr ? err.stderr.trim() : '',
-      };
-    }
-  }
-
-  function buildEnvironmentForGithub() {
-    const ghDir = 'C:\\Program Files\\GitHub CLI';
-    const mergedPath = process.env.PATH ? `${ghDir};${process.env.PATH}` : ghDir;
-    return { ...process.env, PATH: mergedPath, Path: mergedPath, GH_PAGER: 'cat' };
-  }
+  const getGithubContext = () => ({
+    cwd: currentWorkspacePath,
+    extraUserDataDir: app.getPath('userData'),
+  });
 
   ipcMain.handle('github:status', async () => {
-    const auth = await runGh('auth status');
-    if (!auth.success) {
-      return { success: true, connected: false, account: null };
-    }
-
-    const profile = await runGh('api user');
-    if (!profile.success || !profile.stdout) {
-      return { success: true, connected: true, account: { login: 'GitHub Account' } };
-    }
-
-    try {
-      const user = JSON.parse(profile.stdout);
-      return {
-        success: true,
-        connected: true,
-        account: {
-          login: user.login,
-          name: user.name || user.login,
-          avatarUrl: user.avatar_url,
-          htmlUrl: user.html_url,
-          publicRepos: user.public_repos,
-          followers: user.followers,
-        },
-      };
-    } catch {
-      return { success: true, connected: true, account: { login: 'GitHub Account' } };
-    }
+    return await GithubCliService.getStatus(getGithubContext());
   });
 
   ipcMain.handle('github:login', async () => {
-    const gh = findGhExecutable();
-    return await new Promise((resolve) => {
-      const child = spawn(gh, ['auth', 'login', '--hostname', 'github.com', '--git-protocol', 'https', '--web'], {
-        cwd: currentWorkspacePath,
-        shell: false,
-        windowsHide: false,
-        env: buildEnvironmentForGithub(),
-      });
-
-      let output = '';
-      const handleLoginOutput = (data) => {
-        const text = data.toString()
-          .replace(/\x1B\[[0-?]*[ -/]*[@-~]/g, '')
-          .replace(/\r/g, '');
-        output += text;
-
+    return await GithubCliService.login({
+      ...getGithubContext(),
+      onProgress: (text) => {
         if (mainWindow && !mainWindow.isDestroyed()) {
           mainWindow.webContents.send('github:login-progress', text);
         }
-
-        const deviceUrlMatch = text.match(/https:\/\/github\.com\/login\/device\b[^\s]*/i);
-        if (deviceUrlMatch) {
-          shell.openExternal(deviceUrlMatch[0]).catch(() => {});
-        }
-      };
-
-      child.stdout?.on('data', handleLoginOutput);
-      child.stderr?.on('data', handleLoginOutput);
-      child.on('close', async (code) => {
-        if (code === 0) {
-          resolve({ success: true, output });
-        } else {
-          resolve({ success: false, error: output || `GitHub login exited with code ${code}` });
-        }
-      });
-      child.on('error', (err) => resolve({ success: false, error: err.message }));
+      },
+      onDeviceUrl: (url) => {
+        shell.openExternal(url).catch(() => {});
+      },
     });
   });
 
+  ipcMain.handle('github:installCli', async () => {
+    try {
+      return await GithubCliService.installGhCli({
+        extraUserDataDir: app.getPath('userData'),
+        tempDir: app.getPath('temp'),
+        onProgress: (text) => {
+          if (mainWindow && !mainWindow.isDestroyed()) {
+            mainWindow.webContents.send('github:install-progress', text);
+          }
+        },
+      });
+    } catch (err) {
+      return {
+        success: false,
+        error: err?.message || 'GitHub CLI installation failed.',
+      };
+    }
+  });
+
   ipcMain.handle('github:logout', async () => {
-    return await runGh('auth logout --hostname github.com');
+    return await GithubCliService.runGh('auth logout --hostname github.com', getGithubContext());
   });
 
   ipcMain.handle('github:syncSettings', async (event, settings) => {
-    const account = await runGh('api user');
+    const ghCtx = getGithubContext();
+    const account = await GithubCliService.runGh('api user', ghCtx);
     if (!account.success) {
-      return { success: false, error: 'Sign in to GitHub before syncing settings' };
+      return {
+        success: false,
+        needsGhInstall: Boolean(account.needsGhInstall),
+        error: account.needsGhInstall ? account.error : 'Sign in to GitHub before syncing settings',
+      };
     }
 
     const gistName = 'turbo-ide-settings.json';
-    const listGists = await runGh('gist list --limit 100');
+    const listGists = await GithubCliService.runGh('gist list --limit 100', ghCtx);
     if (!listGists.success) {
       return { success: false, error: listGists.error || 'Could not access GitHub Gists' };
     }
@@ -1935,14 +1967,14 @@ async function runGit(argsOrCmd, targetCwd = currentWorkspacePath) {
     fs.writeFileSync(tempFile, JSON.stringify(settings, null, 2), 'utf8');
 
     if (existingId) {
-      const update = await runGh(`gist edit ${existingId} --filename "${gistName}" "${tempFile}"`);
+      const update = await GithubCliService.runGh(`gist edit ${existingId} --filename "${gistName}" "${tempFile}"`, ghCtx);
       fs.rmSync(tempFile, { force: true });
       return update.success
         ? { success: true, gistId: existingId }
         : { success: false, error: update.stderr || update.error || 'Could not update settings gist' };
     }
 
-    const create = await runGh(`gist create "${tempFile}" --public=false --desc "Turbo IDE synced settings"`);
+    const create = await GithubCliService.runGh(`gist create "${tempFile}" --public=false --desc "Turbo IDE synced settings"`, ghCtx);
     fs.rmSync(tempFile, { force: true });
     if (!create.success) {
       return { success: false, error: create.stderr || create.error || 'Could not create settings gist' };
@@ -2288,6 +2320,64 @@ DebugService.init(
   () => mainWindow,
   () => currentWorkspacePath
 );
+
+// =========================================================
+// Compiler Toolchain & USB Driver Setup Service
+// =========================================================
+ipcMain.handle('toolchain:status', async (event, { environment } = {}) => {
+  return ToolchainService.getToolchainStatus({
+    projectDir: hasActiveWorkspace ? currentWorkspacePath : '',
+    environment: environment || resolveWorkspaceEnvironment(undefined),
+  });
+});
+
+ipcMain.handle('toolchain:install', async (event, { environment, platform } = {}) => {
+  try {
+    const result = await ToolchainService.installToolchain({
+      projectDir: hasActiveWorkspace ? currentWorkspacePath : '',
+      environment: environment || resolveWorkspaceEnvironment(undefined),
+      platform,
+      onProgress: (text) => {
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.webContents.send('toolchain:setup-progress', text);
+        }
+      },
+    });
+    SerialService.pythonExe = SerialService._resolvePython();
+    return result;
+  } catch (err) {
+    return {
+      success: false,
+      error: err?.message || 'Toolchain installation failed.',
+      status: ToolchainService.getToolchainStatus({
+        projectDir: hasActiveWorkspace ? currentWorkspacePath : '',
+        environment,
+      }),
+    };
+  }
+});
+
+ipcMain.handle('usbDriver:scan', async () => {
+  return await UsbDriverService.scanUsbHardwareDevices();
+});
+
+ipcMain.handle('usbDriver:install', async (event, { driverId } = {}) => {
+  try {
+    return await UsbDriverService.installUsbDriver({
+      driverId,
+      onProgress: (text) => {
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.webContents.send('usbDriver:install-progress', text);
+        }
+      },
+    });
+  } catch (err) {
+    return {
+      success: false,
+      error: err?.message || 'USB driver installation failed.',
+    };
+  }
+});
 
 app.on('will-quit', () => {
   if (activeUploadProc) {

@@ -22,6 +22,7 @@ import { usePanelStore } from '../../stores/panelStore';
 import { useGitStore } from '../../stores/gitStore';
 import { useDeviceStore } from '../../stores/deviceStore';
 import { useDebugStore } from '../../stores/debugStore';
+import { useToolchainStore } from '../../stores/toolchainStore';
 import { notificationService } from '../../services/notificationService';
 import { platformioService } from '../../services/platformioService';
 import {
@@ -61,6 +62,7 @@ export const TitleBar: React.FC = () => {
     setSidebarVisible,
     setInoConverterModalOpen,
     setConfigureUploadModalOpen,
+    setSetupModalOpen,
   } = useAppStore();
 
   const {
@@ -614,10 +616,13 @@ export const TitleBar: React.FC = () => {
           loadLibraries(),
           loadFileTree(),
           useDebugStore.getState().refreshCapabilities(),
+          useToolchainStore.getState().checkToolchain(),
+          useToolchainStore.getState().scanUsbHardware(),
         ]);
         notificationService.success(`Reloaded board & library data (${ports.length} port${ports.length === 1 ? '' : 's'})`);
       },
     },
+    { label: 'Environment & Driver Setup...', action: () => setSetupModalOpen(true) },
     { label: 'Get Board Info', action: () => void handleGetBoardInfo() },
     { isSeparator: true },
     makeToolOptionSubmenu('CPU Frequency', 'cpuFreq', CPU_FREQ_OPTIONS, DEFAULT_ESP32_TOOL_OPTIONS.cpuFreq),

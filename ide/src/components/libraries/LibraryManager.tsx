@@ -10,6 +10,7 @@ import {
   ExternalLink,
   FileArchive,
   FileCode,
+  FolderOpen,
   Github,
   Loader2,
   RefreshCw,
@@ -30,7 +31,8 @@ interface LibraryExample {
   path: string;
 }
 
-type SourceFilter = 'all' | 'installed' | 'registry' | 'zip' | 'arduino' | 'builtin';
+type SourceFilter = 'all' | 'installed' | 'online' | 'zip' | 'arduino' | 'builtin';
+type RegistryProviderFilter = 'all' | 'arduino_registry' | 'platformio_registry';
 type TopicFilter = 'all' | 'connectivity' | 'sensors' | 'display' | 'core';
 type SortMode = 'installed' | 'az';
 
@@ -49,28 +51,67 @@ function getTopic(lib: LibraryItem): Exclude<TopicFilter, 'all'> {
 }
 
 function getSourceLabel(lib: LibraryItem): string {
+  if (lib.registrySource === 'arduino_registry' && !lib.installSource) return 'Arduino Registry';
+  if (lib.registrySource === 'platformio_registry' && !lib.installSource) return 'PlatformIO Registry';
   switch (lib.installSource) {
     case 'builtin':
       return 'Built-in';
+    case 'turbo_lib':
+      return 'IDE Folder';
     case 'local_zip':
       return 'Local ZIP';
     case 'arduino':
       return 'Arduino IDE';
     case 'platformio':
       return 'PlatformIO';
+    case 'arduino_registry':
+      return 'Arduino Registry';
+    case 'platformio_registry':
+      return 'PlatformIO Registry';
     default:
       return 'Registry';
   }
 }
 
+function scoreLibraryMatch(lib: LibraryItem, rawQuery: string): number {
+  const q = rawQuery.trim().toLowerCase();
+  if (!q) return 0;
+  const nameLow = lib.name.toLowerCase();
+  const specLow = (lib.packageSpec || '').toLowerCase();
+  const authorLow = lib.author.toLowerCase();
+  const descLow = lib.description.toLowerCase();
+  const normName = nameLow.replace(/[\s_-]+/g, '');
+  const normQ = q.replace(/[\s_-]+/g, '');
+  const tokens = q.split(/[\s_-]+/).filter(Boolean);
+
+  let score = 0;
+  if (nameLow === q || normName === normQ) score += 1000;
+  else if (nameLow.startsWith(q) || normName.startsWith(normQ)) score += 720;
+  else if (nameLow.includes(q) || normName.includes(normQ)) score += 480;
+  else if (tokens.length > 0 && tokens.every((t) => nameLow.includes(t))) score += 340;
+  else if (specLow.includes(q) || authorLow.includes(q)) score += 200;
+  else if (tokens.length > 0 && tokens.every((t) => `${nameLow} ${specLow} ${authorLow} ${descLow}`.includes(t))) score += 120;
+  else if (descLow.includes(q)) score += 60;
+  else if (lib.registrySource) score += 30;
+
+  if (lib.isInstalled) score += 15;
+  return score;
+}
+
 export const LibraryManager: React.FC = () => {
   const {
     libraries,
+    onlineLibraries,
+    onlineSearching,
+    onlineSearchQuery,
+    onlineWarnings,
     getLibraryExamples,
     installLibrary,
     uninstallLibrary,
     loadLibraries,
+    searchOnlineLibraries,
     setLibraryVersion,
+    loadLibraryVersions,
     installZipLibrary,
     installGitLibrary,
     projectPath,
@@ -79,6 +120,7 @@ export const LibraryManager: React.FC = () => {
 
   const [searchQuery, setSearchQuery] = useState('');
   const [sourceFilter, setSourceFilter] = useState<SourceFilter>('all');
+  const [registryProvider, setRegistryProvider] = useState<RegistryProviderFilter>('all');
   const [topicFilter, setTopicFilter] = useState<TopicFilter>('all');
   const [sortMode, setSortMode] = useState<SortMode>('installed');
   const [installingId, setInstallingId] = useState<string | null>(null);
@@ -94,40 +136,116 @@ export const LibraryManager: React.FC = () => {
 
   useEffect(() => {
     void loadLibraries();
+    // Pre-warm Arduino & PlatformIO online registries on open so typing gives instant results
+    if (onlineLibraries.length === 0 && !searchQuery.trim()) {
+      void searchOnlineLibraries({ query: '', source: 'all', limit: 25 });
+    }
   }, [projectPath, loadLibraries]);
+
+  // Real-time search across Arduino Library Registry & PlatformIO Registry as user types
+  useEffect(() => {
+    const trimmed = searchQuery.trim();
+    const shouldQueryOnline =
+      sourceFilter === 'online' ||
+      trimmed.length >= 2 ||
+      (trimmed === '' && onlineSearchQuery !== '');
+    if (!shouldQueryOnline) return;
+
+    const timer = window.setTimeout(() => {
+      void searchOnlineLibraries({
+        query: trimmed,
+        source: registryProvider,
+        limit: 30,
+      });
+    }, trimmed.length > 0 ? 200 : 0);
+
+    return () => window.clearTimeout(timer);
+  }, [searchQuery, sourceFilter, registryProvider, onlineSearchQuery, searchOnlineLibraries]);
 
   const counts = useMemo(
     () => ({
       all: libraries.length,
       installed: libraries.filter((l) => l.isInstalled).length,
-      registry: libraries.filter((l) => !l.isInstalled).length,
+      online: onlineLibraries.length,
       zip: libraries.filter((l) => l.installSource === 'local_zip').length,
       arduino: libraries.filter((l) => l.installSource === 'arduino').length,
       builtin: libraries.filter((l) => l.installSource === 'builtin').length,
     }),
-    [libraries]
+    [libraries, onlineLibraries.length]
   );
 
   const filtered = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    const list = libraries.filter((lib) => {
-      const matchesQuery =
-        !q ||
-        lib.name.toLowerCase().includes(q) ||
-        lib.description.toLowerCase().includes(q) ||
-        lib.author.toLowerCase().includes(q) ||
-        (lib.packageSpec && lib.packageSpec.toLowerCase().includes(q));
+    const baseSource =
+      sourceFilter === 'online'
+        ? onlineLibraries
+        : q.length >= 2 && (sourceFilter === 'all' || !sourceFilter)
+          ? (() => {
+              const merged = [...libraries];
+              const seen = new Set(libraries.map((l) => `${l.name.toLowerCase()}|${(l.packageSpec || '').toLowerCase()}`));
+              for (const remote of onlineLibraries) {
+                const key = `${remote.name.toLowerCase()}|${(remote.packageSpec || '').toLowerCase()}`;
+                const dupByName = libraries.some(
+                  (l) =>
+                    l.name.toLowerCase() === remote.name.toLowerCase() &&
+                    (l.isInstalled || l.packageSpec?.toLowerCase() === remote.packageSpec?.toLowerCase())
+                );
+                if (!seen.has(key) && !dupByName) {
+                  merged.push(remote);
+                }
+              }
+              return merged;
+            })()
+          : libraries;
 
-      if (!matchesQuery) return false;
+    const list = baseSource.filter((lib) => {
+      if (sourceFilter === 'online') {
+        if (registryProvider !== 'all' && lib.registrySource !== registryProvider) return false;
+      } else if (sourceFilter === 'installed') {
+        if (!lib.isInstalled) return false;
+      } else if (sourceFilter === 'zip') {
+        if (lib.installSource !== 'local_zip') return false;
+      } else if (sourceFilter === 'arduino') {
+        if (lib.installSource !== 'arduino') return false;
+      } else if (sourceFilter === 'builtin') {
+        if (lib.installSource !== 'builtin') return false;
+      }
+
       if (topicFilter !== 'all' && getTopic(lib) !== topicFilter) return false;
 
-      if (sourceFilter === 'installed') return lib.isInstalled;
-      if (sourceFilter === 'registry') return !lib.isInstalled;
-      if (sourceFilter === 'zip') return lib.installSource === 'local_zip';
-      if (sourceFilter === 'arduino') return lib.installSource === 'arduino';
-      if (sourceFilter === 'builtin') return lib.installSource === 'builtin';
-      return true;
+      if (!q) return true;
+      // Remote registry search already ranked online matches on the server; keep them even if matched via tags/headers
+      if (lib.registrySource && (sourceFilter === 'online' || q.length >= 2)) {
+        if (registryProvider !== 'all' && lib.registrySource !== registryProvider) return false;
+        return true;
+      }
+
+      const tokens = q.split(/[\s_-]+/).filter(Boolean);
+      const haystack = [
+        lib.name,
+        lib.description,
+        lib.author,
+        lib.packageSpec || '',
+        lib.category || '',
+        ...(lib.keywords || []),
+        ...(lib.headers || []),
+      ]
+        .join(' ')
+        .toLowerCase();
+      return tokens.every((token) => haystack.includes(token));
     });
+
+    if (q) {
+      return [...list].sort((a, b) => {
+        const scoreDiff = scoreLibraryMatch(b, q) - scoreLibraryMatch(a, q);
+        if (scoreDiff !== 0) return scoreDiff;
+        return a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
+      });
+    }
+
+    if (sourceFilter === 'online') {
+      return list;
+    }
 
     return [...list].sort((a, b) => {
       if (sortMode === 'installed' && a.isInstalled !== b.isInstalled) {
@@ -135,7 +253,7 @@ export const LibraryManager: React.FC = () => {
       }
       return a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
     });
-  }, [libraries, searchQuery, sourceFilter, topicFilter, sortMode]);
+  }, [libraries, onlineLibraries, searchQuery, sourceFilter, registryProvider, topicFilter, sortMode]);
 
   const installedItems = useMemo(() => filtered.filter((l) => l.isInstalled), [filtered]);
   const catalogItems = useMemo(() => filtered.filter((l) => !l.isInstalled), [filtered]);
@@ -178,12 +296,12 @@ export const LibraryManager: React.FC = () => {
     }
   };
 
-  const handleInstall = async (libId: string, version?: string) => {
-    setInstallingId(libId);
+  const handleInstall = async (lib: LibraryItem, version?: string) => {
+    setInstallingId(lib.id);
     try {
-      const res = await installLibrary(libId, version);
+      const res = await installLibrary(lib.id, version, lib);
       if (res && res.success) {
-        notificationService.success(`Installed ${libId} v${version || 'latest'}!`);
+        notificationService.success(`Installed ${lib.name} v${version || lib.version || 'latest'}!`);
       } else {
         notificationService.error(res?.error || 'Installation failed');
       }
@@ -194,12 +312,12 @@ export const LibraryManager: React.FC = () => {
     }
   };
 
-  const handleUninstall = async (libId: string, name: string) => {
-    setUninstallingId(libId);
+  const handleUninstall = async (lib: LibraryItem) => {
+    setUninstallingId(lib.id);
     try {
-      const res = await uninstallLibrary(libId);
+      const res = await uninstallLibrary(lib.id, lib);
       if (res && res.success) {
-        notificationService.info(`Uninstalled ${name}`);
+        notificationService.info(`Uninstalled ${lib.name}`);
       } else {
         notificationService.error(res?.error || 'Uninstall failed');
       }
@@ -276,7 +394,6 @@ export const LibraryManager: React.FC = () => {
     const isInstalled = lib.isInstalled;
     const isVersionMatch = isInstalled && (!lib.installedVersion || lib.installedVersion === activeVersion);
     const isBuiltin = lib.installSource === 'builtin';
-    const isLocalZip = lib.installSource === 'local_zip';
 
     return (
       <article
@@ -338,13 +455,23 @@ export const LibraryManager: React.FC = () => {
               id={`ver-${lib.id}`}
               aria-label={`Version for ${lib.name}`}
               value={activeVersion}
-              disabled={isBuiltin || isLocalZip}
+              disabled={isBuiltin}
+              onFocus={() => {
+                if (!isBuiltin && versionsList.length <= 1) {
+                  void loadLibraryVersions(lib);
+                }
+              }}
+              onMouseEnter={() => {
+                if (!isBuiltin && versionsList.length <= 1) {
+                  void loadLibraryVersions(lib);
+                }
+              }}
               onChange={(e) => setLibraryVersion(lib.id, e.target.value)}
               style={{
                 height: '24px',
                 padding: '0 6px',
                 fontSize: '11px',
-                maxWidth: '94px',
+                maxWidth: '106px',
               }}
             >
               {versionsList.map((ver) => (
@@ -399,7 +526,7 @@ export const LibraryManager: React.FC = () => {
                       )
                     }
                     disabled={installingId === lib.id}
-                    onClick={() => void handleInstall(lib.id, activeVersion)}
+                    onClick={() => void handleInstall(lib, activeVersion)}
                   >
                     {installingId === lib.id ? 'Installing...' : 'Install'}
                   </Button>
@@ -409,7 +536,7 @@ export const LibraryManager: React.FC = () => {
                     variant="secondary"
                     icon={<ArrowUpDown size={11} />}
                     disabled={installingId === lib.id}
-                    onClick={() => void handleInstall(lib.id, activeVersion)}
+                    onClick={() => void handleInstall(lib, activeVersion)}
                   >
                     Switch v{activeVersion}
                   </Button>
@@ -422,7 +549,7 @@ export const LibraryManager: React.FC = () => {
                     loading={uninstallingId === lib.id}
                     disabled={uninstallingId === lib.id || installingId === lib.id}
                     title={`Uninstall ${lib.name}`}
-                    onClick={() => void handleUninstall(lib.id, lib.name)}
+                    onClick={() => void handleUninstall(lib)}
                   >
                     <Trash2 size={12} color="var(--error)" />
                   </Button>
@@ -484,11 +611,17 @@ export const LibraryManager: React.FC = () => {
 
   const sourceTabs: Array<{ id: SourceFilter; label: string; count: number }> = [
     { id: 'all', label: 'All', count: counts.all },
+    { id: 'online', label: 'Online', count: counts.online },
     { id: 'installed', label: 'Installed', count: counts.installed },
-    { id: 'registry', label: 'Catalog', count: counts.registry },
     { id: 'zip', label: 'ZIP', count: counts.zip },
     { id: 'arduino', label: 'Arduino', count: counts.arduino },
     { id: 'builtin', label: 'Core', count: counts.builtin },
+  ];
+
+  const registryProviderTabs: Array<{ id: RegistryProviderFilter; label: string }> = [
+    { id: 'all', label: 'Arduino + PlatformIO' },
+    { id: 'arduino_registry', label: 'Arduino Registry' },
+    { id: 'platformio_registry', label: 'PlatformIO Site' },
   ];
 
   const topicTabs: Array<{ id: TopicFilter; label: string }> = [
@@ -511,6 +644,19 @@ export const LibraryManager: React.FC = () => {
             <button
               type="button"
               className="sidebar-icon-action"
+              onClick={async () => {
+                const res = await (window as any).ideBackend?.library?.openFolder?.();
+                if (res && !res.success) {
+                  notificationService.error(res.error || 'Unable to open shared libraries folder');
+                }
+              }}
+              title="Open shared Turbo IDE libraries folder"
+            >
+              <FolderOpen size={13} />
+            </button>
+            <button
+              type="button"
+              className="sidebar-icon-action"
               onClick={() => void openFileFromDisk('platformio.ini')}
               title="Open platformio.ini dependencies"
             >
@@ -519,10 +665,19 @@ export const LibraryManager: React.FC = () => {
             <button
               type="button"
               className="sidebar-icon-action"
-              onClick={() => void loadLibraries()}
-              title="Refresh libraries"
+              onClick={() => {
+                void loadLibraries();
+                if (sourceFilter === 'online' || searchQuery.trim().length >= 2) {
+                  void searchOnlineLibraries({
+                    query: searchQuery.trim(),
+                    source: registryProvider,
+                    forceRefresh: true,
+                  });
+                }
+              }}
+              title="Refresh local libraries & online registry index"
             >
-              <RefreshCw size={13} />
+              <RefreshCw size={13} className={onlineSearching ? 'animate-spin' : ''} />
             </button>
           </>
         }
@@ -622,10 +777,16 @@ export const LibraryManager: React.FC = () => {
             <input
               type="text"
               aria-label="Search libraries"
-              placeholder="Search name, author, or package..."
+              placeholder="Search Arduino & PlatformIO registries..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               onKeyDown={(e) => {
+                if (e.key === 'Enter' && searchQuery.trim()) {
+                  void searchOnlineLibraries({
+                    query: searchQuery.trim(),
+                    source: registryProvider,
+                  });
+                }
                 if (e.key === 'Escape') setSearchQuery('');
               }}
             />
@@ -665,10 +826,28 @@ export const LibraryManager: React.FC = () => {
               onClick={() => setSourceFilter(tab.id)}
             >
               <span>{tab.label}</span>
-              <span style={{ opacity: 0.8, fontSize: '10px' }}>({tab.count})</span>
+              {(tab.count > 0 || tab.id !== 'online') && (
+                <span style={{ opacity: 0.8, fontSize: '10px' }}>({tab.count})</span>
+              )}
             </button>
           ))}
         </div>
+
+        {(sourceFilter === 'online' || searchQuery.trim().length >= 2) && (
+          <div className="lib-pill-strip" aria-label="Online registry source filter">
+            {registryProviderTabs.map((provider) => (
+              <button
+                key={provider.id}
+                type="button"
+                className={`lib-pill ${registryProvider === provider.id ? 'is-active' : ''}`}
+                style={{ fontSize: '10.5px', padding: '2px 7px' }}
+                onClick={() => setRegistryProvider(provider.id)}
+              >
+                {provider.label}
+              </button>
+            ))}
+          </div>
+        )}
 
         {/* Topic / Category Pills */}
         <div className="lib-pill-strip" aria-label="Library category filter">
@@ -688,6 +867,34 @@ export const LibraryManager: React.FC = () => {
 
       {/* Library List Area */}
       <div className="sidebar-panel-scroll">
+        {onlineSearching && (
+          <div
+            style={{
+              padding: '8px 12px',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '7px',
+              fontSize: '11.5px',
+              color: 'var(--accent-bright)',
+              borderBottom: '1px solid var(--border-secondary)',
+            }}
+          >
+            <Loader2 size={13} className="animate-spin" />
+            <span>Searching Arduino &amp; PlatformIO online registries...</span>
+          </div>
+        )}
+        {onlineWarnings.length > 0 && (sourceFilter === 'online' || searchQuery.trim().length >= 2) && (
+          <div
+            style={{
+              padding: '6px 12px',
+              fontSize: '10.5px',
+              color: 'var(--warning)',
+              borderBottom: '1px solid var(--border-secondary)',
+            }}
+          >
+            {onlineWarnings.join(' · ')}
+          </div>
+        )}
         {filtered.length === 0 ? (
           <div
             style={{
@@ -701,7 +908,23 @@ export const LibraryManager: React.FC = () => {
               gap: '8px',
             }}
           >
-            <span>No libraries match your current filters.</span>
+            <span>
+              {onlineSearching
+                ? 'Searching Arduino & PlatformIO online registries...'
+                : 'No libraries match your current filters.'}
+            </span>
+            {searchQuery.trim() && sourceFilter !== 'all' && sourceFilter !== 'online' && (
+              <Button
+                size="sm"
+                variant="primary"
+                onClick={() => {
+                  setSourceFilter('online');
+                  setTopicFilter('all');
+                }}
+              >
+                Search Online for &ldquo;{searchQuery.trim()}&rdquo;
+              </Button>
+            )}
             {(searchQuery || sourceFilter !== 'all' || topicFilter !== 'all') && (
               <Button
                 size="sm"
