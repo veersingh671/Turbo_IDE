@@ -149,7 +149,8 @@ export const StatusBar: React.FC = () => {
           </button>
         )}
 
-        {(missingDrivers.length > 0 || (toolchainStatus && !toolchainStatus.ready)) && (
+        {(missingDrivers.length > 0 ||
+          (toolchainStatus && (!toolchainStatus.ready || toolchainStatus.frameworkInstalled === false))) && (
           <button
             type="button"
             className="statusbar-pill is-warning"

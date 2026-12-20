@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { useProjectStore } from '../../stores/projectStore';
 import { useDeviceStore } from '../../stores/deviceStore';
+import { useToolchainStore } from '../../stores/toolchainStore';
+import { useAppStore } from '../../stores/appStore';
 import { Cpu, CheckCircle2, ChevronDown, ChevronRight } from 'lucide-react';
 import { notificationService } from '../../services/notificationService';
 import { SidebarViewHeader } from '../common/SidebarViewHeader';
@@ -60,6 +62,14 @@ export const BoardManager: React.FC = () => {
         environment: selected.env,
       });
       notificationService.success(`Switched target board to ${selected.name}`);
+      void useToolchainStore.getState().checkToolchain(selected.env).then((tc) => {
+        if (tc && (!tc.ready || tc.frameworkInstalled === false)) {
+          notificationService.warning(
+            `${selected.platform} compiler/framework is not installed yet — click Setup to pre-install.`
+          );
+          useAppStore.getState().setSetupModalOpen(true);
+        }
+      });
     }
   };
 

@@ -663,3 +663,86 @@ test('GitRemoteService connects and disconnects real git remotes cleanly', async
   assert.equal(after.remoteUrl, null);
   assert.equal(fs.existsSync(sampleFile), true);
 });
+
+test('ToolchainService resolves bundled portable Python and skips WindowsApps stubs on fresh systems', (t) => {
+  const fakeResources = createTempDir();
+  const fakeWinApps = createTempDir();
+  const fakeHome = createTempDir();
+  t.after(() => {
+    fs.rmSync(fakeResources, { recursive: true, force: true });
+    fs.rmSync(fakeWinApps, { recursive: true, force: true });
+    fs.rmSync(fakeHome, { recursive: true, force: true });
+  });
+
+  const bundledPy = path.join(fakeResources, 'runtime', 'python', 'python.exe');
+  fs.mkdirSync(path.dirname(bundledPy), { recursive: true });
+  fs.writeFileSync(bundledPy, '');
+
+  const storeStubDir = path.join(fakeWinApps, 'Microsoft', 'WindowsApps');
+  fs.mkdirSync(storeStubDir, { recursive: true });
+  fs.writeFileSync(path.join(storeStubDir, 'python.exe'), '');
+
+  const envWithoutSysPython = {
+    USERPROFILE: fakeHome,
+    HOME: fakeHome,
+    LOCALAPPDATA: fakeHome,
+    PATH: storeStubDir,
+  };
+
+  assert.equal(
+    ToolchainService.resolveBundledPythonExecutable({ platform: 'win32', resourcesPath: fakeResources }),
+    bundledPy
+  );
+  const resolved = ToolchainService.resolvePythonExecutable({
+    platform: 'win32',
+    env: envWithoutSysPython,
+    resourcesPath: fakeResources,
+  });
+  assert.equal(resolved, bundledPy);
+});
+
+test('ToolchainService.getToolchainStatus tracks frameworkInstalled and global turboCacheWarmed accurately', (t) => {
+  const fakeHome = createTempDir();
+  const fakeResources = createTempDir();
+  t.after(() => {
+    fs.rmSync(fakeHome, { recursive: true, force: true });
+    fs.rmSync(fakeResources, { recursive: true, force: true });
+  });
+
+  const pioHome = path.join(fakeHome, '.platformio');
+  const pioExe = path.join(pioHome, 'penv', 'Scripts', 'pio.exe');
+  const pyExe = path.join(pioHome, 'penv', 'Scripts', 'python.exe');
+  const gxxExe = path.join(pioHome, 'packages', 'toolchain-xtensa-esp-elf', 'bin', 'xtensa-esp32-elf-g++.exe');
+  const espPlatDir = path.join(pioHome, 'platforms', 'espressif32');
+  for (const file of [pioExe, pyExe, gxxExe]) {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, '');
+  }
+  fs.mkdirSync(espPlatDir, { recursive: true });
+
+  const env = { USERPROFILE: fakeHome, HOME: fakeHome, PATH: '' };
+  const partialStatus = ToolchainService.getToolchainStatus({
+    platform: 'win32',
+    environment: 'esp32dev',
+    env,
+    resourcesPath: fakeResources,
+  });
+  assert.equal(partialStatus.ready, true);
+  assert.equal(partialStatus.frameworkInstalled, false);
+  assert.equal(partialStatus.turboCacheWarmed, false);
+
+  fs.mkdirSync(path.join(pioHome, 'packages', 'framework-arduinoespressif32'), { recursive: true });
+  const warmedDir = path.join(pioHome, 'turbo_cache', 'esp32dev__v3');
+  fs.mkdirSync(warmedDir, { recursive: true });
+  fs.writeFileSync(path.join(warmedDir, 'base_metadata.json'), '{}', 'utf8');
+  fs.writeFileSync(path.join(warmedDir, 'libFrameworkArduino.a'), '', 'utf8');
+
+  const fullStatus = ToolchainService.getToolchainStatus({
+    platform: 'win32',
+    environment: 'esp32dev',
+    env,
+    resourcesPath: fakeResources,
+  });
+  assert.equal(fullStatus.frameworkInstalled, true);
+  assert.equal(fullStatus.turboCacheWarmed, true);
+});

@@ -74,7 +74,10 @@ export const App: React.FC = () => {
         ([tcStatus, usbScan]) => {
           if (cancelled) return;
           const hasMissingDriver = usbScan.missingDrivers.length > 0;
-          if ((tcStatus && !tcStatus.pioInstalled) || hasMissingDriver) {
+          const needsToolchainSetup = Boolean(
+            tcStatus && (!tcStatus.ready || tcStatus.frameworkInstalled === false)
+          );
+          if (needsToolchainSetup || hasMissingDriver) {
             if (hasMissingDriver) {
               const key = usbScan.missingDrivers
                 .map((d) => `${d.driverId}:${d.hardwareId}`)

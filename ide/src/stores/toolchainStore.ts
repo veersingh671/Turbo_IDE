@@ -7,11 +7,14 @@ export interface ToolchainStatus {
   pioPath: string | null;
   pythonInstalled: boolean;
   pythonPath: string | null;
+  bundledPythonAvailable?: boolean;
   pyserialInstalled: boolean;
   targetPlatform: string;
   platformInstalled: boolean;
   compilerInstalled: boolean;
   compilerPath: string | null;
+  frameworkInstalled?: boolean;
+  turboCacheWarmed?: boolean;
 }
 
 export interface UsbHardwareDevice {

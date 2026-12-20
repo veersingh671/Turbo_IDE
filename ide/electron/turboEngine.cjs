@@ -3,6 +3,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { spawn, execFileSync } = require('child_process');
 const LibraryService = require('./libraryService.cjs');
+const ToolchainService = require('./toolchainService.cjs');
 
 class TurboEngine {
   static _readArduinoFrameworkTag(pioPackages) {
@@ -50,6 +51,7 @@ class TurboEngine {
     this.projectDir = projectDir;
     this.env = env || 'esp32dev';
     this.userProfile = process.env.USERPROFILE || process.env.HOME || '';
+    this.pioHome = ToolchainService.getPioHomeDir();
     this.managedLibDir =
       options?.managedLibDir ||
       LibraryService.resolveManagedLibDir({
@@ -57,9 +59,9 @@ class TurboEngine {
         isPackaged: Boolean(__dirname.includes('app.asar')),
         userProfile: this.userProfile,
       });
-    this.pioPackages = path.join(this.userProfile, '.platformio', 'packages');
+    this.pioPackages = path.join(this.pioHome, 'packages');
     this.cacheProfile = TurboEngine._readArduinoFrameworkTag(this.pioPackages);
-    this.globalCacheDir = path.join(this.userProfile, '.platformio', 'turbo_cache', `${this.env}__${this.cacheProfile}`);
+    this.globalCacheDir = path.join(this.pioHome, 'turbo_cache', `${this.env}__${this.cacheProfile}`);
 
     // Tools
     const ext = process.platform === 'win32' ? '.exe' : '';
@@ -68,10 +70,14 @@ class TurboEngine {
     this.gxxExe = defaultTc.gxxExe;
     this.gccExe = defaultTc.gccExe;
     this.sizeExe = defaultTc.sizeExe;
-    this.pythonExe = path.join(this.userProfile, '.platformio', 'penv', 'Scripts', `python${ext}`);
-    this.esptoolExe = path.join(this.userProfile, '.platformio', 'penv', 'Scripts', `esptool${ext}`);
+    this.pythonExe =
+      ToolchainService.resolvePythonExecutable() ||
+      path.join(this.pioHome, 'penv', 'Scripts', `python${ext}`);
+    this.esptoolExe = path.join(this.pioHome, 'penv', 'Scripts', `esptool${ext}`);
     this.esptoolPy = path.join(this.pioPackages, 'tool-esptoolpy', 'esptool.py');
-    this.pioExe = path.join(this.userProfile, '.platformio', 'penv', 'Scripts', `pio${ext}`);
+    this.pioExe =
+      ToolchainService.resolvePioExecutable() ||
+      path.join(this.pioHome, 'penv', 'Scripts', `pio${ext}`);
 
     this.buildDir = path.join(projectDir, '.pio', 'build', this.env);
     this.turboDir = path.join(projectDir, '.pio', 'turbo');
@@ -191,7 +197,7 @@ class TurboEngine {
     const cloned = JSON.parse(JSON.stringify(meta));
     const srcDir = path.join(this.projectDir, 'src');
     const incDir = path.join(this.projectDir, 'include');
-    const pioRoot = path.join(this.userProfile, '.platformio').toLowerCase();
+    const pioRoot = this.pioHome.toLowerCase();
     const projectRoot = this.projectDir.toLowerCase();
     const buildIncludes = Array.isArray(cloned.includes?.build) ? cloned.includes.build : [];
     const filteredBuild = buildIncludes.filter((p) => {
@@ -284,6 +290,7 @@ class TurboEngine {
       const proc = spawn(this.pioExe, ['run', '-e', this.env, '-t', 'idedata'], {
         cwd: this.projectDir,
         windowsHide: true,
+        env: ToolchainService.buildPioChildEnv(),
       });
 
       let stdout = '';

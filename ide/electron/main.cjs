@@ -155,12 +155,7 @@ function runPlatformIO(args, { onComplete, onProgress, inactivityTimeoutMs = 0, 
       cwd: currentWorkspacePath,
       windowsHide: true,
       stdio: ['ignore', 'pipe', 'pipe'],
-      env: {
-        ...process.env,
-        PYTHONUNBUFFERED: '1',
-        PYTHONIOENCODING: 'utf-8',
-        NO_COLOR: '1',
-      },
+      env: ToolchainService.buildPioChildEnv(),
     });
     if (trackUpload) activeUploadProc = proc;
 
@@ -969,6 +964,25 @@ ipcMain.handle('project:build', async (event, env) => {
   };
 
   try {
+    const toolchain = ToolchainService.getToolchainStatus({
+      projectDir: hasActiveWorkspace ? currentWorkspacePath : '',
+      environment: selectedEnv,
+    });
+    if (!toolchain.ready || toolchain.frameworkInstalled === false) {
+      const msg = !toolchain.pioInstalled
+        ? 'Compiler toolchain (PlatformIO) is not installed on this system.'
+        : `Board platform, framework, or compiler binaries for "${toolchain.targetPlatform}" are not installed yet.`;
+      sendBuildLog(`[ERROR] ${msg}`);
+      return {
+        success: false,
+        needsToolchainInstall: true,
+        missingPlatform: toolchain.targetPlatform,
+        toolchainStatus: toolchain,
+        env: selectedEnv,
+        error: msg,
+      };
+    }
+
     if (TurboEngine.isSupported(currentWorkspacePath, selectedEnv)) {
       const engine = new TurboEngine(currentWorkspacePath, selectedEnv, {
         managedLibDir: getManagedLibraryDir(),
@@ -987,23 +1001,6 @@ ipcMain.handle('project:build', async (event, env) => {
         }
         sendBuildLog(`[TurboEngine] Falling back to PlatformIO (${msg.split(/\r?\n/)[0]})...`);
       }
-    }
-
-    const toolchain = ToolchainService.getToolchainStatus({
-      projectDir: hasActiveWorkspace ? currentWorkspacePath : '',
-      environment: selectedEnv,
-    });
-    if (!toolchain.pioInstalled) {
-      const msg = 'Compiler toolchain (PlatformIO) is not installed on this system.';
-      sendBuildLog(`[ERROR] ${msg}`);
-      return {
-        success: false,
-        needsToolchainInstall: true,
-        missingPlatform: toolchain.targetPlatform,
-        toolchainStatus: toolchain,
-        env: selectedEnv,
-        error: msg,
-      };
     }
 
     sendBuildLog(`[Turbo IDE] Building PlatformIO environment: ${selectedEnv}`);
@@ -1113,6 +1110,23 @@ ipcMain.handle('project:upload', async (event, {
           sendBuildLog(`[TurboEngine] Falling back to PlatformIO uploader (${msg.split(/\r?\n/)[0]})...`);
         }
       }
+    }
+
+    const toolchain = ToolchainService.getToolchainStatus({
+      projectDir: hasActiveWorkspace ? currentWorkspacePath : '',
+      environment: selectedEnv,
+    });
+    if (!toolchain.ready || toolchain.frameworkInstalled === false) {
+      const msg = !toolchain.pioInstalled
+        ? 'Compiler toolchain (PlatformIO) is not installed on this system.'
+        : `Board platform, framework, or compiler binaries for "${toolchain.targetPlatform}" are not installed yet.`;
+      return {
+        success: false,
+        needsToolchainInstall: true,
+        missingPlatform: toolchain.targetPlatform,
+        toolchainStatus: toolchain,
+        error: msg,
+      };
     }
 
     if (eraseAllFlash) {

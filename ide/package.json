@@ -67,6 +67,12 @@
         "to": "libraries"
       }
     ],
+    "extraResources": [
+      {
+        "from": "build/runtime",
+        "to": "runtime"
+      }
+    ],
     "asarUnpack": [
       "electron/serialWorker.py",
       "node_modules/node-pty/**/*"

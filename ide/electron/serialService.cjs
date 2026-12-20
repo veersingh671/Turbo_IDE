@@ -3,6 +3,7 @@ const util = require('util');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
+const ToolchainService = require('./toolchainService.cjs');
 
 const execFileAsync = util.promisify(execFile);
 
@@ -26,13 +27,15 @@ class SerialService {
   }
 
   _resolvePython() {
-    const userProfile = process.env.USERPROFILE || os.homedir();
-    const pioPyWin = path.join(userProfile, '.platformio', 'penv', 'Scripts', 'python.exe');
-    const pioPyUnix = path.join(userProfile, '.platformio', 'penv', 'bin', 'python');
-    
+    const resolved = ToolchainService.resolvePythonExecutable();
+    if (resolved) return resolved;
+
+    const pioHome = ToolchainService.getPioHomeDir();
+    const pioPyWin = path.join(pioHome, 'penv', 'Scripts', 'python.exe');
+    const pioPyUnix = path.join(pioHome, 'penv', 'bin', 'python');
     if (fs.existsSync(pioPyWin)) return pioPyWin;
     if (fs.existsSync(pioPyUnix)) return pioPyUnix;
-    return 'python';
+    return process.platform === 'win32' ? 'python.exe' : 'python3';
   }
 
   listPorts() {

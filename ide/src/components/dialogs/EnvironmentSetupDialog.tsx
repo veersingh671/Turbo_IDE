@@ -87,7 +87,9 @@ export const EnvironmentSetupDialog: React.FC = () => {
   };
 
   const targetLabel = toolchainStatus?.targetPlatform || boardConfig.platform || 'espressif32';
-  const needsToolchain = Boolean(toolchainStatus && !toolchainStatus.ready);
+  const needsToolchain = Boolean(
+    toolchainStatus && (!toolchainStatus.ready || toolchainStatus.frameworkInstalled === false)
+  );
 
   return (
     <div
@@ -173,7 +175,11 @@ export const EnvironmentSetupDialog: React.FC = () => {
                 <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px' }}>
                   <span style={{ color: 'var(--text-secondary)' }}>Python Runtime</span>
                   <span style={{ color: toolchainStatus.pythonInstalled ? 'var(--success)' : 'var(--warning)', fontWeight: 600 }}>
-                    {toolchainStatus.pythonInstalled ? 'Installed' : 'Not Found'}
+                    {toolchainStatus.pythonInstalled
+                      ? toolchainStatus.bundledPythonAvailable && toolchainStatus.pythonPath?.includes('runtime')
+                        ? 'Bundled Ready'
+                        : 'Installed'
+                      : 'Not Found'}
                   </span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px' }}>
@@ -190,10 +196,28 @@ export const EnvironmentSetupDialog: React.FC = () => {
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px' }}>
                   <span style={{ color: 'var(--text-secondary)' }}>Board Platform &amp; Compiler ({targetLabel})</span>
-                  <span style={{ color: toolchainStatus.compilerInstalled ? 'var(--success)' : 'var(--error)', fontWeight: 600 }}>
-                    {toolchainStatus.compilerInstalled ? 'Ready' : 'Missing'}
+                  <span
+                    style={{
+                      color:
+                        toolchainStatus.compilerInstalled && toolchainStatus.frameworkInstalled !== false
+                          ? 'var(--success)'
+                          : 'var(--error)',
+                      fontWeight: 600,
+                    }}
+                  >
+                    {toolchainStatus.compilerInstalled && toolchainStatus.frameworkInstalled !== false
+                      ? 'Ready'
+                      : 'Missing'}
                   </span>
                 </div>
+                {targetLabel === 'espressif32' && (
+                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px' }}>
+                    <span style={{ color: 'var(--text-secondary)' }}>Pre-warmed Fast Build Cache</span>
+                    <span style={{ color: toolchainStatus.turboCacheWarmed ? 'var(--success)' : 'var(--warning)', fontWeight: 600 }}>
+                      {toolchainStatus.turboCacheWarmed ? 'Cached' : 'Will seed during setup'}
+                    </span>
+                  </div>
+                )}
               </div>
             ) : (
               <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
@@ -229,10 +253,10 @@ export const EnvironmentSetupDialog: React.FC = () => {
               </div>
             )}
 
-            {toolchainStatus?.ready && (
+            {toolchainStatus?.ready && toolchainStatus?.frameworkInstalled !== false && (
               <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '11.5px', color: 'var(--success)' }}>
                 <CheckCircle2 size={14} />
-                <span>Compiler and PlatformIO binaries are installed and ready.</span>
+                <span>Compiler, framework packages, and PlatformIO binaries are installed and ready.</span>
               </div>
             )}
           </section>

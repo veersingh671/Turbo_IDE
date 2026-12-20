@@ -751,12 +751,20 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
               buildProgress: {
                 ...state.buildProgress,
                 status: 'failed',
-                stage: 'Upload Failed',
+                stage: res?.needsToolchainInstall ? 'Compiler Toolchain Missing' : 'Upload Failed',
                 logs: nextLogs,
                 failureExplanation: explainBuildFailure(nextLogs, errMsg),
               },
             };
           });
+          if (res?.needsToolchainInstall) {
+            if (res.toolchainStatus) {
+              useToolchainStore.setState({ toolchainStatus: res.toolchainStatus });
+            } else {
+              void useToolchainStore.getState().checkToolchain();
+            }
+            useAppStore.getState().setSetupModalOpen(true);
+          }
         }
       } catch (err: any) {
         const errMsg = err?.message || String(err);

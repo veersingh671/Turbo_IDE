@@ -2,7 +2,7 @@ const fs = require('node:fs');
 const https = require('node:https');
 const os = require('node:os');
 const path = require('node:path');
-const { spawn, execFile } = require('node:child_process');
+const { spawn, execFile, execFileSync } = require('node:child_process');
 const { promisify } = require('node:util');
 
 const execFileAsync = promisify(execFile);
@@ -22,7 +22,9 @@ const ENV_PLATFORM_MAP = {
 
 const PLATFORM_TOOLCHAIN_SPECS = {
   espressif32: {
+    defaultEnv: 'esp32dev',
     platformDirs: ['espressif32'],
+    frameworkDirs: ['framework-arduinoespressif32'],
     compilers: [
       { packageDir: 'toolchain-xtensa-esp-elf', binary: 'xtensa-esp32-elf-g++' },
       { packageDir: 'toolchain-xtensa-esp32', binary: 'xtensa-esp32-elf-g++' },
@@ -31,21 +33,29 @@ const PLATFORM_TOOLCHAIN_SPECS = {
     ],
   },
   atmelavr: {
+    defaultEnv: 'uno',
     platformDirs: ['atmelavr'],
+    frameworkDirs: ['framework-arduino-avr'],
     compilers: [{ packageDir: 'toolchain-atmelavr', binary: 'avr-g++' }],
   },
   raspberrypi: {
+    defaultEnv: 'pico',
     platformDirs: ['raspberrypi'],
+    frameworkDirs: ['framework-arduinopico', 'framework-arduino-mbed'],
     compilers: [
       { packageDir: 'toolchain-rp2040-earlephilhower', binary: 'arm-none-eabi-g++' },
       { packageDir: 'toolchain-gccarmnoneeabi', binary: 'arm-none-eabi-g++' },
     ],
   },
   ststm32: {
+    defaultEnv: 'bluepill_f103c8',
     platformDirs: ['ststm32'],
+    frameworkDirs: ['framework-arduinoststm32'],
     compilers: [{ packageDir: 'toolchain-gccarmnoneeabi', binary: 'arm-none-eabi-g++' }],
   },
 };
+
+let activeInstallPromise = null;
 
 function stripAnsi(text) {
   return String(text || '')
@@ -56,6 +66,65 @@ function stripAnsi(text) {
 function getPioHomeDir(env = process.env) {
   const userProfile = env.USERPROFILE || env.HOME || os.homedir() || '';
   return env.PLATFORMIO_CORE_DIR || path.join(userProfile, '.platformio');
+}
+
+function buildPioChildEnv(extraEnv = {}) {
+  return {
+    ...process.env,
+    ...extraEnv,
+    PYTHONUNBUFFERED: '1',
+    PYTHONIOENCODING: 'utf-8',
+    NO_COLOR: '1',
+    PLATFORMIO_SETTING_ENABLE_TELEMETRY: 'false',
+    PLATFORMIO_DISABLE_PROMPTS: '1',
+  };
+}
+
+function resolveBundledPythonExecutable({
+  platform = process.platform,
+  resourcesPath = process.resourcesPath,
+  existsSync = fs.existsSync,
+} = {}) {
+  const exeRel = platform === 'win32'
+    ? path.join('runtime', 'python', 'python.exe')
+    : path.join('runtime', 'python', 'bin', 'python3');
+
+  const candidates = [
+    resourcesPath ? path.join(resourcesPath, exeRel) : '',
+    path.resolve(__dirname, '..', 'build', exeRel),
+  ].filter(Boolean);
+
+  for (const candidate of candidates) {
+    try {
+      if (existsSync(candidate)) return candidate;
+    } catch {}
+  }
+  return null;
+}
+
+function readWindowsRegistryPath(platform = process.platform) {
+  if (platform !== 'win32') return '';
+  const dirs = [];
+  for (const key of [
+    'HKCU\\Environment',
+    'HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment',
+  ]) {
+    try {
+      const out = execFileSync('reg.exe', ['query', key, '/v', 'Path'], {
+        encoding: 'utf8',
+        windowsHide: true,
+        timeout: 3000,
+      });
+      const match = out.match(/Path\s+REG_(?:EXPAND_)?SZ\s+(.+)/i);
+      if (match && match[1]) {
+        const expanded = match[1]
+          .trim()
+          .replace(/%([^%]+)%/g, (_, name) => process.env[name] || `%${name}%`);
+        dirs.push(expanded);
+      }
+    } catch {}
+  }
+  return dirs.join(path.delimiter);
 }
 
 function resolvePioExecutable({ env = process.env, platform = process.platform, existsSync = fs.existsSync } = {}) {
@@ -93,16 +162,27 @@ function resolvePioExecutable({ env = process.env, platform = process.platform, 
   return null;
 }
 
-function resolvePythonExecutable({ env = process.env, platform = process.platform, existsSync = fs.existsSync } = {}) {
+function resolvePythonExecutable({
+  env = process.env,
+  platform = process.platform,
+  resourcesPath = process.resourcesPath,
+  includeBundled = true,
+  refreshRegistryPath = false,
+  existsSync = fs.existsSync,
+} = {}) {
   const pioHome = getPioHomeDir(env);
   const localAppData = env.LOCALAPPDATA || '';
   const candidates =
     platform === 'win32'
       ? [
           path.join(pioHome, 'penv', 'Scripts', 'python.exe'),
-          localAppData ? path.join(localAppData, 'Programs', 'Python', 'Python312', 'python.exe') : '',
-          localAppData ? path.join(localAppData, 'Programs', 'Python', 'Python311', 'python.exe') : '',
-          localAppData ? path.join(localAppData, 'Programs', 'Python', 'Python310', 'python.exe') : '',
+          ...(localAppData
+            ? ['Python314', 'Python313', 'Python312', 'Python311', 'Python310'].map((ver) =>
+                path.join(localAppData, 'Programs', 'Python', ver, 'python.exe')
+              )
+            : []),
+          'C:\\Program Files\\Python314\\python.exe',
+          'C:\\Program Files\\Python313\\python.exe',
           'C:\\Program Files\\Python312\\python.exe',
           'C:\\Program Files\\Python311\\python.exe',
           'C:\\Program Files\\Python310\\python.exe',
@@ -121,8 +201,14 @@ function resolvePythonExecutable({ env = process.env, platform = process.platfor
   }
 
   const binNames = platform === 'win32' ? ['python.exe', 'python3.exe'] : ['python3', 'python'];
-  const rawPath = env.PATH || env.Path || '';
-  for (const dir of rawPath.split(path.delimiter).map((d) => d.trim()).filter(Boolean)) {
+  const combinedPath = [
+    env.PATH || env.Path || '',
+    refreshRegistryPath ? readWindowsRegistryPath(platform) : '',
+  ]
+    .filter(Boolean)
+    .join(path.delimiter);
+
+  for (const dir of combinedPath.split(path.delimiter).map((d) => d.trim()).filter(Boolean)) {
     if (dir.toLowerCase().includes('windowsapps')) continue;
     for (const binName of binNames) {
       const candidate = path.join(dir, binName);
@@ -131,6 +217,12 @@ function resolvePythonExecutable({ env = process.env, platform = process.platfor
       } catch {}
     }
   }
+
+  if (includeBundled) {
+    const bundled = resolveBundledPythonExecutable({ platform, resourcesPath, existsSync });
+    if (bundled) return bundled;
+  }
+
   return null;
 }
 
@@ -196,6 +288,7 @@ function checkPlatformCompiler({
   const pioHome = getPioHomeDir(env);
   const platformsDir = path.join(pioHome, 'platforms');
   const packagesDir = path.join(pioHome, 'packages');
+  const turboCacheDir = path.join(pioHome, 'turbo_cache');
   const normalized = String(targetPlatform || 'espressif32').toLowerCase();
   const spec = PLATFORM_TOOLCHAIN_SPECS[normalized];
   const ext = platform === 'win32' ? '.exe' : '';
@@ -225,11 +318,44 @@ function checkPlatformCompiler({
     compilerInstalled = platformInstalled;
   }
 
+  let frameworkInstalled = false;
+  if (spec?.frameworkDirs?.length) {
+    try {
+      if (existsSync(packagesDir)) {
+        const pkgEntries = readdirSync(packagesDir);
+        frameworkInstalled = spec.frameworkDirs.some((fw) =>
+          pkgEntries.some((entry) => entry.toLowerCase().startsWith(fw.toLowerCase()))
+        );
+      }
+    } catch {}
+  } else {
+    frameworkInstalled = platformInstalled;
+  }
+
+  let turboCacheWarmed = false;
+  if (normalized === 'espressif32') {
+    try {
+      if (existsSync(turboCacheDir)) {
+        const cacheEntries = readdirSync(turboCacheDir);
+        turboCacheWarmed = cacheEntries.some((entry) => {
+          if (!entry.startsWith('esp32dev__')) return false;
+          const dir = path.join(turboCacheDir, entry);
+          return (
+            existsSync(path.join(dir, 'base_metadata.json')) &&
+            existsSync(path.join(dir, 'libFrameworkArduino.a'))
+          );
+        });
+      }
+    } catch {}
+  }
+
   return {
     targetPlatform: normalized,
     platformInstalled,
     compilerInstalled,
     compilerPath,
+    frameworkInstalled,
+    turboCacheWarmed,
   };
 }
 
@@ -238,12 +364,21 @@ function getToolchainStatus({
   environment = '',
   env = process.env,
   platform = process.platform,
+  resourcesPath = process.resourcesPath,
+  includeBundledPython = true,
   existsSync = fs.existsSync,
   readFileSync = fs.readFileSync,
   readdirSync = fs.readdirSync,
 } = {}) {
   const pioPath = resolvePioExecutable({ env, platform, existsSync });
-  const pythonPath = resolvePythonExecutable({ env, platform, existsSync });
+  const pythonPath = resolvePythonExecutable({
+    env,
+    platform,
+    resourcesPath,
+    includeBundled: includeBundledPython,
+    existsSync,
+  });
+  const bundledPythonPath = resolveBundledPythonExecutable({ platform, resourcesPath, existsSync });
   const pyserialInstalled = hasPyserialInPenv({ env, platform, existsSync });
   const targetPlatform = resolveTargetPlatform({ projectDir, environment, existsSync, readFileSync });
   const platformStatus = checkPlatformCompiler({
@@ -263,12 +398,13 @@ function getToolchainStatus({
     pioPath,
     pythonInstalled: Boolean(pythonPath),
     pythonPath,
+    bundledPythonAvailable: Boolean(bundledPythonPath),
     pyserialInstalled,
     ...platformStatus,
   };
 }
 
-function downloadWithRedirects(url, destPath, redirectsLeft = 5) {
+function downloadWithRedirects(url, destPath, redirectsLeft = 6) {
   return new Promise((resolve, reject) => {
     const req = https.get(url, { headers: { 'User-Agent': 'Turbo-IDE/1.2.0' } }, (res) => {
       const code = res.statusCode || 0;
@@ -289,7 +425,7 @@ function downloadWithRedirects(url, destPath, redirectsLeft = 5) {
       out.on('error', (err) => out.close(() => reject(err)));
       res.on('error', reject);
     });
-    req.setTimeout(120000, () => req.destroy(new Error(`Download timed out for ${url}`)));
+    req.setTimeout(300000, () => req.destroy(new Error(`Download timed out for ${url}`)));
     req.on('error', reject);
   });
 }
@@ -301,13 +437,7 @@ function spawnLogged(cmd, args, { cwd, env, onProgress } = {}) {
       windowsHide: true,
       shell: false,
       stdio: ['ignore', 'pipe', 'pipe'],
-      env: {
-        ...process.env,
-        ...(env || {}),
-        PYTHONUNBUFFERED: '1',
-        PYTHONIOENCODING: 'utf-8',
-        NO_COLOR: '1',
-      },
+      env: buildPioChildEnv(env),
     });
     let output = '';
     const emit = (chunk) => {
@@ -327,15 +457,20 @@ function spawnLogged(cmd, args, { cwd, env, onProgress } = {}) {
 }
 
 async function ensurePythonRuntime(onProgress) {
-  let python = resolvePythonExecutable();
-  if (python) return python;
+  let python = resolvePythonExecutable({ refreshRegistryPath: true });
+  if (python) {
+    const bundled = resolveBundledPythonExecutable();
+    if (bundled && path.resolve(python) === path.resolve(bundled)) {
+      onProgress?.(`[Setup] Using bundled portable Python runtime (${python}).\n`);
+    }
+    return python;
+  }
 
   if (process.platform !== 'win32') {
     throw new Error('Python 3 runtime not found. Install Python 3 using your package manager and retry.');
   }
 
   onProgress?.('[Setup] Python runtime not detected. Installing Python 3.11...\n');
-  let wingetWorked = false;
   try {
     await execFileAsync('where.exe', ['winget'], { windowsHide: true });
     await spawnLogged(
@@ -351,40 +486,105 @@ async function ensurePythonRuntime(onProgress) {
       ],
       { onProgress }
     );
-    wingetWorked = true;
   } catch (err) {
     onProgress?.(`[Setup] winget Python install fallback triggered (${err.message.split(/\r?\n/)[0]})...\n`);
   }
 
-  python = resolvePythonExecutable();
+  python = resolvePythonExecutable({ refreshRegistryPath: true });
   if (python) return python;
 
-  if (!wingetWorked) {
-    const installerName = process.arch === 'arm64' ? 'python-3.11.9-arm64.exe' : 'python-3.11.9-amd64.exe';
-    const installerUrl = `https://www.python.org/ftp/python/3.11.9/${installerName}`;
-    const installerPath = path.join(os.tmpdir(), installerName);
-    onProgress?.(`[Setup] Downloading official ${installerName}...\n`);
-    try {
-      await downloadWithRedirects(installerUrl, installerPath);
-      onProgress?.(`[Setup] Running silent Python installer...\n`);
-      await execFileAsync(
-        installerPath,
-        ['/quiet', 'InstallAllUsers=0', 'PrependPath=1', 'Include_pip=1', 'Include_test=0'],
-        { windowsHide: true }
-      );
-    } finally {
-      fs.rmSync(installerPath, { force: true });
-    }
+  const installerName = process.arch === 'arm64' ? 'python-3.11.9-arm64.exe' : 'python-3.11.9-amd64.exe';
+  const installerUrl = `https://www.python.org/ftp/python/3.11.9/${installerName}`;
+  const installerPath = path.join(os.tmpdir(), installerName);
+  onProgress?.(`[Setup] Downloading official ${installerName}...\n`);
+  try {
+    await downloadWithRedirects(installerUrl, installerPath);
+    onProgress?.('[Setup] Running silent Python installer...\n');
+    await execFileAsync(
+      installerPath,
+      ['/quiet', 'InstallAllUsers=0', 'PrependPath=1', 'Include_pip=1', 'Include_test=0'],
+      { windowsHide: true }
+    );
+  } finally {
+    fs.rmSync(installerPath, { force: true });
   }
 
-  python = resolvePythonExecutable();
+  python = resolvePythonExecutable({ refreshRegistryPath: true });
   if (!python) {
     throw new Error('Python installation finished, but python.exe could not be located.');
   }
   return python;
 }
 
-async function installToolchain({ projectDir = '', environment = '', platform = '', onProgress } = {}) {
+async function seedBootstrapProject({ pioExe, targetPlatform, environment, onProgress }) {
+  const spec = PLATFORM_TOOLCHAIN_SPECS[targetPlatform] || PLATFORM_TOOLCHAIN_SPECS.espressif32;
+  const normalizedEnv = String(environment || '').trim().toLowerCase();
+  const useEnv =
+    normalizedEnv && ENV_PLATFORM_MAP[normalizedEnv] === targetPlatform
+      ? normalizedEnv
+      : spec.defaultEnv || 'esp32dev';
+
+  const bootstrapDir = fs.mkdtempSync(path.join(os.tmpdir(), 'turbo-pio-seed-'));
+  try {
+    fs.mkdirSync(path.join(bootstrapDir, 'src'), { recursive: true });
+    fs.mkdirSync(path.join(bootstrapDir, 'include'), { recursive: true });
+    fs.mkdirSync(path.join(bootstrapDir, 'lib'), { recursive: true });
+    fs.writeFileSync(
+      path.join(bootstrapDir, 'platformio.ini'),
+      [
+        `[env:${useEnv}]`,
+        `platform = ${targetPlatform}`,
+        `board = ${useEnv}`,
+        'framework = arduino',
+        '',
+      ].join('\n'),
+      'utf8'
+    );
+    fs.writeFileSync(
+      path.join(bootstrapDir, 'src', 'main.cpp'),
+      '#include <Arduino.h>\nvoid setup() {}\nvoid loop() {}\n',
+      'utf8'
+    );
+
+    onProgress?.(`[Setup] Downloading and verifying ${targetPlatform} compiler, framework & flash tools (${useEnv})...\n`);
+    await spawnLogged(pioExe, ['run', '-e', useEnv], {
+      cwd: bootstrapDir,
+      onProgress,
+    });
+
+    if (targetPlatform === 'espressif32') {
+      const ideDataPath = path.join(bootstrapDir, '.pio', 'build', useEnv, 'idedata.json');
+      if (!fs.existsSync(ideDataPath)) {
+        try {
+          await spawnLogged(pioExe, ['run', '-e', useEnv, '-t', 'idedata'], {
+            cwd: bootstrapDir,
+            onProgress,
+          });
+        } catch {}
+      }
+      try {
+        const TurboEngine = require('./turboEngine.cjs');
+        const engine = new TurboEngine(bootstrapDir, useEnv);
+        engine.seedGlobalCacheFromBuild();
+        const globalMeta = path.join(engine.globalCacheDir, 'base_metadata.json');
+        if (!fs.existsSync(globalMeta) && fs.existsSync(ideDataPath)) {
+          const parsed = JSON.parse(fs.readFileSync(ideDataPath, 'utf8'));
+          if (engine._isValidCachedMetadata(parsed)) {
+            fs.mkdirSync(engine.globalCacheDir, { recursive: true });
+            fs.writeFileSync(globalMeta, JSON.stringify(parsed, null, 2), 'utf8');
+          }
+        }
+        onProgress?.('[Setup] Global TurboEngine cache pre-warmed (new projects compile in ~1-2s).\n');
+      } catch (cacheErr) {
+        onProgress?.(`[Setup] Note: Global cache seeding skipped (${cacheErr.message}).\n`);
+      }
+    }
+  } finally {
+    fs.rmSync(bootstrapDir, { recursive: true, force: true });
+  }
+}
+
+async function runInstallToolchain({ projectDir = '', environment = '', platform = '', onProgress } = {}) {
   const targetPlatform = platform || resolveTargetPlatform({ projectDir, environment });
   const pioHome = getPioHomeDir();
   const penvDir = path.join(pioHome, 'penv');
@@ -397,33 +597,38 @@ async function installToolchain({ projectDir = '', environment = '', platform = 
   let pioExe = resolvePioExecutable();
   if (!pioExe) {
     const pythonExe = await ensurePythonRuntime(onProgress);
-    const getPioScript = path.join(os.tmpdir(), 'get-platformio.py');
-    onProgress?.('[Setup] Installing PlatformIO Core toolchain into ~/.platformio...\n');
-    let installedViaScript = false;
+    fs.mkdirSync(pioHome, { recursive: true });
+
+    let venvInstalled = false;
     try {
-      await downloadWithRedirects(
-        'https://raw.githubusercontent.com/platformio/platformio-core-installer/master/get-platformio.py',
-        getPioScript
-      );
-      await spawnLogged(pythonExe, [getPioScript], { onProgress });
-      installedViaScript = true;
-    } catch (scriptErr) {
-      onProgress?.(`[Setup] Core installer script fallback triggered (${scriptErr.message.split(/\r?\n/)[0]})...\n`);
-    } finally {
-      fs.rmSync(getPioScript, { force: true });
+      if (!fs.existsSync(penvPython)) {
+        onProgress?.('[Setup] Creating isolated PlatformIO Python environment (~/.platformio/penv)...\n');
+        await spawnLogged(pythonExe, ['-m', 'venv', penvDir], { onProgress });
+      }
+      if (fs.existsSync(penvPython)) {
+        onProgress?.('[Setup] Installing PlatformIO Core & pyserial into ~/.platformio/penv...\n');
+        await spawnLogged(penvPython, ['-m', 'pip', 'install', '--upgrade', 'pip', 'platformio', 'pyserial'], {
+          onProgress,
+        });
+        venvInstalled = Boolean(resolvePioExecutable());
+      }
+    } catch (venvErr) {
+      onProgress?.(`[Setup] Isolated venv install fallback triggered (${venvErr.message.split(/\r?\n/)[0]})...\n`);
     }
 
     pioExe = resolvePioExecutable();
-    if (!pioExe || !installedViaScript) {
-      fs.mkdirSync(pioHome, { recursive: true });
-      if (!fs.existsSync(penvPython)) {
-        onProgress?.('[Setup] Creating isolated Python virtual environment...\n');
-        await spawnLogged(pythonExe, ['-m', 'venv', penvDir], { onProgress });
+    if (!pioExe || !venvInstalled) {
+      const getPioScript = path.join(os.tmpdir(), 'get-platformio.py');
+      onProgress?.('[Setup] Running PlatformIO Core bootstrap script...\n');
+      try {
+        await downloadWithRedirects(
+          'https://raw.githubusercontent.com/platformio/platformio-core-installer/master/get-platformio.py',
+          getPioScript
+        );
+        await spawnLogged(pythonExe, [getPioScript], { onProgress });
+      } finally {
+        fs.rmSync(getPioScript, { force: true });
       }
-      onProgress?.('[Setup] Installing PlatformIO Core & pyserial via pip...\n');
-      await spawnLogged(penvPython, ['-m', 'pip', 'install', '--upgrade', 'pip', 'platformio', 'pyserial'], {
-        onProgress,
-      });
       pioExe = resolvePioExecutable();
     }
   }
@@ -438,10 +643,25 @@ async function installToolchain({ projectDir = '', environment = '', platform = 
   }
 
   const currentPlatformCheck = checkPlatformCompiler({ targetPlatform });
-  if (targetPlatform && (!currentPlatformCheck.platformInstalled || !currentPlatformCheck.compilerInstalled)) {
-    onProgress?.(`[Setup] Installing ${targetPlatform} platform & compiler binaries...\n`);
+  if (targetPlatform && !currentPlatformCheck.platformInstalled) {
+    onProgress?.(`[Setup] Installing ${targetPlatform} platform definition...\n`);
     await spawnLogged(pioExe, ['pkg', 'install', '-g', '-p', targetPlatform], {
       cwd: projectDir && fs.existsSync(projectDir) ? projectDir : os.homedir(),
+      onProgress,
+    });
+  }
+
+  const postPlatformCheck = checkPlatformCompiler({ targetPlatform });
+  const needsBootstrapSeed =
+    !postPlatformCheck.compilerInstalled ||
+    !postPlatformCheck.frameworkInstalled ||
+    (targetPlatform === 'espressif32' && !postPlatformCheck.turboCacheWarmed);
+
+  if (needsBootstrapSeed) {
+    await seedBootstrapProject({
+      pioExe,
+      targetPlatform,
+      environment,
       onProgress,
     });
   }
@@ -454,14 +674,27 @@ async function installToolchain({ projectDir = '', environment = '', platform = 
   };
 }
 
+function installToolchain(options = {}) {
+  if (activeInstallPromise) {
+    return activeInstallPromise;
+  }
+  activeInstallPromise = runInstallToolchain(options).finally(() => {
+    activeInstallPromise = null;
+  });
+  return activeInstallPromise;
+}
+
 module.exports = {
   ENV_PLATFORM_MAP,
   PLATFORM_TOOLCHAIN_SPECS,
+  buildPioChildEnv,
   checkPlatformCompiler,
   getPioHomeDir,
   getToolchainStatus,
   hasPyserialInPenv,
   installToolchain,
+  readWindowsRegistryPath,
+  resolveBundledPythonExecutable,
   resolvePioExecutable,
   resolvePythonExecutable,
   resolveTargetPlatform,
