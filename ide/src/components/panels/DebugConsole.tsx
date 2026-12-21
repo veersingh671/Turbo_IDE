@@ -1,7 +1,8 @@
-import React, { useLayoutEffect, useRef, useState } from 'react';
+import React, { useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
+  ChevronsDown,
   Copy,
   Download,
   Pause,
@@ -18,6 +19,7 @@ import { IconButton } from '../common/IconButton';
 import { useDebugStore } from '../../stores/debugStore';
 import { notificationService } from '../../services/notificationService';
 import { DebugConsoleEntryKind } from '../../types/debug';
+import { useAutoScroll } from '../../hooks/useAutoScroll';
 
 const QUICK_COMMANDS = [
   'help',
@@ -70,7 +72,7 @@ export const DebugConsole: React.FC = () => {
   const [filter, setFilter] = useState('');
   const [history, setHistory] = useState<string[]>([]);
   const [historyIdx, setHistoryIdx] = useState(-1);
-  const logsRef = useRef<HTMLDivElement>(null);
+  const [autoScroll, setAutoScroll] = useState(true);
 
   const isSessionActive = status === 'running' || status === 'paused' || status === 'starting';
 
@@ -78,10 +80,11 @@ export const DebugConsole: React.FC = () => {
     (l) => !filter.trim() || l.text.toLowerCase().includes(filter.toLowerCase())
   );
 
-  useLayoutEffect(() => {
-    if (!logsRef.current) return;
-    logsRef.current.scrollTo({ top: logsRef.current.scrollHeight, behavior: 'auto' });
-  }, [consoleLogs]);
+  const { containerRef: logsRef, handleScroll: handleLogScroll } = useAutoScroll<HTMLDivElement>({
+    enabled: autoScroll,
+    onEnabledChange: setAutoScroll,
+    deps: [consoleLogs, filter],
+  });
 
   const submitCommand = (cmdText = input) => {
     const trimmed = cmdText.trim();
@@ -248,6 +251,14 @@ export const DebugConsole: React.FC = () => {
             />
             <Search size={12} color="var(--text-muted)" style={{ position: 'absolute', left: '6px', top: '5px' }} />
           </div>
+          <IconButton
+            size="sm"
+            title={autoScroll ? 'Disable Auto-scroll' : 'Enable Auto-scroll'}
+            active={autoScroll}
+            style={autoScroll ? { color: 'var(--accent-bright)' } : undefined}
+            icon={<ChevronsDown size={13} />}
+            onClick={() => setAutoScroll((enabled) => !enabled)}
+          />
           <IconButton size="sm" title="Copy Logs" icon={<Copy size={13} />} onClick={handleCopy} />
           <IconButton size="sm" title="Export Logs" icon={<Download size={13} />} onClick={handleExport} />
           <IconButton size="sm" title="Clear Console" icon={<Trash2 size={13} />} onClick={clearConsole} />
@@ -292,6 +303,7 @@ export const DebugConsole: React.FC = () => {
       {/* Console Log Stream */}
       <div
         ref={logsRef}
+        onScroll={handleLogScroll}
         style={{
           flex: 1,
           minHeight: 0,

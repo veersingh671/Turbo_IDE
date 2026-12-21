@@ -1,23 +1,25 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useState } from 'react';
 import { usePanelStore } from '../../stores/panelStore';
-import { Trash2, Copy, Download, Search } from 'lucide-react';
+import { Trash2, Copy, Download, Search, ChevronsDown } from 'lucide-react';
 import { IconButton } from '../common/IconButton';
 import { notificationService } from '../../services/notificationService';
+import { useAutoScroll } from '../../hooks/useAutoScroll';
 
 export const OutputPanel: React.FC = () => {
   const outputLogs = usePanelStore((s) => s.outputLogs);
   const clearOutput = usePanelStore((s) => s.clearOutput);
   const [filterQuery, setFilterQuery] = useState('');
-  const logsContainerRef = useRef<HTMLDivElement>(null);
+  const [autoScroll, setAutoScroll] = useState(true);
 
   const filteredLogs = outputLogs.filter((log) =>
     log.toLowerCase().includes(filterQuery.toLowerCase())
   );
 
-  useEffect(() => {
-    const el = logsContainerRef.current;
-    if (el) el.scrollTop = el.scrollHeight;
-  }, [filteredLogs.length]);
+  const { containerRef: logsContainerRef, handleScroll: handleOutputScroll } = useAutoScroll<HTMLDivElement>({
+    enabled: autoScroll,
+    onEnabledChange: setAutoScroll,
+    deps: [outputLogs, filterQuery],
+  });
 
   const handleCopy = () => {
     navigator.clipboard.writeText(outputLogs.join('\n'));
@@ -77,6 +79,14 @@ export const OutputPanel: React.FC = () => {
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+          <IconButton
+            size="sm"
+            title={autoScroll ? 'Disable Auto-scroll' : 'Enable Auto-scroll'}
+            active={autoScroll}
+            style={autoScroll ? { color: 'var(--accent-bright)' } : undefined}
+            icon={<ChevronsDown size={13} />}
+            onClick={() => setAutoScroll((enabled) => !enabled)}
+          />
           <IconButton size="sm" title="Copy All" icon={<Copy size={13} />} onClick={handleCopy} />
           <IconButton size="sm" title="Export Log File" icon={<Download size={13} />} onClick={handleExport} />
           <IconButton size="sm" title="Clear Output" icon={<Trash2 size={13} />} onClick={clearOutput} />
@@ -86,6 +96,7 @@ export const OutputPanel: React.FC = () => {
       {/* Log lines */}
       <div
         ref={logsContainerRef}
+        onScroll={handleOutputScroll}
         style={{
           flex: 1,
           minHeight: 0,

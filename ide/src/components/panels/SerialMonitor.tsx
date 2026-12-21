@@ -1,18 +1,19 @@
-import React, { useState, useRef, useEffect, useLayoutEffect, useCallback } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Plug,
   PlugZap,
   Trash2,
-  Download,
+  Save,
   Send,
   Clock,
-  ArrowDownToLine,
+  ChevronsDown,
   Pause,
   Play,
   RefreshCw,
   History,
   Zap,
 } from 'lucide-react';
+import { useAutoScroll } from '../../hooks/useAutoScroll';
 import { useDeviceStore } from '../../stores/deviceStore';
 import { usePanelStore } from '../../stores/panelStore';
 import { LineEnding } from '../../types/device';
@@ -67,7 +68,7 @@ const HISTORY_STORAGE_KEY = 'turbo-ide.serial-command-history';
 const LEGACY_HISTORY_STORAGE_KEY = 'aether-studio.serial-command-history';
 
 export const SerialMonitor: React.FC = () => {
-  const { availablePorts, connection, isConnecting, scanPorts, connect, disconnect, setBaudRate, setPort, setLineEnding, toggleAutoScroll } = useDeviceStore();
+  const { availablePorts, connection, isConnecting, scanPorts, connect, disconnect, setBaudRate, setPort, setLineEnding, setAutoScroll, toggleAutoScroll } = useDeviceStore();
   const { serialLogs, addSerialLog, clearSerialLogs, isSerialPaused: isPaused, setSerialPaused: setIsPaused } = usePanelStore();
   const selectPortWithBoardRestore = useProjectStore((state) => state.selectPortWithBoardRestore);
   const showTimestamps = useSettingsStore((s) => s.serialShowTimestamps);
@@ -88,7 +89,13 @@ export const SerialMonitor: React.FC = () => {
   const [historyIndex, setHistoryIndex] = useState(-1);
   const [showQuickCommands, setShowQuickCommands] = useState(true);
   const [isSending, setIsSending] = useState(false);
-  const outputRef = useRef<HTMLDivElement>(null);
+
+  const { containerRef: outputRef, handleScroll: handleOutputScroll } = useAutoScroll<HTMLDivElement>({
+    enabled: connection.autoScroll,
+    onEnabledChange: setAutoScroll,
+    paused: isPaused,
+    deps: [serialLogs, showTimestamps, serialHexView, showQuickCommands],
+  });
 
   // Scan available ports on initial load
   useEffect(() => {
@@ -108,27 +115,6 @@ export const SerialMonitor: React.FC = () => {
       // Ignore malformed local history and start with an empty list.
     }
   }, []);
-
-  // Follow incoming output after React has committed the new rows. The extra
-  // animation frame also handles bursts of serial data and panel resizes.
-  useLayoutEffect(() => {
-    if (!connection.autoScroll || isPaused || !outputRef.current) return;
-    const frame = window.requestAnimationFrame(() => {
-      if (outputRef.current) {
-        outputRef.current.scrollTo({ top: outputRef.current.scrollHeight, behavior: 'auto' });
-      }
-    });
-    return () => window.cancelAnimationFrame(frame);
-  }, [serialLogs, connection.autoScroll, isPaused, showTimestamps]);
-
-  const handleOutputScroll = () => {
-    const output = outputRef.current;
-    if (!output || !connection.autoScroll) return;
-    const distanceFromBottom = output.scrollHeight - output.scrollTop - output.clientHeight;
-    // Manual scrolling up should stop following the stream until the user
-    // explicitly enables auto-scroll again.
-    if (distanceFromBottom > 24) toggleAutoScroll();
-  };
 
   const handleManualScan = async () => {
     setIsScanning(true);
@@ -379,10 +365,11 @@ export const SerialMonitor: React.FC = () => {
             size="sm"
             title={connection.autoScroll ? 'Disable Auto-scroll' : 'Enable Auto-scroll'}
             active={connection.autoScroll}
-            icon={<ArrowDownToLine size={13} />}
+            style={connection.autoScroll ? { color: 'var(--accent-bright)' } : undefined}
+            icon={<ChevronsDown size={13} />}
             onClick={toggleAutoScroll}
           />
-          <IconButton size="sm" title="Save Log" icon={<Download size={13} />} onClick={handleSaveLog} />
+          <IconButton size="sm" title="Save Log" icon={<Save size={13} />} onClick={handleSaveLog} />
           <IconButton size="sm" title="Clear Monitor" icon={<Trash2 size={13} />} onClick={handleClear} />
         </div>
       </div>

@@ -1,9 +1,10 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useProjectStore } from '../../stores/projectStore';
 import { useSettingsStore } from '../../stores/settingsStore';
-import { Hammer, CheckCircle, AlertCircle, Loader2, ArrowDownToLine } from 'lucide-react';
+import { Hammer, AlertCircle, ChevronsDown } from 'lucide-react';
 import { Button } from '../common/Button';
 import { IconButton } from '../common/IconButton';
+import { useAutoScroll } from '../../hooks/useAutoScroll';
 
 export const BuildMonitor: React.FC = () => {
   const { buildProgress, boardConfig, startBuild, cleanBuild } = useProjectStore();
@@ -11,7 +12,12 @@ export const BuildMonitor: React.FC = () => {
   const flashWarningThreshold = useSettingsStore((s) => s.flashWarningThreshold);
   const buildAutoScrollDefault = useSettingsStore((s) => s.buildAutoScrollDefault);
   const [autoScroll, setAutoScroll] = useState(buildAutoScrollDefault);
-  const logsRef = useRef<HTMLDivElement>(null);
+
+  const { containerRef: logsRef, handleScroll: handleLogScroll } = useAutoScroll<HTMLDivElement>({
+    enabled: autoScroll,
+    onEnabledChange: setAutoScroll,
+    deps: [buildProgress.logs],
+  });
 
   useEffect(() => {
     setAutoScroll(buildAutoScrollDefault);
@@ -35,21 +41,6 @@ export const BuildMonitor: React.FC = () => {
   const ramCritical = ramPercent >= 95;
   const flashHigh = flashPercent >= flashWarningThreshold;
   const flashCritical = flashPercent >= 95;
-
-  useLayoutEffect(() => {
-    if (!autoScroll || !logsRef.current) return;
-    const frame = window.requestAnimationFrame(() => {
-      logsRef.current?.scrollTo({ top: logsRef.current.scrollHeight, behavior: 'auto' });
-    });
-    return () => window.cancelAnimationFrame(frame);
-  }, [buildProgress.logs, autoScroll]);
-
-  const handleLogScroll = () => {
-    const logs = logsRef.current;
-    if (!logs || !autoScroll) return;
-    const distanceFromBottom = logs.scrollHeight - logs.scrollTop - logs.clientHeight;
-    if (distanceFromBottom > 24) setAutoScroll(false);
-  };
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0, overflowY: 'auto', padding: '10px', gap: '10px' }}>
@@ -236,7 +227,8 @@ export const BuildMonitor: React.FC = () => {
             size="sm"
             title={autoScroll ? 'Disable build log auto-scroll' : 'Enable build log auto-scroll'}
             active={autoScroll}
-            icon={<ArrowDownToLine size={13} />}
+            style={autoScroll ? { color: 'var(--accent-bright)' } : undefined}
+            icon={<ChevronsDown size={13} />}
             onClick={() => setAutoScroll((enabled) => !enabled)}
           />
         </div>
