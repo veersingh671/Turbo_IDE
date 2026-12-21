@@ -14,11 +14,6 @@ html, body, #root {
   color: var(--text-primary);
 }
 
-[data-theme="darcula"] {
-  background-color: #242424;
-  color: #CCCCCC;
-}
-
 [data-theme="darcula"] ::-webkit-scrollbar-thumb {
   background: #555555;
 }

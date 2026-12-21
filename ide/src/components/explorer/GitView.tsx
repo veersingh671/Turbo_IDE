@@ -236,7 +236,7 @@ export const GitView: React.FC = () => {
         style={{
           padding: '10px 12px',
           borderBottom: '1px solid var(--border-secondary)',
-          backgroundColor: 'rgba(255, 255, 255, 0.015)',
+          backgroundColor: 'var(--bg-panel)',
           display: 'flex',
           flexDirection: 'column',
           gap: '8px',
@@ -318,7 +318,7 @@ export const GitView: React.FC = () => {
                     background: 'none',
                     border: 'none',
                     fontSize: '10px',
-                    color: 'var(--accent-primary)',
+                    color: 'var(--accent-bright)',
                     cursor: 'pointer',
                     padding: '1px 3px',
                     fontWeight: 500,
@@ -453,7 +453,7 @@ export const GitView: React.FC = () => {
                             style={{
                               backgroundColor: 'var(--accent-primary)',
                               border: 'none',
-                              color: '#fff',
+                              color: 'var(--on-accent, #ffffff)',
                               borderRadius: '2px',
                               padding: '2px 6px',
                               fontSize: '10px',
@@ -469,7 +469,7 @@ export const GitView: React.FC = () => {
                           style={{
                             padding: '4px 6px',
                             fontSize: '11px',
-                            color: 'var(--accent-primary)',
+                            color: 'var(--accent-bright)',
                             cursor: 'pointer',
                             display: 'flex',
                             alignItems: 'center',
@@ -513,15 +513,15 @@ export const GitView: React.FC = () => {
           <div
             style={{
               backgroundColor: isPushing
-                ? 'rgba(88, 166, 255, 0.08)'
+                ? 'color-mix(in srgb, var(--accent-primary) 10%, transparent)'
                 : ahead > 0
-                ? 'rgba(234, 179, 8, 0.08)'
-                : 'rgba(46, 160, 67, 0.08)',
+                ? 'color-mix(in srgb, var(--warning) 10%, transparent)'
+                : 'color-mix(in srgb, var(--success) 10%, transparent)',
               border: isPushing
-                ? '1px solid rgba(88, 166, 255, 0.3)'
+                ? '1px solid color-mix(in srgb, var(--accent-primary) 35%, transparent)'
                 : ahead > 0
-                ? '1px solid rgba(234, 179, 8, 0.3)'
-                : '1px solid rgba(46, 160, 67, 0.3)',
+                ? '1px solid color-mix(in srgb, var(--warning) 35%, transparent)'
+                : '1px solid color-mix(in srgb, var(--success) 35%, transparent)',
               borderRadius: '6px',
               padding: '8px 10px',
               display: 'flex',
@@ -534,9 +534,9 @@ export const GitView: React.FC = () => {
               {isPushing ? (
                 <RefreshCw size={15} color="var(--accent-primary)" className="animate-spin" />
               ) : ahead > 0 ? (
-                <Clock size={15} color="#EAB308" />
+                <Clock size={15} color="var(--warning)" />
               ) : (
-                <CheckCircle2 size={15} color="#2EA043" />
+                <CheckCircle2 size={15} color="var(--success)" />
               )}
               <div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
@@ -544,7 +544,7 @@ export const GitView: React.FC = () => {
                     style={{
                       fontSize: '11px',
                       fontWeight: 700,
-                      color: isPushing ? 'var(--accent-primary)' : ahead > 0 ? '#EAB308' : '#2EA043',
+                      color: isPushing ? 'var(--accent-primary)' : ahead > 0 ? 'var(--warning)' : 'var(--success)',
                     }}
                   >
                     {isPushing
@@ -572,10 +572,10 @@ export const GitView: React.FC = () => {
                   alignItems: 'center',
                   gap: '4px',
                   padding: '4px 8px',
-                  backgroundColor: '#EAB308',
+                  backgroundColor: 'var(--accent-primary)',
                   border: 'none',
                   borderRadius: '4px',
-                  color: '#000000',
+                  color: 'var(--on-accent, #ffffff)',
                   fontSize: '10px',
                   fontWeight: 700,
                   cursor: 'pointer',
@@ -603,7 +603,7 @@ export const GitView: React.FC = () => {
             }}
           >
             <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-              <ShieldAlert size={14} color="#EAB308" />
+              <ShieldAlert size={14} color="var(--warning)" />
               <span style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-primary)' }}>
                 No GitHub Repository Linked
               </span>
@@ -659,7 +659,7 @@ export const GitView: React.FC = () => {
                   backgroundColor: 'var(--accent-primary)',
                   border: 'none',
                   borderRadius: '3px',
-                  color: '#fff',
+                  color: 'var(--on-accent, #ffffff)',
                   fontSize: '10px',
                   fontWeight: 600,
                   cursor: 'pointer',
@@ -867,7 +867,7 @@ export const GitView: React.FC = () => {
               alignItems: 'center',
               justifyContent: 'space-between',
               padding: '6px 12px',
-              backgroundColor: 'rgba(255, 255, 255, 0.02)',
+              backgroundColor: 'var(--bg-panel)',
               cursor: 'pointer',
             }}
             onClick={() => setStagedOpen(!stagedOpen)}
@@ -881,7 +881,7 @@ export const GitView: React.FC = () => {
                 style={{
                   fontSize: '10px',
                   backgroundColor: 'rgba(88, 166, 255, 0.2)',
-                  color: 'var(--accent-primary)',
+                  color: 'var(--accent-bright)',
                   borderRadius: '10px',
                   padding: '0 6px',
                   fontWeight: 700,
@@ -951,7 +951,7 @@ export const GitView: React.FC = () => {
             <span
               style={{
                 fontSize: '10px',
-                backgroundColor: 'rgba(255, 255, 255, 0.08)',
+                backgroundColor: 'var(--bg-hover)',
                 color: 'var(--text-secondary)',
                 borderRadius: '10px',
                 padding: '0 6px',
@@ -1041,7 +1041,7 @@ export const GitView: React.FC = () => {
               alignItems: 'center',
               justifyContent: 'space-between',
               padding: '6px 12px',
-              backgroundColor: 'rgba(255, 255, 255, 0.02)',
+              backgroundColor: 'var(--bg-panel)',
               cursor: 'pointer',
             }}
             onClick={() => setGithubToolsOpen(!githubToolsOpen)}
@@ -1090,7 +1090,7 @@ export const GitView: React.FC = () => {
                 onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = 'var(--bg-hover)')}
                 onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = 'transparent')}
               >
-                <Tag size={12} color="#569CD6" />
+                <Tag size={12} color="var(--info)" />
                 <span>Releases & Firmware Assets</span>
               </div>
             </div>
@@ -1166,8 +1166,8 @@ export const GitView: React.FC = () => {
                         fontWeight: 600,
                         padding: '1px 5px',
                         borderRadius: '3px',
-                        backgroundColor: c.isDelivered !== false ? 'rgba(46, 160, 67, 0.15)' : 'rgba(234, 179, 8, 0.15)',
-                        color: c.isDelivered !== false ? '#2EA043' : '#EAB308',
+                        backgroundColor: c.isDelivered !== false ? 'color-mix(in srgb, var(--success) 15%, transparent)' : 'color-mix(in srgb, var(--warning) 15%, transparent)',
+                        color: c.isDelivered !== false ? 'var(--success)' : 'var(--warning)',
                         whiteSpace: 'nowrap',
                       }}
                       title={c.isDelivered !== false ? 'Delivered to GitHub (origin)' : 'Pending Delivery (Local only)'}
@@ -1178,7 +1178,7 @@ export const GitView: React.FC = () => {
                       style={{
                         fontFamily: 'monospace',
                         fontSize: '10px',
-                        color: 'var(--accent-primary)',
+                        color: 'var(--accent-bright)',
                         backgroundColor: 'rgba(88, 166, 255, 0.1)',
                         padding: '1px 4px',
                         borderRadius: '3px',

@@ -33,13 +33,13 @@ function colorForKind(kind: DebugConsoleEntryKind): string {
     case 'error':
       return 'var(--error)';
     case 'target':
-      return '#34d399';
+      return 'var(--success)';
     case 'eval':
-      return '#60a5fa';
+      return 'var(--accent-bright)';
     case 'result':
-      return '#facc15';
+      return 'var(--warning)';
     case 'logpoint':
-      return '#38bdf8';
+      return 'var(--info)';
     case 'gdb':
       return 'var(--text-primary)';
     case 'system':
@@ -156,17 +156,17 @@ export const DebugConsole: React.FC = () => {
               borderRadius: '999px',
               backgroundColor:
                 status === 'paused'
-                  ? 'rgba(250, 204, 21, 0.16)'
+                  ? 'color-mix(in srgb, var(--warning) 16%, transparent)'
                   : status === 'running'
-                    ? 'rgba(34, 197, 94, 0.16)'
+                    ? 'color-mix(in srgb, var(--success) 16%, transparent)'
                     : status === 'error'
-                      ? 'rgba(239, 68, 68, 0.16)'
+                      ? 'color-mix(in srgb, var(--error) 16%, transparent)'
                       : 'var(--bg-hover)',
               color:
                 status === 'paused'
-                  ? '#facc15'
+                  ? 'var(--warning)'
                   : status === 'running'
-                    ? '#22c55e'
+                    ? 'var(--success)'
                     : status === 'error'
                       ? 'var(--error)'
                       : 'var(--text-muted)',
@@ -332,7 +332,7 @@ export const DebugConsole: React.FC = () => {
           backgroundColor: 'var(--bg-sidebar)',
         }}
       >
-        <span style={{ fontFamily: 'var(--font-code)', fontSize: '12px', color: 'var(--accent-primary)', fontWeight: 700 }}>
+        <span style={{ fontFamily: 'var(--font-code)', fontSize: '12px', color: 'var(--accent-bright)', fontWeight: 700 }}>
           &gt;
         </span>
         <input

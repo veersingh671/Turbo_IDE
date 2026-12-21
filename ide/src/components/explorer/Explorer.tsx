@@ -834,9 +834,9 @@ export const Explorer: React.FC = () => {
                       title={`Jump to line ${sym.line}`}
                     >
                       {sym.kind === 'macro' || sym.kind === 'include' ? (
-                        <Hash size={13} color="#C586C0" />
+                        <Hash size={13} color="var(--syntax-keyword)" />
                       ) : (
-                        <Code2 size={13} color="#4EC9B0" />
+                        <Code2 size={13} color="var(--syntax-type)" />
                       )}
                       <span className="explorer-row-label">{sym.name}</span>
                       <span className="explorer-row-hint">:{sym.line}</span>

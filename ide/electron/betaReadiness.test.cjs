@@ -746,3 +746,38 @@ test('ToolchainService.getToolchainStatus tracks frameworkInstalled and global t
   assert.equal(fullStatus.frameworkInstalled, true);
   assert.equal(fullStatus.turboCacheWarmed, true);
 });
+
+test('ToolchainService resolves canonical ESP32 board environment names', () => {
+  assert.equal(ToolchainService.resolveTargetPlatform({ environment: 'nodemcu-32s' }), 'espressif32');
+  assert.equal(ToolchainService.resolveTargetPlatform({ environment: 'esp32-c3-devkitm-1' }), 'espressif32');
+});
+
+test('TurboEngine.isSupported respects PLATFORMIO_CORE_DIR', (t) => {
+  const projectDir = createTempDir();
+  const customPioHome = createTempDir();
+  const prevPioCoreDir = process.env.PLATFORMIO_CORE_DIR;
+  process.env.PLATFORMIO_CORE_DIR = customPioHome;
+  t.after(() => {
+    if (prevPioCoreDir === undefined) delete process.env.PLATFORMIO_CORE_DIR;
+    else process.env.PLATFORMIO_CORE_DIR = prevPioCoreDir;
+    fs.rmSync(projectDir, { recursive: true, force: true });
+    fs.rmSync(customPioHome, { recursive: true, force: true });
+  });
+
+  fs.writeFileSync(path.join(projectDir, 'platformio.ini'), '[env:esp32dev]\nplatform = espressif32\nboard = esp32dev\n', 'utf8');
+  const ext = process.platform === 'win32' ? '.exe' : '';
+  const pkgDir = path.join(customPioHome, 'packages');
+  const requiredFiles = [
+    path.join(pkgDir, 'tool-ninja', `ninja${ext}`),
+    path.join(pkgDir, 'toolchain-xtensa-esp32', 'bin', `xtensa-esp32-elf-g++${ext}`),
+    path.join(pkgDir, 'toolchain-xtensa-esp32', 'bin', `xtensa-esp32-elf-gcc${ext}`),
+    path.join(pkgDir, 'toolchain-xtensa-esp32', 'bin', `xtensa-esp32-elf-size${ext}`),
+    path.join(customPioHome, 'penv', 'Scripts', `esptool${ext}`),
+  ];
+  for (const file of requiredFiles) {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, '');
+  }
+
+  assert.equal(TurboEngine.isSupported(projectDir, 'esp32dev'), true);
+});

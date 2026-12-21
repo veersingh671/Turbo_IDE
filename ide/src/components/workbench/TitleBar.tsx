@@ -777,7 +777,7 @@ export const TitleBar: React.FC = () => {
             title="Run and Debug (F5 / Ctrl+Shift+D)"
             className={`titlebar-secondary-btn ${isDebugRunning ? 'is-debug-active' : ''}`}
           >
-            <Bug size={13.5} style={{ color: isDebugRunning ? '#fbbf24' : 'var(--warning)' }} />
+            <Bug size={13.5} style={{ color: isDebugRunning ? 'var(--warning)' : 'var(--warning)' }} />
             <span>Debug</span>
           </button>
         </div>

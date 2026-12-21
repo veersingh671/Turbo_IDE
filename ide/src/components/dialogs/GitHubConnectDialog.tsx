@@ -152,7 +152,7 @@ export const GitHubConnectDialog: React.FC = () => {
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                color: 'var(--accent-primary)',
+                color: 'var(--accent-bright)',
               }}
             >
               <Github size={20} />
@@ -207,7 +207,7 @@ export const GitHubConnectDialog: React.FC = () => {
               justifyContent: 'center',
               gap: '6px',
               backgroundColor: activeTab === 'clone' ? 'var(--accent-primary)' : 'transparent',
-              color: activeTab === 'clone' ? '#ffffff' : 'var(--text-secondary)',
+              color: activeTab === 'clone' ? 'var(--on-accent, #ffffff)' : 'var(--text-secondary)',
               transition: 'all 150ms ease',
             }}
           >
@@ -229,7 +229,7 @@ export const GitHubConnectDialog: React.FC = () => {
               justifyContent: 'center',
               gap: '6px',
               backgroundColor: activeTab === 'connect' ? 'var(--accent-primary)' : 'transparent',
-              color: activeTab === 'connect' ? '#ffffff' : 'var(--text-secondary)',
+              color: activeTab === 'connect' ? 'var(--on-accent, #ffffff)' : 'var(--text-secondary)',
               transition: 'all 150ms ease',
             }}
           >
@@ -343,7 +343,7 @@ export const GitHubConnectDialog: React.FC = () => {
                   <Check size={16} color="var(--success)" style={{ flexShrink: 0 }} />
                   <div style={{ overflow: 'hidden' }}>
                     <span style={{ fontSize: '11px', color: 'var(--text-muted)', display: 'block' }}>Connected Remote:</span>
-                    <span style={{ fontSize: '12px', color: 'var(--accent-primary)', fontWeight: 600, textOverflow: 'ellipsis', overflow: 'hidden', whiteSpace: 'nowrap', display: 'block' }}>
+                    <span style={{ fontSize: '12px', color: 'var(--accent-bright)', fontWeight: 600, textOverflow: 'ellipsis', overflow: 'hidden', whiteSpace: 'nowrap', display: 'block' }}>
                       {remoteUrl}
                     </span>
                   </div>

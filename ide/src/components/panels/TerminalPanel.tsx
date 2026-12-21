@@ -38,11 +38,11 @@ const getXtermTheme = (theme: string): ITheme => getThemeDefinition(theme).termi
 const getMinimumContrast = (theme: string): number => (getThemeDefinition(theme).tone === 'light' ? 4.5 : 1);
 
 const SHELL_META: Record<ShellType, { label: string; glyph: string; color: string }> = {
-  powershell: { label: 'Windows PowerShell', glyph: 'PS', color: '#3b78ff' },
-  pwsh: { label: 'PowerShell 7', glyph: 'PW7', color: '#61d6d6' },
-  cmd: { label: 'Command Prompt', glyph: 'C:\\', color: '#cccccc' },
-  bash: { label: 'Git Bash', glyph: '$_', color: '#f97316' },
-  wsl: { label: 'WSL Linux', glyph: 'WSL', color: '#34d399' },
+  powershell: { label: 'Windows PowerShell', glyph: 'PS', color: 'var(--accent-bright)' },
+  pwsh: { label: 'PowerShell 7', glyph: 'PW7', color: 'var(--info)' },
+  cmd: { label: 'Command Prompt', glyph: 'C:\\', color: 'var(--text-primary)' },
+  bash: { label: 'Git Bash', glyph: '$_', color: 'var(--warning)' },
+  wsl: { label: 'WSL Linux', glyph: 'WSL', color: 'var(--success)' },
 };
 
 const QUICK_SNIPPETS = [

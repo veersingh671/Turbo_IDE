@@ -28,8 +28,8 @@
 
   /* Electric Amethyst + Champagne Gold Accents */
   --accent-primary: #7c3aed;
-  --accent-hover: #8b5cf6;
-  --accent-active: #6d28d9;
+  --accent-hover: #6f2de0;
+  --accent-active: #5b1fc4;
   --accent-bright: #a78bfa;
   --accent-secondary: #fbbf24;
   --accent-glow: rgba(167, 139, 250, 0.25);
@@ -39,6 +39,8 @@
   --warning: #fbbf24;
   --error: #fb7185;
   --info: #a78bfa;
+  --on-accent: #ffffff;
+  --on-error: #111827;
 
   /* Editor syntax — classic VS Code Dark+ contrast */
   --syntax-keyword: #569cd6;

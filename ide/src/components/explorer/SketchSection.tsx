@@ -44,7 +44,7 @@ export const SketchSection: React.FC<SketchSectionProps> = ({ fileTree }) => {
         aria-expanded={isOpen}
       >
         {isOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-        <Cpu size={13} color="#00bfa5" />
+        <Cpu size={13} color="var(--accent-bright)" />
         <span className="explorer-accordion-title">ARDUINO SKETCHES</span>
         <span className="explorer-section-badge">{sketchFiles.length}</span>
       </button>
@@ -58,7 +58,7 @@ export const SketchSection: React.FC<SketchSectionProps> = ({ fileTree }) => {
             title="Open Arduino Sketch overview"
             style={{ paddingLeft: '22px' }}
           >
-            <FolderOpen size={15} color="#00bfa5" />
+            <FolderOpen size={15} color="var(--accent-bright)" />
             <span className="explorer-row-label">Sketch Workspace Overview</span>
             <span className="explorer-section-badge">{sketchFiles.length}</span>
           </button>

@@ -87,7 +87,7 @@ export const DeviceView: React.FC = () => {
                     padding: '0 8px',
                     borderRadius: '4px',
                     backgroundColor: 'var(--accent-primary)',
-                    color: '#fff',
+                    color: 'var(--on-accent, #ffffff)',
                     fontSize: '11px',
                     fontWeight: 600,
                     display: 'inline-flex',
@@ -145,11 +145,11 @@ export const DeviceView: React.FC = () => {
                   {p.port}
                 </span>
                 {connection.isConnected && connection.port === p.port ? (
-                  <span style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: '11px', color: 'var(--accent-primary)' }}>
+                  <span style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: '11px', color: 'var(--accent-bright)' }}>
                     <CheckCircle2 size={12} /> Connected
                   </span>
                 ) : isTarget ? (
-                  <span style={{ fontSize: '11px', color: 'var(--accent-primary)' }}>
+                  <span style={{ fontSize: '11px', color: 'var(--accent-bright)' }}>
                     Selected
                   </span>
                 ) : (

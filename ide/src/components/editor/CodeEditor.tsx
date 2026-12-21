@@ -184,7 +184,7 @@ export const CodeEditor: React.FC = () => {
           glyphMarginHoverMessage: { value: `**Compiler ${label}** (Line ${clampedLine}): ${prob.message}` },
           hoverMessage: { value: `**Compiler ${label}:** ${prob.message}` },
           overviewRuler: {
-            color: isError ? '#f14c4c' : '#cca700',
+            color: isError ? '#ef4444' : '#d97706',
             position: monacoInstance.editor.OverviewRulerLane.Full,
           },
         },
@@ -451,7 +451,7 @@ export const CodeEditor: React.FC = () => {
               width: '8px',
               height: '8px',
               borderRadius: '50%',
-              backgroundColor: debugStatus === 'paused' ? '#facc15' : '#22c55e',
+              backgroundColor: debugStatus === 'paused' ? 'var(--warning)' : 'var(--success)',
               marginRight: '4px',
             }}
           />
@@ -461,7 +461,7 @@ export const CodeEditor: React.FC = () => {
               title="Continue (F5)"
               onClick={continueExecution}
               className="sidebar-icon-action"
-              style={{ color: '#22c55e' }}
+              style={{ color: 'var(--success)' }}
             >
               <Play size={14} />
             </button>
@@ -471,7 +471,7 @@ export const CodeEditor: React.FC = () => {
               title="Pause (F6)"
               onClick={pauseExecution}
               className="sidebar-icon-action"
-              style={{ color: '#facc15' }}
+              style={{ color: 'var(--warning)' }}
             >
               <Pause size={14} />
             </button>

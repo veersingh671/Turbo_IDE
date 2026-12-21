@@ -100,12 +100,12 @@ class TurboEngine {
     }
 
     const ext = process.platform === 'win32' ? '.exe' : '';
-    const userProfile = process.env.USERPROFILE || process.env.HOME || '';
-    const pioPackages = path.join(userProfile, '.platformio', 'packages');
+    const pioHome = ToolchainService.getPioHomeDir();
+    const pioPackages = path.join(pioHome, 'packages');
     const ninjaExe = path.join(pioPackages, 'tool-ninja', `ninja${ext}`);
     const tc = TurboEngine._findDefaultToolchain(pioPackages);
-    const esptoolExe = path.join(userProfile, '.platformio', 'penv', 'Scripts', `esptool${ext}`);
-    const pythonExe = path.join(userProfile, '.platformio', 'penv', 'Scripts', `python${ext}`);
+    const esptoolExe = path.join(pioHome, 'penv', 'Scripts', `esptool${ext}`);
+    const pythonExe = ToolchainService.resolvePythonExecutable() || path.join(pioHome, 'penv', 'Scripts', `python${ext}`);
     const esptoolPy = path.join(pioPackages, 'tool-esptoolpy', 'esptool.py');
 
     const hasFlasher = fs.existsSync(esptoolExe) || (fs.existsSync(pythonExe) && fs.existsSync(esptoolPy));

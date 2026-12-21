@@ -1,5 +1,4 @@
-import React from 'react';
-import { Workbench } from '../components/workbench/Workbench';
+import React, { Suspense, lazy } from 'react';
 import { useWorkbench } from '../hooks/useWorkbench';
 import { useTheme } from '../hooks/useTheme';
 import { useProjectStore } from '../stores/projectStore';
@@ -12,6 +11,10 @@ import { useToolchainStore } from '../stores/toolchainStore';
 import { platformioService } from '../services/platformioService';
 import { notificationService } from '../services/notificationService';
 import { StartupScreen } from '../components/startup/StartupScreen';
+
+const Workbench = lazy(() =>
+  import('../components/workbench/Workbench').then((m) => ({ default: m.Workbench }))
+);
 
 const NightLightOverlay: React.FC = () => {
   const enabled = useSettingsStore((s) => s.nightLightEnabled);
@@ -64,7 +67,7 @@ export const App: React.FC = () => {
     }
 
     const syncPromise = useProjectStore.getState().syncWorkspaceFromBackend();
-    const minPaint = new Promise((resolve) => window.setTimeout(resolve, 900));
+    const minPaint = new Promise((resolve) => window.setTimeout(resolve, 350));
     Promise.allSettled([syncPromise, minPaint]).then(() => {
       if (cancelled) return;
       setIsStarting(false);
@@ -94,7 +97,7 @@ export const App: React.FC = () => {
     });
     const fallbackTimer = window.setTimeout(() => {
       if (!cancelled) setIsStarting(false);
-    }, 1400);
+    }, 900);
 
     return () => {
       cancelled = true;
@@ -111,8 +114,11 @@ export const App: React.FC = () => {
       if (status?.disconnected) {
         usePanelStore.getState().flushSerialBuffer();
         const activePort = useDeviceStore.getState().connection.port;
-        useDeviceStore.getState().markDisconnected(status?.port || activePort);
-        notificationService.info(`Serial port ${status.port || activePort} disconnected`);
+        const disconnectedPort = status?.port || activePort;
+        useDeviceStore.getState().markDisconnected(disconnectedPort);
+        notificationService.info(
+          disconnectedPort ? `Serial port ${disconnectedPort} disconnected` : 'Serial port disconnected'
+        );
       }
     });
     const unsubError = platformioService.onSerialError?.((err) => {
@@ -227,7 +233,8 @@ export const App: React.FC = () => {
         }
 
         usbPollTick += 1;
-        if (usbPorts.length === 0 || usbPollTick % 3 === 0) {
+        // Avoid spawning PowerShell PnP scans every 3s when idle; check every ~18s once booted.
+        if (usbPollTick % 6 === 0) {
           await inspectMissingUsbDrivers();
         }
       } finally {
@@ -259,7 +266,13 @@ export const App: React.FC = () => {
 
   return (
     <>
-      {isStarting ? <StartupScreen /> : <Workbench />}
+      {isStarting ? (
+        <StartupScreen />
+      ) : (
+        <Suspense fallback={<StartupScreen />}>
+          <Workbench />
+        </Suspense>
+      )}
       <NightLightOverlay />
     </>
   );

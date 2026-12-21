@@ -300,10 +300,10 @@ function createWindow() {
     minWidth: 1000,
     minHeight: 650,
     icon: resolveWindowIcon(),
-    backgroundColor: '#000000',
+    backgroundColor: '#0b0f17',
     frame: false,
     autoHideMenuBar: true,
-    show: false, // Show once ready-to-show to prevent flash
+    show: false, // Show once ready-to-show (with a short fallback so dev startup never hangs invisibly)
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
       nodeIntegration: false,
@@ -320,7 +320,34 @@ function createWindow() {
   });
 
   const distPath = path.join(__dirname, '../dist/index.html');
+  const devServerUrl = process.env.TURBO_DEV_URL || 'http://127.0.0.1:5173';
   const isDev = !isPackagedRuntime() && process.env.NODE_ENV === 'development';
+  let devRetriesLeft = 6;
+  let startupTargetHandled = false;
+
+  const showMainWindow = () => {
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    if (!mainWindow.isVisible()) {
+      mainWindow.show();
+    }
+    if (!startupTargetHandled) {
+      startupTargetHandled = true;
+      const startupTarget = findCliTargetFromArgs(process.argv);
+      if (startupTarget) {
+        setTimeout(() => openCliTarget(startupTarget), 250);
+      }
+    }
+  };
+
+  // Ensure the window always appears promptly even if Vite dev server takes a few seconds to warm up.
+  const showFallbackTimer = setTimeout(showMainWindow, isDev ? 1200 : 1800);
+
+  const loadDistFallback = () => {
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    if (fs.existsSync(distPath)) {
+      mainWindow.loadFile(distPath).catch(() => {});
+    }
+  };
 
   // Automatically check if Vite HMR Dev Server is running in non-packaged prototype mode
   const loadDevOrDist = () => {
@@ -328,42 +355,55 @@ function createWindow() {
       mainWindow.loadFile(distPath);
       return;
     }
-    const req = http.get('http://127.0.0.1:5173', () => {
-      mainWindow.loadURL('http://127.0.0.1:5173');
-    });
-    req.on('error', () => {
-      if (fs.existsSync(distPath)) {
+    let settled = false;
+    const finish = (useDev) => {
+      if (settled || !mainWindow || mainWindow.isDestroyed()) return;
+      settled = true;
+      if (useDev) {
+        mainWindow.loadURL(devServerUrl).catch(() => loadDistFallback());
+      } else if (fs.existsSync(distPath)) {
         mainWindow.loadFile(distPath);
       } else {
-        mainWindow.loadURL('http://127.0.0.1:5173');
+        mainWindow.loadURL(devServerUrl).catch(() => {});
       }
+    };
+
+    const req = http.get(devServerUrl, (res) => {
+      res.resume();
+      finish(res.statusCode === 200);
     });
-    req.setTimeout(1200, () => {
+    req.on('error', () => finish(false));
+    req.setTimeout(800, () => {
       req.destroy();
-      if (fs.existsSync(distPath)) {
-        mainWindow.loadFile(distPath);
-      } else {
-        mainWindow.loadURL('http://127.0.0.1:5173');
-      }
+      finish(false);
     });
   };
 
+  mainWindow.webContents.on('did-fail-load', (_event, errorCode, _errorDescription, validatedURL, isMainFrame) => {
+    if (!isMainFrame || errorCode === -3 || !mainWindow || mainWindow.isDestroyed()) return;
+    if (isDev && validatedURL.startsWith(devServerUrl) && devRetriesLeft > 0) {
+      devRetriesLeft -= 1;
+      setTimeout(() => {
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.loadURL(devServerUrl).catch(() => loadDistFallback());
+        }
+      }, 500);
+      return;
+    }
+    if (!validatedURL.startsWith('file://') && fs.existsSync(distPath)) {
+      loadDistFallback();
+    }
+  });
+
   if (isDev) {
-    mainWindow.loadURL('http://127.0.0.1:5173').catch(() => {
-      if (mainWindow && !mainWindow.isDestroyed()) {
-        mainWindow.loadFile(distPath);
-      }
-    });
+    mainWindow.loadURL(devServerUrl).catch(() => loadDistFallback());
   } else {
     loadDevOrDist();
   }
 
   mainWindow.once('ready-to-show', () => {
-    mainWindow.show();
-    const startupTarget = findCliTargetFromArgs(process.argv);
-    if (startupTarget) {
-      setTimeout(() => openCliTarget(startupTarget), 250);
-    }
+    clearTimeout(showFallbackTimer);
+    showMainWindow();
   });
 
   mainWindow.on('unresponsive', () => {
@@ -375,6 +415,7 @@ function createWindow() {
   });
 
   mainWindow.on('closed', () => {
+    clearTimeout(showFallbackTimer);
     mainWindow = null;
   });
 }
@@ -559,9 +600,9 @@ ipcMain.handle('project:create', async (event, { name, board, framework, templat
 
     const templateSources = {
       blink: `/**\n * ${projName} - LED Blink\n * Target: ${profile.name}\n */\n#include <Arduino.h>\n#include "project_config.h"\n\n#ifndef LED_BUILTIN\n#define LED_BUILTIN 2\n#endif\n\nvoid setup() {\n  Serial.begin(SERIAL_BAUD_RATE);\n  pinMode(LED_BUILTIN, OUTPUT);\n}\n\nvoid loop() {\n  digitalWrite(LED_BUILTIN, HIGH);\n  delay(500);\n  digitalWrite(LED_BUILTIN, LOW);\n  delay(500);\n}\n`,
-      serial: `/**\n * ${projName} - Serial Console\n * Target: ${profile.name}\n */\n#include <Arduino.h>\n#include "project_config.h"\n\nvoid setup() {\n  Serial.begin(SERIAL_BAUD_RATE);\n  while (!Serial && millis() < 3000) { delay(10); }\n  Serial.println("Serial console ready");\n}\n\nvoid loop() {\n  if (Serial.available()) {\n    const String command = Serial.readStringUntil('\\n');\n    Serial.printf("RX: %s\\\\n", command.c_str());\n  }\n}\n`,
+      serial: `/**\n * ${projName} - Serial Console\n * Target: ${profile.name}\n */\n#include <Arduino.h>\n#include "project_config.h"\n\nvoid setup() {\n  Serial.begin(SERIAL_BAUD_RATE);\n  while (!Serial && millis() < 3000) { delay(10); }\n  Serial.println("Serial console ready");\n}\n\nvoid loop() {\n  if (Serial.available()) {\n    const String command = Serial.readStringUntil('\\n');\n    Serial.printf("RX: %s\\n", command.c_str());\n  }\n}\n`,
       rtos: `/**\n * ${projName} - Dual-Core RTOS Template\n * Target: ${profile.name}\n */\n#include <Arduino.h>\n#include "project_config.h"\n\n#if defined(ARDUINO_ARCH_ESP32)\nTaskHandle_t core0Task;\nTaskHandle_t core1Task;\n\nvoid core0Loop(void *parameter) {\n  for (;;) {\n    Serial.println("[CORE 0] heartbeat");\n    vTaskDelay(pdMS_TO_TICKS(1000));\n  }\n}\n\nvoid core1Loop(void *parameter) {\n  for (;;) {\n    vTaskDelay(pdMS_TO_TICKS(1500));\n  }\n}\n#endif\n\nvoid setup() {\n  Serial.begin(SERIAL_BAUD_RATE);\n#if defined(ARDUINO_ARCH_ESP32)\n  xTaskCreatePinnedToCore(core0Loop, "core0", 4096, nullptr, 1, &core0Task, 0);\n  xTaskCreatePinnedToCore(core1Loop, "core1", 4096, nullptr, 1, &core1Task, 1);\n#endif\n}\n\nvoid loop() {\n  delay(1000);\n}\n`,
-      sensor: `/**\n * ${projName} - Sensor Telemetry\n * Target: ${profile.name}\n */\n#include <Arduino.h>\n#include "project_config.h"\n\nvoid setup() {\n  Serial.begin(SERIAL_BAUD_RATE);\n}\n\nvoid loop() {\n  const float sensorValue = analogRead(A0) * (5.0f / 1023.0f);\n  Serial.printf("sensor_v=%.3f\\\\n", sensorValue);\n  delay(500);\n}\n`,
+      sensor: `/**\n * ${projName} - Sensor Telemetry\n * Target: ${profile.name}\n */\n#include <Arduino.h>\n#include "project_config.h"\n\nvoid setup() {\n  Serial.begin(SERIAL_BAUD_RATE);\n}\n\nvoid loop() {\n  const float sensorValue = analogRead(A0) * (5.0f / 1023.0f);\n  Serial.printf("sensor_v=%.3f\\n", sensorValue);\n  delay(500);\n}\n`,
       wifi: `/**\n * ${projName} - Wi-Fi / HTTP Template\n * Target: ${profile.name}\n */\n#include <Arduino.h>\n#include "project_config.h"\n\n#if defined(ARDUINO_ARCH_ESP32)\n#include <WiFi.h>\n#endif\n\nvoid setup() {\n  Serial.begin(SERIAL_BAUD_RATE);\n#if defined(ARDUINO_ARCH_ESP32)\n  Serial.println("Configure Wi-Fi credentials and call WiFi.begin(...).");\n#endif\n}\n\nvoid loop() {\n  delay(1000);\n}\n`,
       blank: `/**\n * ${projName} - Embedded Firmware\n * Target: ${profile.name}\n */\n#include <Arduino.h>\n#include "project_config.h"\n\nvoid setup() {\n  Serial.begin(SERIAL_BAUD_RATE);\n  delay(1000);\n  Serial.println("[SYSTEM] ${projName} initialized successfully.");\n}\n\nvoid loop() {\n  delay(1000);\n}\n`,
     };
@@ -582,6 +623,8 @@ ipcMain.handle('project:create', async (event, { name, board, framework, templat
       path: targetDir,
       name: projName,
       board: profile.name,
+      platform: profile.platform,
+      framework: profile.framework,
       environment: profile.board,
     };
   } catch (err) {
@@ -746,18 +789,31 @@ function escapeRegExp(str) {
 
 function resolveWorkspaceEnvironment(explicitEnv) {
   const trimmed = String(explicitEnv || '').trim();
-  if (trimmed) return trimmed;
+  const iniPath = path.join(currentWorkspacePath, 'platformio.ini');
+  let ini = '';
   try {
-    const iniPath = path.join(currentWorkspacePath, 'platformio.ini');
     if (fs.existsSync(iniPath)) {
-      const ini = fs.readFileSync(iniPath, 'utf8');
-      const defaultMatch = ini.match(/^\s*default_envs\s*=\s*([^\r\n,]+)/m);
-      if (defaultMatch?.[1]?.trim()) return defaultMatch[1].trim();
-      const envMatch = ini.match(/^\s*\[env:([^\]]+)\]/m);
-      if (envMatch?.[1]?.trim()) return envMatch[1].trim();
+      ini = fs.readFileSync(iniPath, 'utf8');
     }
   } catch {
-    // Fallback cleanly
+    ini = '';
+  }
+
+  if (trimmed) {
+    const mappedBoard = InoConverter.BOARD_PROFILES[trimmed]?.board;
+    if (mappedBoard && mappedBoard !== trimmed && ini) {
+      const hasRaw = new RegExp(`^\\s*\\[env:${escapeRegExp(trimmed)}\\]`, 'm').test(ini);
+      const hasMapped = new RegExp(`^\\s*\\[env:${escapeRegExp(mappedBoard)}\\]`, 'm').test(ini);
+      if (!hasRaw && hasMapped) return mappedBoard;
+    }
+    return trimmed;
+  }
+
+  if (ini) {
+    const defaultMatch = ini.match(/^\s*default_envs\s*=\s*([^\r\n,]+)/m);
+    if (defaultMatch?.[1]?.trim()) return defaultMatch[1].trim();
+    const envMatch = ini.match(/^\s*\[env:([^\]]+)\]/m);
+    if (envMatch?.[1]?.trim()) return envMatch[1].trim();
   }
   return 'esp32dev';
 }
@@ -1249,14 +1305,20 @@ ipcMain.handle('serial:boardInfo', async (event, port) => {
     };
 
     // Query esptool chip/flash metadata when port is not locked by Serial Monitor
-    const pioHome = path.join(process.env.USERPROFILE || require('os').homedir(), '.platformio');
+    const pioHome = ToolchainService.getPioHomeDir();
     const esptoolExe = path.join(pioHome, 'penv', 'Scripts', process.platform === 'win32' ? 'esptool.exe' : 'esptool');
+    const esptoolPy = path.join(pioHome, 'packages', 'tool-esptoolpy', 'esptool.py');
+    const pythonExe = ToolchainService.resolvePythonExecutable();
     const portBusyInMonitor = SerialService.isActive() && SerialService.getActivePort() === target.port;
     if (portBusyInMonitor) {
       info.note = 'Disconnect Serial Monitor temporarily to probe ESP32 Chip ID & MAC.';
-    } else if (fs.existsSync(esptoolExe)) {
+    } else if (fs.existsSync(esptoolExe) || (pythonExe && fs.existsSync(esptoolPy))) {
       try {
-        const { stdout } = await execFileAsync(esptoolExe, ['--port', target.port, 'flash_id'], {
+        const probeCmd = fs.existsSync(esptoolExe) ? esptoolExe : pythonExe;
+        const probeArgs = fs.existsSync(esptoolExe)
+          ? ['--port', target.port, 'flash_id']
+          : [esptoolPy, '--port', target.port, 'flash_id'];
+        const { stdout } = await execFileAsync(probeCmd, probeArgs, {
           timeout: 6500,
           windowsHide: true,
         });
@@ -1312,7 +1374,7 @@ ipcMain.handle('project:burnBootloader', async (event, { env, port, protocol, ba
     if (!targetPort) {
       const ports = await SerialService.listPorts();
       const usablePorts = (ports || []).filter((p) => !SerialService.isBluetoothPort(p));
-      if (usablePorts.length > 0) targetPort = usablePorts[0].path;
+      if (usablePorts.length > 0) targetPort = usablePorts[0].port || usablePorts[0].path || '';
     }
 
     const activeSerialPort = SerialService.getActivePort();
@@ -1321,7 +1383,7 @@ ipcMain.handle('project:burnBootloader', async (event, { env, port, protocol, ba
       sendBuildLog(`[Turbo IDE] Released Serial Monitor on ${activeSerialPort} before bootloader programming...`);
       await SerialService.disconnectAsync();
       if (mainWindow && !mainWindow.isDestroyed()) {
-        mainWindow.webContents.send('serial:status', { connected: false, port: activeSerialPort });
+        mainWindow.webContents.send('serial:status', { disconnected: true, port: activeSerialPort });
       }
     }
 

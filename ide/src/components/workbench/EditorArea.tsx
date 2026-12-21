@@ -80,8 +80,8 @@ export const EditorArea: React.FC = () => {
             type="button"
             onClick={() => setInoConverterModalOpen(true, activeFilePath || undefined)}
             style={{
-              backgroundColor: 'var(--accent-secondary)',
-              color: '#061a17',
+              backgroundColor: 'var(--accent-primary)',
+              color: 'var(--on-accent, #ffffff)',
               border: 'none',
               borderRadius: '7px',
               padding: '5px 14px',

@@ -223,7 +223,7 @@ export const RTOSStudio: React.FC = () => {
               gap: '5px',
               textAlign: 'center',
               backgroundColor: mode === 'simple' ? 'var(--accent-primary)' : 'transparent',
-              color: mode === 'simple' ? '#ffffff' : 'var(--text-secondary)',
+              color: mode === 'simple' ? 'var(--on-accent, #ffffff)' : 'var(--text-secondary)',
               transition: 'all 120ms ease',
             }}
           >
@@ -246,7 +246,7 @@ export const RTOSStudio: React.FC = () => {
               gap: '5px',
               textAlign: 'center',
               backgroundColor: mode === 'advanced' ? 'var(--accent-primary)' : 'transparent',
-              color: mode === 'advanced' ? '#ffffff' : 'var(--text-secondary)',
+              color: mode === 'advanced' ? 'var(--on-accent, #ffffff)' : 'var(--text-secondary)',
               transition: 'all 120ms ease',
             }}
           >
@@ -270,15 +270,15 @@ export const RTOSStudio: React.FC = () => {
           {/* Core 0: PRO_CPU (Protocol / Network) */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: '3px' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '10px' }}>
-              <span style={{ fontWeight: 700, color: '#60A5FA' }}>Core 0 (PRO_CPU)</span>
+              <span style={{ fontWeight: 700, color: 'var(--info)' }}>Core 0 (PRO_CPU)</span>
               <span style={{ color: 'var(--text-primary)', fontWeight: 600 }}>{telemetry.core0CpuPercent}%</span>
             </div>
-            <div style={{ height: '5px', backgroundColor: 'rgba(255,255,255,0.08)', borderRadius: '3px', overflow: 'hidden' }}>
+            <div style={{ height: '5px', backgroundColor: 'var(--bg-hover)', borderRadius: '3px', overflow: 'hidden' }}>
               <div
                 style={{
                   height: '100%',
                   width: `${telemetry.core0CpuPercent}%`,
-                  backgroundColor: '#60A5FA',
+                  backgroundColor: 'var(--info)',
                   borderRadius: '3px',
                 }}
               />
@@ -291,15 +291,15 @@ export const RTOSStudio: React.FC = () => {
           {/* Core 1: APP_CPU (Application / Real-Time) */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: '3px' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '10px' }}>
-              <span style={{ fontWeight: 700, color: '#34D399' }}>Core 1 (APP_CPU)</span>
+              <span style={{ fontWeight: 700, color: 'var(--success)' }}>Core 1 (APP_CPU)</span>
               <span style={{ color: 'var(--text-primary)', fontWeight: 600 }}>{telemetry.core1CpuPercent}%</span>
             </div>
-            <div style={{ height: '5px', backgroundColor: 'rgba(255,255,255,0.08)', borderRadius: '3px', overflow: 'hidden' }}>
+            <div style={{ height: '5px', backgroundColor: 'var(--bg-hover)', borderRadius: '3px', overflow: 'hidden' }}>
               <div
                 style={{
                   height: '100%',
                   width: `${telemetry.core1CpuPercent}%`,
-                  backgroundColor: '#34D399',
+                  backgroundColor: 'var(--success)',
                   borderRadius: '3px',
                 }}
               />
@@ -367,8 +367,8 @@ export const RTOSStudio: React.FC = () => {
             {/* Beginner Explainer Callout */}
             <div
               style={{
-                backgroundColor: 'rgba(96, 165, 250, 0.08)',
-                border: '1px solid rgba(96, 165, 250, 0.25)',
+                backgroundColor: 'color-mix(in srgb, var(--info) 9%, transparent)',
+                border: '1px solid color-mix(in srgb, var(--info) 28%, transparent)',
                 borderRadius: '6px',
                 padding: '10px 12px',
                 display: 'flex',
@@ -381,7 +381,7 @@ export const RTOSStudio: React.FC = () => {
                 onClick={() => setExplanationOpen(!explanationOpen)}
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                  <Info size={13} color="#60A5FA" />
+                  <Info size={13} color="var(--info)" />
                   <span style={{ fontSize: '11px', fontWeight: 700, color: 'var(--text-primary)' }}>
                     Why Dual-Core Architecture Matters in Embedded Systems
                   </span>
@@ -391,21 +391,21 @@ export const RTOSStudio: React.FC = () => {
 
               {explanationOpen && (
                 <div style={{ fontSize: '11px', color: 'var(--text-secondary)', lineHeight: 1.4, marginTop: '4px' }}>
-                  Standard Arduino <code style={{ color: '#FCD34D' }}>loop()</code> runs in a single thread: if a 4G
+                  Standard Arduino <code style={{ color: 'var(--warning)' }}>loop()</code> runs in a single thread: if a 4G
                   cloud request or WiFi takes 2 seconds to respond, audio playback and buttons freeze.
                   <br />
                   <strong>With FreeRTOS Dual-Core SMP:</strong>
                   <ul style={{ margin: '4px 0 0 16px', padding: 0 }}>
                     <li>
-                      <strong style={{ color: '#60A5FA' }}>Core 0 (PRO_CPU):</strong> Handles high-latency tasks
+                      <strong style={{ color: 'var(--info)' }}>Core 0 (PRO_CPU):</strong> Handles high-latency tasks
                       (Cellular LTE, WiFi, MQTT, JSON serialization).
                     </li>
                     <li>
-                      <strong style={{ color: '#34D399' }}>Core 1 (APP_CPU):</strong> Handles deterministic, real-time
+                      <strong style={{ color: 'var(--success)' }}>Core 1 (APP_CPU):</strong> Handles deterministic, real-time
                       tasks (Audio I2S DMA, PWM breathing, physical button debounce).
                     </li>
                     <li>
-                      <strong style={{ color: '#C084FC' }}>Queues & Mutexes:</strong> Safely pass data between cores
+                      <strong style={{ color: 'var(--accent-bright)' }}>Queues &amp; Mutexes:</strong> Safely pass data between cores
                       with zero memory corruption.
                     </li>
                   </ul>
@@ -419,7 +419,7 @@ export const RTOSStudio: React.FC = () => {
               <div
                 style={{
                   backgroundColor: 'var(--bg-panel)',
-                  border: '1px solid rgba(96, 165, 250, 0.35)',
+                  border: '1px solid color-mix(in srgb, var(--info) 35%, transparent)',
                   borderRadius: '6px',
                   padding: '10px',
                   display: 'flex',
@@ -429,8 +429,8 @@ export const RTOSStudio: React.FC = () => {
               >
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '6px' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                    <Globe size={14} color="#60A5FA" />
-                    <span style={{ fontSize: '11px', fontWeight: 700, color: '#60A5FA' }}>
+                    <Globe size={14} color="var(--info)" />
+                    <span style={{ fontSize: '11px', fontWeight: 700, color: 'var(--info)' }}>
                       CORE 0: PRO_CPU
                     </span>
                   </div>
@@ -462,7 +462,7 @@ export const RTOSStudio: React.FC = () => {
               <div
                 style={{
                   backgroundColor: 'var(--bg-panel)',
-                  border: '1px solid rgba(52, 211, 153, 0.35)',
+                  border: '1px solid color-mix(in srgb, var(--success) 35%, transparent)',
                   borderRadius: '6px',
                   padding: '10px',
                   display: 'flex',
@@ -472,8 +472,8 @@ export const RTOSStudio: React.FC = () => {
               >
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '6px' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                    <Volume2 size={14} color="#34D399" />
-                    <span style={{ fontSize: '11px', fontWeight: 700, color: '#34D399' }}>
+                    <Volume2 size={14} color="var(--success)" />
+                    <span style={{ fontSize: '11px', fontWeight: 700, color: 'var(--success)' }}>
                       CORE 1: APP_CPU
                     </span>
                   </div>
@@ -549,7 +549,7 @@ export const RTOSStudio: React.FC = () => {
             >
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '6px' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                  <ArrowRightLeft size={13} color="#C084FC" />
+                  <ArrowRightLeft size={13} color="var(--accent-bright)" />
                   <span style={{ fontSize: '11px', fontWeight: 700, color: 'var(--text-primary)' }}>
                     INTER-CORE IPC BRIDGES (Cross-Core FIFO Queues & Mutexes)
                   </span>
@@ -560,7 +560,7 @@ export const RTOSStudio: React.FC = () => {
                     style={{
                       background: 'none',
                       border: 'none',
-                      color: 'var(--accent-primary)',
+                      color: 'var(--accent-bright)',
                       fontSize: '10px',
                       fontWeight: 600,
                       cursor: 'pointer',
@@ -574,7 +574,7 @@ export const RTOSStudio: React.FC = () => {
                     style={{
                       background: 'none',
                       border: 'none',
-                      color: 'var(--accent-primary)',
+                      color: 'var(--accent-bright)',
                       fontSize: '10px',
                       fontWeight: 600,
                       cursor: 'pointer',
@@ -600,7 +600,7 @@ export const RTOSStudio: React.FC = () => {
                     }}
                   >
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '6px' }}>
-                      <span style={{ fontFamily: 'monospace', fontSize: '10px', fontWeight: 700, color: '#C084FC' }}>
+                      <span style={{ fontFamily: 'monospace', fontSize: '10px', fontWeight: 700, color: 'var(--accent-bright)' }}>
                         {q.name}
                       </span>
                       <span style={{ fontSize: '9px', color: 'var(--text-muted)' }}>
@@ -608,7 +608,7 @@ export const RTOSStudio: React.FC = () => {
                       </span>
                     </div>
                     <span style={{ fontSize: '9px', color: 'var(--text-secondary)' }}>
-                      Depth: {q.length} • Type: <code style={{ color: '#9CDCFE' }}>{q.itemType}</code>
+                      Depth: {q.length} • Type: <code style={{ color: 'var(--syntax-variable)' }}>{q.itemType}</code>
                     </span>
                   </div>
                 ))}
@@ -627,7 +627,7 @@ export const RTOSStudio: React.FC = () => {
                     }}
                   >
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '6px' }}>
-                      <span style={{ fontFamily: 'monospace', fontSize: '10px', fontWeight: 700, color: '#34D399' }}>
+                      <span style={{ fontFamily: 'monospace', fontSize: '10px', fontWeight: 700, color: 'var(--success)' }}>
                         {m.name}
                       </span>
                       <span
@@ -636,8 +636,8 @@ export const RTOSStudio: React.FC = () => {
                           fontWeight: 700,
                           padding: '1px 3px',
                           borderRadius: '2px',
-                          backgroundColor: 'rgba(52, 211, 153, 0.1)',
-                          color: '#34D399',
+                          backgroundColor: 'color-mix(in srgb, var(--success) 12%, transparent)',
+                          color: 'var(--success)',
                         }}
                       >
                         {m.type?.toUpperCase() || 'MUTEX'}
@@ -748,7 +748,7 @@ export const RTOSStudio: React.FC = () => {
             <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '6px' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                  <ArrowRightLeft size={13} color="#C084FC" />
+                  <ArrowRightLeft size={13} color="var(--accent-bright)" />
                   <span style={{ fontSize: '11px', fontWeight: 700, color: 'var(--text-primary)' }}>
                     INTER-CORE FIFO QUEUES ({queues.length})
                   </span>
@@ -760,10 +760,10 @@ export const RTOSStudio: React.FC = () => {
                     alignItems: 'center',
                     gap: '4px',
                     padding: '3px 8px',
-                    backgroundColor: 'rgba(168, 85, 247, 0.15)',
-                    border: '1px solid rgba(168, 85, 247, 0.3)',
+                    backgroundColor: 'color-mix(in srgb, var(--accent-bright) 15%, transparent)',
+                    border: '1px solid color-mix(in srgb, var(--accent-bright) 32%, transparent)',
                     borderRadius: '4px',
-                    color: '#C084FC',
+                    color: 'var(--accent-bright)',
                     fontSize: '10px',
                     fontWeight: 600,
                     cursor: 'pointer',
@@ -789,7 +789,7 @@ export const RTOSStudio: React.FC = () => {
                 >
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '6px' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                      <span style={{ fontFamily: 'monospace', fontSize: '11px', fontWeight: 700, color: '#C084FC' }}>
+                      <span style={{ fontFamily: 'monospace', fontSize: '11px', fontWeight: 700, color: 'var(--accent-bright)' }}>
                         {q.name}
                       </span>
                       <span
@@ -797,7 +797,7 @@ export const RTOSStudio: React.FC = () => {
                           fontSize: '9px',
                           padding: '1px 4px',
                           borderRadius: '3px',
-                          backgroundColor: 'rgba(255,255,255,0.06)',
+                          backgroundColor: 'var(--bg-hover)',
                           color: 'var(--text-secondary)',
                         }}
                       >
@@ -824,7 +824,7 @@ export const RTOSStudio: React.FC = () => {
                   </div>
 
                   <div style={{ fontSize: '10px', color: 'var(--text-secondary)' }}>
-                    Buffer Depth: <strong>{q.length}</strong> items • Data Type: <code style={{ color: '#9CDCFE' }}>{q.itemType}</code>
+                    Buffer Depth: <strong>{q.length}</strong> items • Data Type: <code style={{ color: 'var(--syntax-variable)' }}>{q.itemType}</code>
                   </div>
                   <p style={{ fontSize: '10px', color: 'var(--text-muted)', margin: 0, lineHeight: 1.3 }}>
                     {q.description}
@@ -837,7 +837,7 @@ export const RTOSStudio: React.FC = () => {
             <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '6px' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                  <Lock size={13} color="#34D399" />
+                  <Lock size={13} color="var(--success)" />
                   <span style={{ fontSize: '11px', fontWeight: 700, color: 'var(--text-primary)' }}>
                     THREAD-SAFE MUTEXES & SEMAPHORES ({mutexes.length})
                   </span>
@@ -849,10 +849,10 @@ export const RTOSStudio: React.FC = () => {
                     alignItems: 'center',
                     gap: '4px',
                     padding: '3px 8px',
-                    backgroundColor: 'rgba(52, 211, 153, 0.15)',
-                    border: '1px solid rgba(52, 211, 153, 0.3)',
+                    backgroundColor: 'color-mix(in srgb, var(--success) 15%, transparent)',
+                    border: '1px solid color-mix(in srgb, var(--success) 32%, transparent)',
                     borderRadius: '4px',
-                    color: '#34D399',
+                    color: 'var(--success)',
                     fontSize: '10px',
                     fontWeight: 600,
                     cursor: 'pointer',
@@ -878,7 +878,7 @@ export const RTOSStudio: React.FC = () => {
                 >
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '6px' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                      <span style={{ fontFamily: 'monospace', fontSize: '11px', fontWeight: 700, color: '#34D399' }}>
+                      <span style={{ fontFamily: 'monospace', fontSize: '11px', fontWeight: 700, color: 'var(--success)' }}>
                         {m.name}
                       </span>
                       <span
@@ -887,8 +887,8 @@ export const RTOSStudio: React.FC = () => {
                           fontWeight: 700,
                           padding: '1px 4px',
                           borderRadius: '3px',
-                          backgroundColor: 'rgba(52, 211, 153, 0.12)',
-                          color: '#34D399',
+                          backgroundColor: 'color-mix(in srgb, var(--success) 12%, transparent)',
+                          color: 'var(--success)',
                         }}
                       >
                         {m.type?.toUpperCase() || 'MUTEX'}
@@ -951,9 +951,9 @@ export const RTOSStudio: React.FC = () => {
               }}
             >
               {safety.status === 'safe' ? (
-                <CheckCircle size={18} color="#34D399" />
+                <CheckCircle size={18} color="var(--success)" />
               ) : (
-                <AlertTriangle size={18} color={safety.status === 'warning' ? '#FBBF24' : '#EF4444'} />
+                <AlertTriangle size={18} color={safety.status === 'warning' ? 'var(--warning)' : 'var(--error)'} />
               )}
               <div>
                 <span style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-primary)', display: 'block' }}>
@@ -973,7 +973,7 @@ export const RTOSStudio: React.FC = () => {
             {/* Warnings list */}
             {safety.warnings.length > 0 && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                <span style={{ fontSize: '11px', fontWeight: 700, color: '#FBBF24' }}>
+                <span style={{ fontSize: '11px', fontWeight: 700, color: 'var(--warning)' }}>
                   Stack & Memory Warnings:
                 </span>
                 {safety.warnings.map((w, idx) => (
@@ -981,7 +981,7 @@ export const RTOSStudio: React.FC = () => {
                     key={idx}
                     style={{
                       backgroundColor: 'var(--bg-panel)',
-                      borderLeft: '3px solid #FBBF24',
+                      borderLeft: '3px solid var(--warning)',
                       padding: '8px 10px',
                       borderRadius: '0 4px 4px 0',
                       fontSize: '11px',
@@ -998,7 +998,7 @@ export const RTOSStudio: React.FC = () => {
             {/* Recommendations */}
             {safety.recommendations.length > 0 && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                <span style={{ fontSize: '11px', fontWeight: 700, color: '#60A5FA' }}>
+                <span style={{ fontSize: '11px', fontWeight: 700, color: 'var(--info)' }}>
                   Watchdog & Real-Time Best Practices:
                 </span>
                 {safety.recommendations.map((r, idx) => (
@@ -1006,7 +1006,7 @@ export const RTOSStudio: React.FC = () => {
                     key={idx}
                     style={{
                       backgroundColor: 'var(--bg-panel)',
-                      borderLeft: '3px solid #60A5FA',
+                      borderLeft: '3px solid var(--info)',
                       padding: '8px 10px',
                       borderRadius: '0 4px 4px 0',
                       fontSize: '11px',
@@ -1023,7 +1023,7 @@ export const RTOSStudio: React.FC = () => {
             {/* Priority Inversion Report */}
             {safety.priorityInversionRisks.length > 0 && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                <span style={{ fontSize: '11px', fontWeight: 700, color: '#C084FC' }}>
+                <span style={{ fontSize: '11px', fontWeight: 700, color: 'var(--accent-bright)' }}>
                   Priority Inheritance Protections:
                 </span>
                 {safety.priorityInversionRisks.map((p, idx) => (
@@ -1031,7 +1031,7 @@ export const RTOSStudio: React.FC = () => {
                     key={idx}
                     style={{
                       backgroundColor: 'var(--bg-panel)',
-                      borderLeft: '3px solid #C084FC',
+                      borderLeft: '3px solid var(--accent-bright)',
                       padding: '8px 10px',
                       borderRadius: '0 4px 4px 0',
                       fontSize: '11px',
@@ -1162,7 +1162,7 @@ export const RTOSStudio: React.FC = () => {
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexShrink: 0 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <Code2 size={18} color="#C084FC" />
+                <Code2 size={18} color="var(--accent-bright)" />
                 <span style={{ fontSize: '14px', fontWeight: 700, color: 'var(--text-primary)' }}>
                   Production FreeRTOS Dual-Core Firmware Code
                 </span>
@@ -1183,7 +1183,7 @@ export const RTOSStudio: React.FC = () => {
                   fontSize: '11px',
                   fontWeight: 600,
                   backgroundColor: codeType === 'cpp' ? 'var(--accent-primary)' : 'var(--bg-main)',
-                  color: codeType === 'cpp' ? '#fff' : 'var(--text-secondary)',
+                  color: codeType === 'cpp' ? 'var(--on-accent, #ffffff)' : 'var(--text-secondary)',
                   border: '1px solid var(--border-secondary)',
                   borderRadius: '4px',
                   cursor: 'pointer',
@@ -1198,7 +1198,7 @@ export const RTOSStudio: React.FC = () => {
                   fontSize: '11px',
                   fontWeight: 600,
                   backgroundColor: codeType === 'header' ? 'var(--accent-primary)' : 'var(--bg-main)',
-                  color: codeType === 'header' ? '#fff' : 'var(--text-secondary)',
+                  color: codeType === 'header' ? 'var(--on-accent, #ffffff)' : 'var(--text-secondary)',
                   border: '1px solid var(--border-secondary)',
                   borderRadius: '4px',
                   cursor: 'pointer',
@@ -1213,7 +1213,7 @@ export const RTOSStudio: React.FC = () => {
                   fontSize: '11px',
                   fontWeight: 600,
                   backgroundColor: codeType === 'easy' ? 'var(--accent-primary)' : 'var(--bg-main)',
-                  color: codeType === 'easy' ? '#fff' : 'var(--text-secondary)',
+                  color: codeType === 'easy' ? 'var(--on-accent, #ffffff)' : 'var(--text-secondary)',
                   border: '1px solid var(--border-secondary)',
                   borderRadius: '4px',
                   cursor: 'pointer',
@@ -1302,7 +1302,7 @@ const TaskMiniCard: React.FC<{
               width: '6px',
               height: '6px',
               borderRadius: '50%',
-              backgroundColor: task.enabled ? (task.core === 0 ? '#60A5FA' : '#34D399') : 'var(--text-muted)',
+              backgroundColor: task.enabled ? (task.core === 0 ? 'var(--info)' : 'var(--success)') : 'var(--text-muted)',
             }}
           />
           <span style={{ fontFamily: 'monospace', fontSize: '11px', fontWeight: 700, color: 'var(--text-primary)' }}>
@@ -1380,7 +1380,7 @@ const TaskDetailedCard: React.FC<{
               width: '8px',
               height: '8px',
               borderRadius: '50%',
-              backgroundColor: task.enabled ? (task.core === 0 ? '#60A5FA' : task.core === 1 ? '#34D399' : '#C084FC') : 'var(--text-muted)',
+              backgroundColor: task.enabled ? (task.core === 0 ? 'var(--info)' : task.core === 1 ? 'var(--success)' : 'var(--accent-bright)') : 'var(--text-muted)',
             }}
           />
           <span style={{ fontFamily: 'monospace', fontSize: '12px', fontWeight: 700, color: 'var(--text-primary)' }}>
@@ -1392,8 +1392,8 @@ const TaskDetailedCard: React.FC<{
               fontWeight: 700,
               padding: '1px 5px',
               borderRadius: '3px',
-              backgroundColor: task.core === 0 ? 'rgba(96, 165, 250, 0.15)' : 'rgba(52, 211, 153, 0.15)',
-              color: task.core === 0 ? '#60A5FA' : '#34D399',
+              backgroundColor: task.core === 0 ? 'color-mix(in srgb, var(--info) 15%, transparent)' : 'color-mix(in srgb, var(--success) 15%, transparent)',
+              color: task.core === 0 ? 'var(--info)' : 'var(--success)',
             }}
           >
             Core {task.core === -1 ? 'ANY' : task.core}
@@ -1404,7 +1404,7 @@ const TaskDetailedCard: React.FC<{
               fontWeight: 700,
               padding: '1px 5px',
               borderRadius: '3px',
-              backgroundColor: 'rgba(255,255,255,0.06)',
+              backgroundColor: 'var(--bg-hover)',
               color: 'var(--text-secondary)',
             }}
           >
@@ -1417,8 +1417,8 @@ const TaskDetailedCard: React.FC<{
                 fontWeight: 700,
                 padding: '1px 4px',
                 borderRadius: '2px',
-                backgroundColor: 'rgba(168, 85, 247, 0.15)',
-                color: '#C084FC',
+                backgroundColor: 'color-mix(in srgb, var(--accent-bright) 15%, transparent)',
+                color: 'var(--accent-bright)',
               }}
             >
               Jitter-Free
@@ -1466,8 +1466,8 @@ const TaskDetailedCard: React.FC<{
         <span>Period: {task.periodMs} ms</span>
         <span>•</span>
         <span>Load: ~{task.cpuLoadPercent}%</span>
-        {task.useQueue && <span style={{ color: '#C084FC' }}>• Queue: {task.queueName}</span>}
-        {task.useMutex && <span style={{ color: '#34D399' }}>• Mutex: {task.mutexName}</span>}
+        {task.useQueue && <span style={{ color: 'var(--accent-bright)' }}>• Queue: {task.queueName}</span>}
+        {task.useMutex && <span style={{ color: 'var(--success)' }}>• Mutex: {task.mutexName}</span>}
       </div>
 
       <p style={{ fontSize: '10px', color: 'var(--text-secondary)', margin: 0, lineHeight: 1.35 }}>
@@ -1585,7 +1585,7 @@ const TaskFormModal: React.FC<{
       >
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <Cpu size={16} color="#C084FC" />
+            <Cpu size={16} color="var(--accent-bright)" />
             <span style={{ fontSize: '13px', fontWeight: 700, color: 'var(--text-primary)' }}>
               {task ? 'Edit FreeRTOS Task' : 'Configure New Dual-Core Task'}
             </span>

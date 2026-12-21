@@ -425,7 +425,7 @@ export const LibraryManager: React.FC = () => {
                   target="_blank"
                   rel="noreferrer"
                   title={`Open documentation: ${lib.homepage}`}
-                  style={{ color: 'var(--accent-primary)', display: 'inline-flex', alignItems: 'center', gap: '2px' }}
+                  style={{ color: 'var(--accent-bright)', display: 'inline-flex', alignItems: 'center', gap: '2px' }}
                 >
                   <ExternalLink size={10} />
                 </a>

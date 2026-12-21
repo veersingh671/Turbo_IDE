@@ -462,6 +462,10 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
               ...DEFAULT_ESP32_TOOL_OPTIONS,
               ...state.boardConfig,
               board: res.board,
+              ...(res.platform ? { platform: res.platform } : {}),
+              ...(res.framework
+                ? { framework: res.framework === 'arduino' ? 'Arduino' : res.framework }
+                : {}),
               environment: res.environment || 'esp32dev',
             },
           }));

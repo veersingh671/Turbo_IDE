@@ -279,11 +279,11 @@ export const DebugView: React.FC = () => {
                   justifyContent: 'space-between',
                   padding: '4px 8px',
                   borderRadius: 'var(--radius-small)',
-                  backgroundColor: status === 'paused' ? 'rgba(250, 204, 21, 0.12)' : 'rgba(34, 197, 94, 0.12)',
-                  border: `1px solid ${status === 'paused' ? 'rgba(250, 204, 21, 0.35)' : 'rgba(34, 197, 94, 0.35)'}`,
+                  backgroundColor: status === 'paused' ? 'color-mix(in srgb, var(--warning) 12%, transparent)' : 'color-mix(in srgb, var(--success) 12%, transparent)',
+                  border: `1px solid ${status === 'paused' ? 'color-mix(in srgb, var(--warning) 35%, transparent)' : 'color-mix(in srgb, var(--success) 35%, transparent)'}`,
                   fontSize: '11px',
                   fontWeight: 600,
-                  color: status === 'paused' ? '#facc15' : '#22c55e',
+                  color: status === 'paused' ? 'var(--warning)' : 'var(--success)',
                 }}
               >
                 <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
@@ -465,7 +465,7 @@ export const DebugView: React.FC = () => {
                     padding: '2px 7px',
                     borderRadius: '4px',
                     backgroundColor: varScopeTab === tab ? 'var(--accent-primary)' : 'var(--bg-hover)',
-                    color: varScopeTab === tab ? '#fff' : 'var(--text-secondary)',
+                    color: varScopeTab === tab ? 'var(--on-accent, #ffffff)' : 'var(--text-secondary)',
                     fontWeight: 600,
                     textTransform: 'capitalize',
                   }}
@@ -502,7 +502,7 @@ export const DebugView: React.FC = () => {
                       gap: '6px',
                       padding: '2px 4px',
                       borderRadius: '3px',
-                      backgroundColor: v.changed ? 'rgba(56, 189, 248, 0.12)' : 'transparent',
+                      backgroundColor: v.changed ? 'color-mix(in srgb, var(--info) 12%, transparent)' : 'transparent',
                     }}
                     title={`${v.type} (${v.scope})`}
                   >
@@ -532,7 +532,7 @@ export const DebugView: React.FC = () => {
                       </form>
                     ) : (
                       <div style={{ display: 'flex', alignItems: 'center', gap: '4px', minWidth: 0 }}>
-                        <span style={{ color: v.changed ? '#38bdf8' : 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        <span style={{ color: v.changed ? 'var(--info)' : 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                           {v.value}
                         </span>
                         {v.editable && (
@@ -710,8 +710,8 @@ export const DebugView: React.FC = () => {
                           padding: '1px 5px',
                           borderRadius: '3px',
                           fontWeight: 700,
-                          backgroundColor: pin.value ? 'rgba(34, 197, 94, 0.2)' : 'var(--bg-hover)',
-                          color: pin.value ? '#22c55e' : 'var(--text-muted)',
+                          backgroundColor: pin.value ? 'color-mix(in srgb, var(--success) 16%, transparent)' : 'var(--bg-hover)',
+                          color: pin.value ? 'var(--success)' : 'var(--text-muted)',
                         }}
                       >
                         {pin.value === 1 ? 'HIGH' : pin.value === 0 ? 'LOW' : pin.value}
@@ -835,7 +835,7 @@ export const DebugView: React.FC = () => {
                         {bp.file}:{bp.line}
                       </button>
                       {bp.hitCount > 0 && (
-                        <span style={{ fontSize: '10px', color: 'var(--accent-primary)', fontWeight: 600 }}>
+                        <span style={{ fontSize: '10px', color: 'var(--accent-bright)', fontWeight: 600 }}>
                           ×{bp.hitCount}
                         </span>
                       )}

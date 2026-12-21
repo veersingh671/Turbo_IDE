@@ -1,12 +1,16 @@
 import React, { useEffect, useRef, useState } from 'react';
 import uPlot from 'uplot';
 import { usePanelStore } from '../../stores/panelStore';
+import { useSettingsStore } from '../../stores/settingsStore';
+import { getThemeDefinition } from '../../themes/themeRegistry';
 import { Play, Pause, Trash2, Download } from 'lucide-react';
 import { IconButton } from '../common/IconButton';
 import { notificationService } from '../../services/notificationService';
 
 export const SerialPlotter: React.FC = () => {
   const { plotData, plotChannels, isPlotterRunning, setIsPlotterRunning, clearPlotData } = usePanelStore();
+  const theme = useSettingsStore((s) => s.theme);
+  const isLightTheme = getThemeDefinition(theme).tone === 'light';
   const containerRef = useRef<HTMLDivElement>(null);
   const uplotInstance = useRef<uPlot | null>(null);
   const [visibleChannels, setVisibleChannels] = useState<{ [key: number]: boolean }>({
@@ -15,13 +19,18 @@ export const SerialPlotter: React.FC = () => {
     2: true,
   });
 
-  const colors = ['#007ACC', '#CCA700', '#4CAF50', '#F14C4C', '#AF52DE'];
+  const colors = isLightTheme
+    ? ['#0369a1', '#b45309', '#15803d', '#be123c', '#7e22ce']
+    : ['#38bdf8', '#fbbf24', '#34d399', '#fb7185', '#c084fc'];
 
   useEffect(() => {
     if (!containerRef.current) return;
 
     const width = containerRef.current.clientWidth || 600;
     const height = containerRef.current.clientHeight || 180;
+    const computed = getComputedStyle(document.documentElement);
+    const axisStroke = computed.getPropertyValue('--text-muted').trim() || (isLightTheme ? '#475569' : '#9D9D9D');
+    const gridStroke = isLightTheme ? 'rgba(15, 23, 42, 0.08)' : 'rgba(255, 255, 255, 0.07)';
 
     const seriesConfig: uPlot.Series[] = [
       { label: 'Time', value: (u, v) => (v == null ? '-' : new Date(v).toLocaleTimeString()) },
@@ -45,16 +54,16 @@ export const SerialPlotter: React.FC = () => {
       axes: [
         {
           scale: 'x',
-          stroke: '#9D9D9D',
-          grid: { stroke: 'rgba(255,255,255,0.06)' },
-          ticks: { stroke: '#9D9D9D' },
+          stroke: axisStroke,
+          grid: { stroke: gridStroke },
+          ticks: { stroke: axisStroke },
           values: (_u, vals) => vals.map((v) => (v == null ? '' : new Date(v).toLocaleTimeString())),
         },
         {
           scale: 'y',
-          stroke: '#9D9D9D',
-          grid: { stroke: 'rgba(255,255,255,0.06)' },
-          ticks: { stroke: '#9D9D9D' },
+          stroke: axisStroke,
+          grid: { stroke: gridStroke },
+          ticks: { stroke: axisStroke },
         },
       ],
     };
@@ -86,7 +95,7 @@ export const SerialPlotter: React.FC = () => {
       u.destroy();
       uplotInstance.current = null;
     };
-  }, []); // Initialize once on mount
+  }, [theme]); // Re-sync axis & series contrast whenever theme changes
 
   // Update uPlot with new streaming data
   useEffect(() => {

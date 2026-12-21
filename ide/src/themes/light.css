@@ -27,8 +27,8 @@
 
   /* Accent */
   --accent-primary: #027a96;
-  --accent-hover: #0891b2;
-  --accent-active: #0c5e75;
+  --accent-hover: #02677f;
+  --accent-active: #0a5469;
   --accent-bright: #0369a1;
   --accent-secondary: #047857;
   --accent-glow: rgba(3, 105, 161, 0.2);
@@ -38,6 +38,8 @@
   --warning: #b45309;
   --error: #be123c;
   --info: #0369a1;
+  --on-accent: #ffffff;
+  --on-error: #ffffff;
 
   /* Editor syntax */
   --syntax-keyword: #0369a1;

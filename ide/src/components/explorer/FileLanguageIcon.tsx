@@ -353,21 +353,21 @@ export const FileLanguageIcon: React.FC<FileLanguageIconProps> = ({ fileName, si
   }
   if (effectiveName === 'license' || effectiveName.startsWith('license.')) {
     return (
-      <span className="file-language-fallback" title="License" aria-label="License" style={{ color: '#D7BA7D' }}>
+      <span className="file-language-fallback" title="License" aria-label="License" style={{ color: 'var(--warning)' }}>
         <ShieldCheck size={size} />
       </span>
     );
   }
   if (extension === 'lock') {
     return (
-      <span className="file-language-fallback" title="Lockfile" aria-label="Lockfile" style={{ color: '#CCA700' }}>
+      <span className="file-language-fallback" title="Lockfile" aria-label="Lockfile" style={{ color: 'var(--warning)' }}>
         <Lock size={size} />
       </span>
     );
   }
   if (['ini', 'cfg', 'conf', 'properties'].includes(extension)) {
     return (
-      <span className="file-language-fallback" title="Configuration" aria-label="Configuration" style={{ color: '#9CDCFE' }}>
+      <span className="file-language-fallback" title="Configuration" aria-label="Configuration" style={{ color: 'var(--info)' }}>
         <Settings2 size={size} />
       </span>
     );

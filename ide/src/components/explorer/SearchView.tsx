@@ -128,9 +128,9 @@ export const SearchView: React.FC = () => {
         <div style={{ position: 'relative' }}>
           <input type="text" placeholder="Search" value={query} onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') void runSearch(); }} style={{ width: '100%', paddingRight: '80px', height: '28px', fontSize: '12.5px' }} aria-label="Search workspace" />
           <div style={{ position: 'absolute', right: '4px', top: '3px', display: 'flex', gap: '2px' }}>
-            <button type="button" onClick={() => setMatchCase(!matchCase)} title="Match Case" style={{ fontSize: '11px', padding: '2px 5px', borderRadius: '3px', backgroundColor: matchCase ? 'var(--accent-primary)' : 'transparent', color: matchCase ? '#fff' : 'var(--text-muted)' }}>Aa</button>
-            <button type="button" onClick={() => setWholeWord(!wholeWord)} title="Match Whole Word" style={{ fontSize: '11px', padding: '2px 5px', borderRadius: '3px', backgroundColor: wholeWord ? 'var(--accent-primary)' : 'transparent', color: wholeWord ? '#fff' : 'var(--text-muted)' }}>\b</button>
-            <button type="button" onClick={() => setUseRegex(!useRegex)} title="Use Regular Expression" style={{ fontSize: '11px', padding: '2px 5px', borderRadius: '3px', backgroundColor: useRegex ? 'var(--accent-primary)' : 'transparent', color: useRegex ? '#fff' : 'var(--text-muted)' }}>.*</button>
+            <button type="button" onClick={() => setMatchCase(!matchCase)} title="Match Case" style={{ fontSize: '11px', padding: '2px 5px', borderRadius: '3px', backgroundColor: matchCase ? 'var(--accent-primary)' : 'transparent', color: matchCase ? 'var(--on-accent, #ffffff)' : 'var(--text-muted)' }}>Aa</button>
+            <button type="button" onClick={() => setWholeWord(!wholeWord)} title="Match Whole Word" style={{ fontSize: '11px', padding: '2px 5px', borderRadius: '3px', backgroundColor: wholeWord ? 'var(--accent-primary)' : 'transparent', color: wholeWord ? 'var(--on-accent, #ffffff)' : 'var(--text-muted)' }}>\b</button>
+            <button type="button" onClick={() => setUseRegex(!useRegex)} title="Use Regular Expression" style={{ fontSize: '11px', padding: '2px 5px', borderRadius: '3px', backgroundColor: useRegex ? 'var(--accent-primary)' : 'transparent', color: useRegex ? 'var(--on-accent, #ffffff)' : 'var(--text-muted)' }}>.*</button>
           </div>
         </div>
         <div style={{ display: 'flex', gap: '6px' }}>
@@ -154,7 +154,7 @@ export const SearchView: React.FC = () => {
               </div>
               {result.matches.map((match) => (
                 <div key={`${result.file}:${match.line}`} onClick={() => void openMatch(result.file, match.line)} style={{ padding: '3px 8px 3px 22px', fontSize: '12px', color: 'var(--text-secondary)', cursor: 'pointer', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', borderRadius: '3px' }} onMouseEnter={(event) => (event.currentTarget.style.backgroundColor = 'var(--bg-hover)')} onMouseLeave={(event) => (event.currentTarget.style.backgroundColor = 'transparent')}>
-                  <span style={{ color: 'var(--accent-primary)', marginRight: '6px' }}>{match.line}:</span>
+                  <span style={{ color: 'var(--accent-bright)', marginRight: '6px' }}>{match.line}:</span>
                   <span>{match.text}</span>
                 </div>
               ))}

@@ -17,27 +17,29 @@
 
   --text-primary: #d4d4d4;
   --text-secondary: #b9b9b9;
-  --text-muted: #8a8d91;
-  --text-disabled: #606366;
+  --text-muted: #989ba0;
+  --text-disabled: #686b6e;
   --text-selected: #ffffff;
 
   --accent-primary: #0c7d9d;
-  --accent-hover: #1590b1;
-  --accent-active: #08718e;
-  --accent-bright: #3592c4;
+  --accent-hover: #0b718f;
+  --accent-active: #08607a;
+  --accent-bright: #5cb4e6;
   --accent-secondary: #ffc66d;
-  --accent-glow: rgba(53, 146, 196, 0.24);
+  --accent-glow: rgba(92, 180, 230, 0.24);
+  --on-accent: #ffffff;
+  --on-error: #111827;
 
-  --success: #6a8759;
-  --warning: #cc8242;
-  --error: #e05552;
+  --success: #82a86e;
+  --warning: #e09648;
+  --error: #ee6b68;
   --info: #7a9ec2;
 
   --syntax-keyword: #cc8242;
   --syntax-function: #ffc66d;
-  --syntax-string: #6a8759;
-  --syntax-comment: #808080;
-  --syntax-variable: #9876aa;
+  --syntax-string: #7ea36a;
+  --syntax-comment: #8a8f94;
+  --syntax-variable: #b490c7;
   --syntax-number: #6897bb;
-  --syntax-type: #7a9ec2;
+  --syntax-type: #84aad1;
 }

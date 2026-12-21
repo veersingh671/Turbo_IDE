@@ -224,14 +224,24 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
     });
   },
 
-  createNewFileTab: async (fileName = 'Untitled.cpp') => {
-    const newPath = `src/${fileName}`;
+  createNewFileTab: async (fileName) => {
+    let resolvedName = fileName;
+    if (!resolvedName) {
+      const openPaths = new Set(get().openFiles.map((f) => f.path));
+      let index = 1;
+      resolvedName = 'Untitled.cpp';
+      while (openPaths.has(`src/${resolvedName}`)) {
+        index += 1;
+        resolvedName = `Untitled-${index}.cpp`;
+      }
+    }
+    const newPath = `src/${resolvedName}`;
 
     get().openFile({
       path: newPath,
-      name: fileName,
-      language: getFileLanguage(fileName),
-      content: `// ${fileName}\n#include <Arduino.h>\n\n`,
+      name: resolvedName,
+      language: getFileLanguage(resolvedName),
+      content: `// ${resolvedName}\n#include <Arduino.h>\n\n`,
       isDirty: true,
     });
   },

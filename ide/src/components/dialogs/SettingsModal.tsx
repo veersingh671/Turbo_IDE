@@ -243,7 +243,7 @@ export const SettingsModal: React.FC = () => {
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <Settings size={18} color="var(--accent-primary)" />
+            <Settings size={18} color="var(--accent-bright)" />
             <span style={{ fontSize: '15px', fontWeight: 600 }}>Preferences: Settings</span>
           </div>
           <button type="button" onClick={() => setSettingsModalOpen(false)} style={{ color: 'var(--text-muted)' }}>
@@ -280,7 +280,7 @@ export const SettingsModal: React.FC = () => {
                   padding: '6px 10px',
                   borderRadius: 'var(--radius-small)',
                   backgroundColor: activeCategory === cat.id ? 'var(--bg-hover)' : 'transparent',
-                  color: activeCategory === cat.id ? 'var(--accent-primary)' : 'var(--text-primary)',
+                  color: activeCategory === cat.id ? 'var(--accent-bright)' : 'var(--text-primary)',
                   fontSize: '12px',
                   textAlign: 'left',
                 }}
@@ -607,7 +607,7 @@ export const SettingsModal: React.FC = () => {
                 <button
                   type="button"
                   onClick={resetFontSizes}
-                  style={{ alignSelf: 'flex-start', color: 'var(--accent-primary)', fontSize: '13px', fontWeight: 500, padding: '4px 0', cursor: 'pointer' }}
+                  style={{ alignSelf: 'flex-start', color: 'var(--accent-bright)', fontSize: '13px', fontWeight: 500, padding: '4px 0', cursor: 'pointer' }}
                 >
                   Reset scale, font families &amp; sizes to defaults
                 </button>
@@ -619,7 +619,7 @@ export const SettingsModal: React.FC = () => {
                 <div className="settings-card">
                   <div className="settings-card-header">
                     <div className="settings-card-title">
-                      <Code size={15} color="var(--accent-primary)" />
+                      <Code size={15} color="var(--accent-bright)" />
                       <span>Firmware C / C++ Formatting &amp; Whitespace</span>
                     </div>
                     <span className="settings-badge">
@@ -678,7 +678,7 @@ export const SettingsModal: React.FC = () => {
                 <div className="settings-card">
                   <div className="settings-card-header">
                     <div className="settings-card-title">
-                      <Code size={15} color="var(--accent-primary)" />
+                      <Code size={15} color="var(--accent-bright)" />
                       <span>Navigation &amp; Visual Code Guides</span>
                     </div>
                   </div>
@@ -754,7 +754,7 @@ export const SettingsModal: React.FC = () => {
                 <div className="settings-card">
                   <div className="settings-card-header">
                     <div className="settings-card-title">
-                      <HardDrive size={15} color="var(--accent-primary)" />
+                      <HardDrive size={15} color="var(--accent-bright)" />
                       <span>Auto-Save &amp; File Save Hygiene</span>
                     </div>
                   </div>
@@ -827,7 +827,7 @@ export const SettingsModal: React.FC = () => {
                 <div className="settings-card">
                   <div className="settings-card-header">
                     <div className="settings-card-title">
-                      <Cpu size={15} color="var(--accent-primary)" />
+                      <Cpu size={15} color="var(--accent-bright)" />
                       <span>Build &amp; Firmware Flashing Workflow</span>
                     </div>
                     <span className="settings-badge">
@@ -977,7 +977,7 @@ export const SettingsModal: React.FC = () => {
                 <div className="settings-card">
                   <div className="settings-card-header">
                     <div className="settings-card-title">
-                      <Bug size={15} color="var(--accent-primary)" />
+                      <Bug size={15} color="var(--accent-bright)" />
                       <span>Hardware &amp; Simulator Debugger Defaults</span>
                     </div>
                   </div>
@@ -1018,7 +1018,7 @@ export const SettingsModal: React.FC = () => {
                 <div className="settings-card">
                   <div className="settings-card-header">
                     <div className="settings-card-title">
-                      <Radio size={15} color="var(--accent-primary)" />
+                      <Radio size={15} color="var(--accent-bright)" />
                       <span>UART Port Defaults</span>
                     </div>
                     <span className="settings-card-subtitle">Applied automatically when port is idle</span>
@@ -1077,7 +1077,7 @@ export const SettingsModal: React.FC = () => {
                 <div className="settings-card">
                   <div className="settings-card-header">
                     <div className="settings-card-title">
-                      <Radio size={15} color="var(--accent-primary)" />
+                      <Radio size={15} color="var(--accent-bright)" />
                       <span>Protocol Diagnostics, Timing &amp; Plotter Buffers</span>
                     </div>
                   </div>
@@ -1195,7 +1195,7 @@ export const SettingsModal: React.FC = () => {
                 <div className="settings-card">
                   <div className="settings-card-header">
                     <div className="settings-card-title">
-                      <Radio size={15} color="var(--accent-primary)" />
+                      <Radio size={15} color="var(--accent-bright)" />
                       <span>Custom Serial Quick Actions</span>
                     </div>
                     <button

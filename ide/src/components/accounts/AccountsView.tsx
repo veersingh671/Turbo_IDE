@@ -175,7 +175,7 @@ export const AccountsView: React.FC = () => {
             <button
               onClick={sync}
               disabled={syncing}
-              style={{ height: '30px', borderRadius: '5px', background: 'var(--accent-primary)', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px', fontSize: '11px' }}
+              style={{ height: '30px', borderRadius: '5px', background: 'var(--accent-primary)', color: 'var(--on-accent, #ffffff)', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px', fontSize: '11px' }}
             >
               <Cloud size={13} className={syncing ? 'animate-spin' : ''} />
               {syncing ? 'Syncing...' : 'Sync IDE Settings'}
@@ -233,7 +233,7 @@ export const AccountsView: React.FC = () => {
                 height: '32px',
                 borderRadius: '5px',
                 background: 'var(--accent-primary)',
-                color: '#fff',
+                color: 'var(--on-accent, #ffffff)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -265,7 +265,7 @@ export const AccountsView: React.FC = () => {
                 }}
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', fontWeight: 600, color: 'var(--text-primary)' }}>
-                  <Download size={14} style={{ color: 'var(--accent-primary)', flexShrink: 0 }} />
+                  <Download size={14} style={{ color: 'var(--accent-bright)', flexShrink: 0 }} />
                   <span>Install GitHub CLI (gh)?</span>
                 </div>
                 <div style={{ fontSize: '11px', lineHeight: 1.45, color: 'var(--text-secondary)' }}>
@@ -282,7 +282,7 @@ export const AccountsView: React.FC = () => {
                       height: '29px',
                       borderRadius: '5px',
                       background: 'var(--accent-primary)',
-                      color: '#fff',
+                      color: 'var(--on-accent, #ffffff)',
                       fontSize: '11px',
                       fontWeight: 600,
                       display: 'flex',
@@ -371,7 +371,7 @@ export const AccountsView: React.FC = () => {
                 </button>
                 <button
                   onClick={() => window.open('https://github.com/login/device', '_blank')}
-                  style={{ display: 'flex', alignItems: 'center', gap: '5px', color: 'var(--accent-primary)', fontSize: '11px' }}
+                  style={{ display: 'flex', alignItems: 'center', gap: '5px', color: 'var(--accent-bright)', fontSize: '11px' }}
                 >
                   <ExternalLink size={12} /> Open github.com/login/device
                 </button>

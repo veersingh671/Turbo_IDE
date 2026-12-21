@@ -24,13 +24,13 @@ export const Button: React.FC<ButtonProps> = ({
       case 'primary':
         return {
           backgroundColor: 'var(--accent-primary)',
-          color: '#ffffff',
+          color: 'var(--on-accent, #ffffff)',
           border: '1px solid transparent',
         };
       case 'danger':
         return {
           backgroundColor: 'var(--error)',
-          color: '#ffffff',
+          color: 'var(--on-error, #ffffff)',
           border: '1px solid transparent',
         };
       case 'ghost':

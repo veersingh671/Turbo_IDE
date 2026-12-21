@@ -242,8 +242,8 @@ export const InoConverterDialog: React.FC = () => {
                 width: '32px',
                 height: '32px',
                 borderRadius: '8px',
-                backgroundColor: 'rgba(0, 150, 136, 0.15)',
-                color: '#00bfa5',
+                backgroundColor: 'color-mix(in srgb, var(--accent-primary) 15%, transparent)',
+                color: 'var(--accent-bright)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -296,8 +296,8 @@ export const InoConverterDialog: React.FC = () => {
                   width: '56px',
                   height: '56px',
                   borderRadius: '50%',
-                  backgroundColor: 'rgba(76, 175, 80, 0.15)',
-                  color: '#4caf50',
+                  backgroundColor: 'color-mix(in srgb, var(--success) 15%, transparent)',
+                  color: 'var(--success)',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
@@ -347,14 +347,14 @@ export const InoConverterDialog: React.FC = () => {
 
                 <div style={{ minWidth: 0 }}>
                   <span style={{ color: 'var(--text-secondary)' }}>Libraries in platformio.ini:</span>
-                  <div style={{ fontWeight: 600, color: '#4caf50', marginTop: '2px' }}>
+                  <div style={{ fontWeight: 600, color: 'var(--success)', marginTop: '2px' }}>
                     {result.librariesAddedToIni?.length || 0} configured
                   </div>
                 </div>
 
                 <div style={{ minWidth: 0 }}>
                   <span style={{ color: 'var(--text-secondary)' }}>Local Libraries in lib/:</span>
-                  <div style={{ fontWeight: 600, color: '#2196f3', marginTop: '2px' }}>
+                  <div style={{ fontWeight: 600, color: 'var(--info)', marginTop: '2px' }}>
                     {result.librariesCopiedToLib?.length || 0} copied
                   </div>
                 </div>
@@ -436,14 +436,14 @@ export const InoConverterDialog: React.FC = () => {
               {error && (
                 <div
                   style={{
-                    backgroundColor: 'rgba(244, 67, 54, 0.1)',
-                    border: '1px solid rgba(244, 67, 54, 0.3)',
+                    backgroundColor: 'color-mix(in srgb, var(--error) 10%, transparent)',
+                    border: '1px solid color-mix(in srgb, var(--error) 35%, transparent)',
                     borderRadius: 'var(--radius-small)',
                     padding: '10px 12px',
                     display: 'flex',
                     alignItems: 'center',
                     gap: '8px',
-                    color: '#f44336',
+                    color: 'var(--error)',
                     fontSize: '12px',
                   }}
                 >
@@ -482,8 +482,8 @@ export const InoConverterDialog: React.FC = () => {
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginTop: '2px' }}>
                       <span
                         style={{
-                          backgroundColor: 'rgba(33, 150, 243, 0.1)',
-                          color: '#2196f3',
+                          backgroundColor: 'color-mix(in srgb, var(--info) 12%, transparent)',
+                          color: 'var(--info)',
                           padding: '2px 8px',
                           borderRadius: '4px',
                           fontSize: '11px',
@@ -496,8 +496,8 @@ export const InoConverterDialog: React.FC = () => {
                         <span
                           key={sib.name}
                           style={{
-                            backgroundColor: 'rgba(156, 39, 176, 0.1)',
-                            color: '#ab47bc',
+                            backgroundColor: 'color-mix(in srgb, var(--accent-bright) 12%, transparent)',
+                            color: 'var(--accent-bright)',
                             padding: '2px 8px',
                             borderRadius: '4px',
                             fontSize: '11px',
@@ -511,8 +511,8 @@ export const InoConverterDialog: React.FC = () => {
                         <span
                           key={acc.name}
                           style={{
-                            backgroundColor: 'rgba(76, 175, 80, 0.1)',
-                            color: '#4caf50',
+                            backgroundColor: 'color-mix(in srgb, var(--success) 12%, transparent)',
+                            color: 'var(--success)',
                             padding: '2px 8px',
                             borderRadius: '4px',
                             fontSize: '11px',
@@ -640,13 +640,13 @@ export const InoConverterDialog: React.FC = () => {
                   <div>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '6px', marginBottom: '6px' }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', fontWeight: 600, color: 'var(--text-secondary)' }}>
-                        <Library size={15} color="#00bfa5" style={{ flexShrink: 0 }} />
+                        <Library size={15} color="var(--accent-bright)" style={{ flexShrink: 0 }} />
                         <span>Detected Libraries &amp; Dependencies</span>
                         <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
                           ({analysis.detectedLibraries?.length || 0} found)
                         </span>
                       </div>
-                      <span style={{ fontSize: '11px', color: '#00bfa5', fontWeight: 500 }}>
+                      <span style={{ fontSize: '11px', color: 'var(--accent-bright)', fontWeight: 500 }}>
                         Auto-Setup Enabled
                       </span>
                     </div>
@@ -671,20 +671,20 @@ export const InoConverterDialog: React.FC = () => {
                           const isInstallable = lib.category === 'registry' || lib.category === 'arduino_local';
                           const isChecked = selectedLibHeaders[lib.header] !== false;
 
-                          let badgeColor = '#888';
-                          let badgeBg = 'rgba(128, 128, 128, 0.1)';
+                          let badgeColor = 'var(--text-muted)';
+                          let badgeBg = 'var(--bg-hover)';
                           if (lib.category === 'registry') {
-                            badgeColor = '#00bfa5';
-                            badgeBg = 'rgba(0, 191, 165, 0.12)';
+                            badgeColor = 'var(--accent-bright)';
+                            badgeBg = 'color-mix(in srgb, var(--accent-bright) 14%, transparent)';
                           } else if (lib.category === 'arduino_local') {
-                            badgeColor = '#2196f3';
-                            badgeBg = 'rgba(33, 150, 243, 0.12)';
+                            badgeColor = 'var(--info)';
+                            badgeBg = 'color-mix(in srgb, var(--info) 14%, transparent)';
                           } else if (lib.category === 'builtin') {
-                            badgeColor = '#4caf50';
-                            badgeBg = 'rgba(76, 175, 80, 0.12)';
+                            badgeColor = 'var(--success)';
+                            badgeBg = 'color-mix(in srgb, var(--success) 14%, transparent)';
                           } else if (lib.category === 'local_header') {
-                            badgeColor = '#ab47bc';
-                            badgeBg = 'rgba(171, 71, 188, 0.12)';
+                            badgeColor = 'var(--warning)';
+                            badgeBg = 'color-mix(in srgb, var(--warning) 14%, transparent)';
                           }
 
                           return (
@@ -711,7 +711,7 @@ export const InoConverterDialog: React.FC = () => {
                                     style={{ cursor: 'pointer', marginTop: '3px' }}
                                   />
                                 ) : (
-                                  <Check size={14} color="#4caf50" style={{ flexShrink: 0, marginTop: '2px' }} />
+                                  <Check size={14} color="var(--success)" style={{ flexShrink: 0, marginTop: '2px' }} />
                                 )}
                                 <div style={{ minWidth: 0, flex: 1 }}>
                                   <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '4px 8px' }}>
@@ -824,7 +824,7 @@ export const InoConverterDialog: React.FC = () => {
             }}
           >
             <div style={{ fontSize: '11px', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: '4px' }}>
-              <Sparkles size={13} color="#00bfa5" />
+              <Sparkles size={13} color="var(--accent-bright)" />
               <span>Beginner friendly: Automatically generates forward prototypes and resolves libraries</span>
             </div>
 
@@ -840,9 +840,6 @@ export const InoConverterDialog: React.FC = () => {
                   display: 'flex',
                   alignItems: 'center',
                   gap: '6px',
-                  backgroundColor: '#00bfa5',
-                  borderColor: '#00bfa5',
-                  color: '#fff',
                 }}
               >
                 {converting ? (

@@ -317,7 +317,7 @@ export const EnvironmentSetupDialog: React.FC = () => {
                           <button
                             type="button"
                             onClick={() => window.open(drv.manualUrl, '_blank')}
-                            style={{ fontSize: '11px', color: 'var(--accent-primary)', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+                            style={{ fontSize: '11px', color: 'var(--accent-bright)', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
                           >
                             <ExternalLink size={11} /> Vendor Page
                           </button>
