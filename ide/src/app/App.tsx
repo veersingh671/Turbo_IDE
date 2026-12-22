@@ -146,7 +146,7 @@ export const App: React.FC = () => {
 
     const inspectMissingUsbDrivers = async () => {
       const toolchain = useToolchainStore.getState();
-      if (toolchain.installingDriverId) return;
+      if (toolchain.installingDriverId || useAppStore.getState().setupModalOpen) return;
       const scan = await toolchain.scanUsbHardware();
       if (disposed || scan.missingDrivers.length === 0) return;
 
@@ -233,8 +233,9 @@ export const App: React.FC = () => {
         }
 
         usbPollTick += 1;
-        // Avoid spawning PowerShell PnP scans every 3s when idle; check every ~18s once booted.
-        if (usbPollTick % 6 === 0) {
+        // Avoid spawning PowerShell PnP scans frequently when idle; only check every ~30s when no USB COM port is active or a missing driver was seen.
+        const hasMissing = useToolchainStore.getState().missingDrivers.length > 0;
+        if (usbPollTick % 10 === 0 && (usbPorts.length === 0 || hasMissing)) {
           await inspectMissingUsbDrivers();
         }
       } finally {

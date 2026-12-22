@@ -64,6 +64,56 @@ function getWindowsShellPaths() {
   };
 }
 
+const ENV_DISCOVERY_CACHE_TTL_MS = 60000;
+let cachedEnvDiscovery = null;
+
+function getCachedWindowsEnvDiscovery(home) {
+  const now = Date.now();
+  if (cachedEnvDiscovery && now - cachedEnvDiscovery.timestamp < ENV_DISCOVERY_CACHE_TTL_MS) {
+    return cachedEnvDiscovery;
+  }
+
+  let claudeBinDir = null;
+  const vscodeExtDir = path.join(home, '.vscode', 'extensions');
+  if (fs.existsSync(vscodeExtDir)) {
+    try {
+      const matches = fs.readdirSync(vscodeExtDir).filter((d) => d.startsWith('anthropic.claude-code-'));
+      for (const match of matches) {
+        const candidate = path.join(vscodeExtDir, match, 'resources', 'native-binary');
+        if (fs.existsSync(path.join(candidate, 'claude.exe'))) {
+          claudeBinDir = candidate;
+          break;
+        }
+      }
+    } catch {}
+  }
+
+  let regUserPath = '';
+  let regSysPath = '';
+  if (process.platform === 'win32') {
+    try {
+      const uOut = execSync('reg query "HKCU\\Environment" /v Path', {
+        encoding: 'utf8',
+        stdio: ['pipe', 'pipe', 'ignore'],
+      });
+      const m = uOut.match(/Path\s+REG_\w+\s+(.*)/i);
+      if (m) regUserPath = m[1].trim();
+    } catch {}
+
+    try {
+      const sOut = execSync(
+        'reg query "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment" /v Path',
+        { encoding: 'utf8', stdio: ['pipe', 'pipe', 'ignore'] }
+      );
+      const m = sOut.match(/Path\s+REG_\w+\s+(.*)/i);
+      if (m) regSysPath = m[1].trim();
+    } catch {}
+  }
+
+  cachedEnvDiscovery = { timestamp: now, claudeBinDir, regUserPath, regSysPath };
+  return cachedEnvDiscovery;
+}
+
 /**
  * Builds an enhanced environment with fresh PATH pulled directly
  * from Windows Registry + project dirs + standard AI/embedded tool locations.
@@ -102,42 +152,7 @@ function buildEnvironment(cwd) {
   const antigravityIdeBin = path.join(home, 'AppData', 'Local', 'Programs', 'Antigravity IDE', 'bin');
   const pythonScripts = path.join(home, 'AppData', 'Local', 'Programs', 'Python');
 
-  let claudeBinDir = null;
-  const vscodeExtDir = path.join(home, '.vscode', 'extensions');
-  if (fs.existsSync(vscodeExtDir)) {
-    try {
-      const matches = fs.readdirSync(vscodeExtDir).filter((d) => d.startsWith('anthropic.claude-code-'));
-      for (const match of matches) {
-        const candidate = path.join(vscodeExtDir, match, 'resources', 'native-binary');
-        if (fs.existsSync(path.join(candidate, 'claude.exe'))) {
-          claudeBinDir = candidate;
-          break;
-        }
-      }
-    } catch {}
-  }
-
-  let regUserPath = '';
-  let regSysPath = '';
-  if (isWindows) {
-    try {
-      const uOut = execSync('reg query "HKCU\\Environment" /v Path', {
-        encoding: 'utf8',
-        stdio: ['pipe', 'pipe', 'ignore'],
-      });
-      const m = uOut.match(/Path\s+REG_\w+\s+(.*)/i);
-      if (m) regUserPath = m[1].trim();
-    } catch {}
-
-    try {
-      const sOut = execSync(
-        'reg query "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment" /v Path',
-        { encoding: 'utf8', stdio: ['pipe', 'pipe', 'ignore'] }
-      );
-      const m = sOut.match(/Path\s+REG_\w+\s+(.*)/i);
-      if (m) regSysPath = m[1].trim();
-    } catch {}
-  }
+  const { claudeBinDir, regUserPath, regSysPath } = getCachedWindowsEnvDiscovery(home);
 
   const extraPaths = [
     workspaceBinDir,

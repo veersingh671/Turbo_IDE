@@ -200,6 +200,47 @@ const DEFAULT_LIBRARIES: LibraryItem[] = [
   },
 ];
 
+const MAX_BUILD_LOGS = 2500;
+
+function subscribeBatchedBuildLogs(
+  ide: any,
+  set: (fn: (state: ProjectStore) => Partial<ProjectStore>) => void
+) {
+  let pending: string[] = [];
+  let timer: number | null = null;
+
+  const flush = () => {
+    if (timer !== null) {
+      window.clearTimeout(timer);
+      timer = null;
+    }
+    if (pending.length === 0) return;
+    const batch = pending;
+    pending = [];
+    set((state) => ({
+      buildProgress: {
+        ...state.buildProgress,
+        logs: [...state.buildProgress.logs, ...batch].slice(-MAX_BUILD_LOGS),
+      },
+    }));
+  };
+
+  const unsub = ide?.onBuildLog?.((log: string) => {
+    pending.push(log);
+    if (timer === null) {
+      timer = window.setTimeout(flush, 40);
+    }
+  });
+
+  return {
+    flush,
+    dispose: () => {
+      flush();
+      if (unsub) unsub();
+    },
+  };
+}
+
 function mergeDirectoryChildren(
   items: FileTreeItemData[],
   targetPath: string,
@@ -509,14 +550,7 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
       return;
     }
 
-    const unsubLog = ide.onBuildLog?.((log: string) => {
-      set((state) => ({
-        buildProgress: {
-          ...state.buildProgress,
-          logs: [...state.buildProgress.logs, log],
-        },
-      }));
-    });
+    const logSub = subscribeBatchedBuildLogs(ide, set);
 
     const unsubProgress = ide.onBuildProgress?.((data: { pct: number; stage: string }) => {
       set((state) => ({
@@ -529,11 +563,12 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
     });
 
     const recordBuildFailure = (errText: string, stageLabel: string) => {
+      logSub.flush();
       const workspaceRoot = get().projectPath;
       let firstProblem: { file: string; line: number; column: number } | undefined;
 
       set((state) => {
-        const logs = [...state.buildProgress.logs, errText];
+        const logs = [...state.buildProgress.logs, errText].slice(-MAX_BUILD_LOGS);
         const parsedProblems = parseBuildProblems(logs, errText, workspaceRoot);
         useEditorStore.getState().setProblems(parsedProblems);
         firstProblem =
@@ -570,6 +605,7 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
 
     try {
       const res = await ide.buildProject(get().boardConfig.environment);
+      logSub.flush();
       if (res && res.success) {
         useEditorStore.getState().clearProblems();
         set((state) => ({
@@ -603,7 +639,7 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
     } catch (e: any) {
       recordBuildFailure(e.message || String(e), 'Build Error');
     } finally {
-      if (unsubLog) unsubLog();
+      logSub.dispose();
       if (unsubProgress) unsubProgress();
     }
   },
@@ -689,14 +725,7 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
 
     const ide = (window as any).ideBackend;
     if (ide && ide.uploadFirmware) {
-      const unsubLog = ide.onBuildLog?.((log: string) => {
-        set((state) => ({
-          buildProgress: {
-            ...state.buildProgress,
-            logs: [...state.buildProgress.logs, log],
-          },
-        }));
-      });
+      const logSub = subscribeBatchedBuildLogs(ide, set);
       const unsubProgress = ide.onBuildProgress?.((data: { pct: number; stage: string }) => {
         set((state) => ({
           buildProgress: {
@@ -721,6 +750,7 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
             programmer: boardConfig.uploadProtocol,
           }
         );
+        logSub.flush();
         if (res && res.success) {
           set((state) => ({
             buildProgress: {
@@ -743,14 +773,14 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
                   reconnected.success
                     ? `[TurboEngine] Reconnected Serial Monitor to ${reconnectTarget.port} @ ${reconnectTarget.baudRate} bps.`
                     : `[TurboEngine] Could not auto-reconnect Serial Monitor to ${reconnectTarget.port}: ${reconnected.error || 'Port busy'}`,
-                ],
+                ].slice(-MAX_BUILD_LOGS),
               },
             }));
           }
         } else {
           const errMsg = res?.error || 'Upload failed';
           set((state) => {
-            const nextLogs = [...state.buildProgress.logs, errMsg];
+            const nextLogs = [...state.buildProgress.logs, errMsg].slice(-MAX_BUILD_LOGS);
             return {
               buildProgress: {
                 ...state.buildProgress,
@@ -771,9 +801,10 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
           }
         }
       } catch (err: any) {
+        logSub.flush();
         const errMsg = err?.message || String(err);
         set((state) => {
-          const nextLogs = [...state.buildProgress.logs, errMsg];
+          const nextLogs = [...state.buildProgress.logs, errMsg].slice(-MAX_BUILD_LOGS);
           return {
             buildProgress: {
               ...state.buildProgress,
@@ -785,7 +816,7 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
           };
         });
       } finally {
-        if (unsubLog) unsubLog();
+        logSub.dispose();
         if (unsubProgress) unsubProgress();
       }
     } else {

@@ -28,7 +28,7 @@ export default defineConfig({
       output: {
         manualChunks(id) {
           if (id.includes('node_modules')) {
-            if (id.includes('monaco-editor') || id.includes('@monaco-editor')) {
+            if ((id.includes('monaco-editor') || id.includes('@monaco-editor')) && !id.includes('.worker')) {
               return 'vendor-monaco';
             }
             if (id.includes('@xterm')) {

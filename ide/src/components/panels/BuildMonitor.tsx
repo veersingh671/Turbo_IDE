@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { useProjectStore } from '../../stores/projectStore';
 import { useSettingsStore } from '../../stores/settingsStore';
 import { Hammer, AlertCircle, ChevronsDown } from 'lucide-react';
@@ -7,7 +8,14 @@ import { IconButton } from '../common/IconButton';
 import { useAutoScroll } from '../../hooks/useAutoScroll';
 
 export const BuildMonitor: React.FC = () => {
-  const { buildProgress, boardConfig, startBuild, cleanBuild } = useProjectStore();
+  const { buildProgress, boardConfig, startBuild, cleanBuild } = useProjectStore(
+    useShallow((s) => ({
+      buildProgress: s.buildProgress,
+      boardConfig: s.boardConfig,
+      startBuild: s.startBuild,
+      cleanBuild: s.cleanBuild,
+    }))
+  );
   const ramWarningThreshold = useSettingsStore((s) => s.ramWarningThreshold);
   const flashWarningThreshold = useSettingsStore((s) => s.flashWarningThreshold);
   const buildAutoScrollDefault = useSettingsStore((s) => s.buildAutoScrollDefault);
@@ -238,7 +246,7 @@ export const BuildMonitor: React.FC = () => {
           style={{ flex: 1, minHeight: 0, backgroundColor: 'var(--bg-main)', border: '1px solid var(--border-secondary)', borderRadius: 'var(--radius-small)', padding: '8px 10px', overflowY: 'auto', fontFamily: 'var(--font-code)', fontSize: '11px', lineHeight: '1.4', color: 'var(--text-primary)' }}
         >
           {buildProgress.logs.map((l, idx) => (
-            <div key={`${idx}-${l}`} style={{ color: l.includes('SUCCESS') ? 'var(--success)' : 'inherit' }}>
+            <div key={idx} style={{ color: l.includes('SUCCESS') ? 'var(--success)' : 'inherit' }}>
               {l}
             </div>
           ))}

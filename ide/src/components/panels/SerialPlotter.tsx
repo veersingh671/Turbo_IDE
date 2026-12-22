@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import uPlot from 'uplot';
 import { usePanelStore } from '../../stores/panelStore';
 import { useSettingsStore } from '../../stores/settingsStore';
@@ -7,8 +8,24 @@ import { Play, Pause, Trash2, Download } from 'lucide-react';
 import { IconButton } from '../common/IconButton';
 import { notificationService } from '../../services/notificationService';
 
+function formatTimeLabel(epochMs: number): string {
+  const d = new Date(epochMs);
+  const hh = String(d.getHours()).padStart(2, '0');
+  const mm = String(d.getMinutes()).padStart(2, '0');
+  const ss = String(d.getSeconds()).padStart(2, '0');
+  return `${hh}:${mm}:${ss}`;
+}
+
 export const SerialPlotter: React.FC = () => {
-  const { plotData, plotChannels, isPlotterRunning, setIsPlotterRunning, clearPlotData } = usePanelStore();
+  const { plotData, plotChannels, isPlotterRunning, setIsPlotterRunning, clearPlotData } = usePanelStore(
+    useShallow((s) => ({
+      plotData: s.plotData,
+      plotChannels: s.plotChannels,
+      isPlotterRunning: s.isPlotterRunning,
+      setIsPlotterRunning: s.setIsPlotterRunning,
+      clearPlotData: s.clearPlotData,
+    }))
+  );
   const theme = useSettingsStore((s) => s.theme);
   const isLightTheme = getThemeDefinition(theme).tone === 'light';
   const containerRef = useRef<HTMLDivElement>(null);
@@ -33,7 +50,7 @@ export const SerialPlotter: React.FC = () => {
     const gridStroke = isLightTheme ? 'rgba(15, 23, 42, 0.08)' : 'rgba(255, 255, 255, 0.07)';
 
     const seriesConfig: uPlot.Series[] = [
-      { label: 'Time', value: (u, v) => (v == null ? '-' : new Date(v).toLocaleTimeString()) },
+      { label: 'Time', value: (_u, v) => (v == null ? '-' : formatTimeLabel(v)) },
       ...plotChannels.map((name, i) => ({
         label: name,
         stroke: colors[i % colors.length],
@@ -57,7 +74,7 @@ export const SerialPlotter: React.FC = () => {
           stroke: axisStroke,
           grid: { stroke: gridStroke },
           ticks: { stroke: axisStroke },
-          values: (_u, vals) => vals.map((v) => (v == null ? '' : new Date(v).toLocaleTimeString())),
+          values: (_u, vals) => vals.map((v) => (v == null ? '' : formatTimeLabel(v))),
         },
         {
           scale: 'y',

@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import {
   Plug,
   PlugZap,
@@ -68,8 +69,29 @@ const HISTORY_STORAGE_KEY = 'turbo-ide.serial-command-history';
 const LEGACY_HISTORY_STORAGE_KEY = 'aether-studio.serial-command-history';
 
 export const SerialMonitor: React.FC = () => {
-  const { availablePorts, connection, isConnecting, scanPorts, connect, disconnect, setBaudRate, setPort, setLineEnding, setAutoScroll, toggleAutoScroll } = useDeviceStore();
-  const { serialLogs, addSerialLog, clearSerialLogs, isSerialPaused: isPaused, setSerialPaused: setIsPaused } = usePanelStore();
+  const { availablePorts, connection, isConnecting, scanPorts, connect, disconnect, setBaudRate, setLineEnding, setAutoScroll, toggleAutoScroll } = useDeviceStore(
+    useShallow((s) => ({
+      availablePorts: s.availablePorts,
+      connection: s.connection,
+      isConnecting: s.isConnecting,
+      scanPorts: s.scanPorts,
+      connect: s.connect,
+      disconnect: s.disconnect,
+      setBaudRate: s.setBaudRate,
+      setLineEnding: s.setLineEnding,
+      setAutoScroll: s.setAutoScroll,
+      toggleAutoScroll: s.toggleAutoScroll,
+    }))
+  );
+  const { serialLogs, addSerialLog, clearSerialLogs, isPaused, setIsPaused } = usePanelStore(
+    useShallow((s) => ({
+      serialLogs: s.serialLogs,
+      addSerialLog: s.addSerialLog,
+      clearSerialLogs: s.clearSerialLogs,
+      isPaused: s.isSerialPaused,
+      setIsPaused: s.setSerialPaused,
+    }))
+  );
   const selectPortWithBoardRestore = useProjectStore((state) => state.selectPortWithBoardRestore);
   const showTimestamps = useSettingsStore((s) => s.serialShowTimestamps);
   const setShowTimestamps = useSettingsStore((s) => s.setSerialShowTimestamps);

@@ -1,6 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import MonacoEditor, { OnMount } from '@monaco-editor/react';
-import { registerTurboMonacoThemes } from './monacoSetup';
+import { preloadLanguageWorker, registerTurboMonacoThemes } from './monacoSetup';
 import { useEditorStore } from '../../stores/editorStore';
 import { useSettingsStore } from '../../stores/settingsStore';
 import { useDebugStore } from '../../stores/debugStore';
@@ -122,6 +122,7 @@ export const CodeEditor: React.FC = () => {
   const monacoRef = useRef<any>(null);
   const decorationIdsRef = useRef<string[]>([]);
   const problemDecorationIdsRef = useRef<string[]>([]);
+  const hadProblemMarkersRef = useRef<boolean>(false);
   const pendingRevealRef = useRef<{ line: number; column?: number } | null>(null);
   const activeFilePathRef = useRef<string | null>(activeFilePath);
   activeFilePathRef.current = activeFilePath;
@@ -137,9 +138,10 @@ export const CodeEditor: React.FC = () => {
     const model = editorInstance.getModel();
     if (!model) return;
 
-    if (!targetFilePath) {
+    if (!targetFilePath || problemList.length === 0) {
       monacoInstance.editor.setModelMarkers(model, 'turbo-compiler', []);
       problemDecorationIdsRef.current = editorInstance.deltaDecorations(problemDecorationIdsRef.current, []);
+      hadProblemMarkersRef.current = false;
       return;
     }
 
@@ -147,6 +149,7 @@ export const CodeEditor: React.FC = () => {
     const matchingProblems = problemList.filter((p) =>
       doesProblemMatchFile(p.file, targetFilePath, workspaceRoot)
     );
+    hadProblemMarkersRef.current = matchingProblems.length > 0;
 
     const markers = matchingProblems.map((prob) => {
       const clampedLine = Math.min(Math.max(1, prob.line || 1), lineCount);
@@ -414,6 +417,26 @@ export const CodeEditor: React.FC = () => {
   }, [breakpoints, activeLocation, debugStatus, activeFilePath]);
 
   useEffect(() => {
+    preloadLanguageWorker(activeFile?.language);
+  }, [activeFile?.language]);
+
+  useEffect(() => {
+    const monacoInstance = monacoRef.current;
+    if (!monacoInstance) return;
+    const openPaths = new Set(openFiles.map((f) => f.path.replace(/\\/g, '/')));
+    for (const model of monacoInstance.editor.getModels()) {
+      const modelPath = model.uri.path.replace(/^\/([a-zA-Z]:)/, '$1').replace(/^\/+/, '');
+      const rawPath = model.uri.path;
+      if (!openPaths.has(modelPath) && !openPaths.has(rawPath) && model !== editorRef.current?.getModel()) {
+        model.dispose();
+      }
+    }
+  }, [openFiles.length]);
+
+  useEffect(() => {
+    if (problems.length === 0 && !hadProblemMarkersRef.current) {
+      return;
+    }
     const timer = window.setTimeout(() => {
       syncProblemMarkersAndHighlights(editorRef.current, monacoRef.current, activeFilePath, problems, projectPath);
     }, 120);

@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { useProjectStore } from '../../stores/projectStore';
 import { useDeviceStore } from '../../stores/deviceStore';
 import { useToolchainStore } from '../../stores/toolchainStore';
@@ -29,8 +30,19 @@ export const BoardManager: React.FC = () => {
     boardConfig,
     setBoardConfig,
     selectPortWithBoardRestore,
-  } = useProjectStore();
-  const { availablePorts, connection } = useDeviceStore();
+  } = useProjectStore(
+    useShallow((s) => ({
+      boardConfig: s.boardConfig,
+      setBoardConfig: s.setBoardConfig,
+      selectPortWithBoardRestore: s.selectPortWithBoardRestore,
+    }))
+  );
+  const { availablePorts, connection } = useDeviceStore(
+    useShallow((s) => ({
+      availablePorts: s.availablePorts,
+      connection: s.connection,
+    }))
+  );
   const [envDraft, setEnvDraft] = useState(boardConfig.environment);
   const [esp32OptionsOpen, setEsp32OptionsOpen] = useState(false);
 

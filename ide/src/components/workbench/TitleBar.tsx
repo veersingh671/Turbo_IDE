@@ -1,4 +1,5 @@
 import React from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import {
   Bug,
   PanelBottom,
@@ -63,7 +64,25 @@ export const TitleBar: React.FC = () => {
     setInoConverterModalOpen,
     setConfigureUploadModalOpen,
     setSetupModalOpen,
-  } = useAppStore();
+  } = useAppStore(
+    useShallow((s) => ({
+      sidebarVisible: s.sidebarVisible,
+      toggleSidebar: s.toggleSidebar,
+      bottomPanelVisible: s.bottomPanelVisible,
+      toggleBottomPanel: s.toggleBottomPanel,
+      setBottomPanelVisible: s.setBottomPanelVisible,
+      setCommandPaletteOpen: s.setCommandPaletteOpen,
+      setAboutModalOpen: s.setAboutModalOpen,
+      setSettingsModalOpen: s.setSettingsModalOpen,
+      setNewProjectModalOpen: s.setNewProjectModalOpen,
+      setGitModalOpen: s.setGitModalOpen,
+      setActiveView: s.setActiveView,
+      setSidebarVisible: s.setSidebarVisible,
+      setInoConverterModalOpen: s.setInoConverterModalOpen,
+      setConfigureUploadModalOpen: s.setConfigureUploadModalOpen,
+      setSetupModalOpen: s.setSetupModalOpen,
+    }))
+  );
 
   const {
     projectName,
@@ -81,7 +100,25 @@ export const TitleBar: React.FC = () => {
     selectPortWithBoardRestore,
     loadLibraries,
     loadFileTree,
-  } = useProjectStore();
+  } = useProjectStore(
+    useShallow((s) => ({
+      projectName: s.projectName,
+      projectPath: s.projectPath,
+      boardConfig: s.boardConfig,
+      buildProgress: s.buildProgress,
+      startBuild: s.startBuild,
+      startUpload: s.startUpload,
+      cleanBuild: s.cleanBuild,
+      restoreOriginalFirmware: s.restoreOriginalFirmware,
+      openProjectFolder: s.openProjectFolder,
+      closeWorkspace: s.closeWorkspace,
+      libraries: s.libraries,
+      setBoardConfig: s.setBoardConfig,
+      selectPortWithBoardRestore: s.selectPortWithBoardRestore,
+      loadLibraries: s.loadLibraries,
+      loadFileTree: s.loadFileTree,
+    }))
+  );
 
   const {
     activeFilePath,
@@ -90,17 +127,46 @@ export const TitleBar: React.FC = () => {
     saveFile,
     saveAll,
     createNewFileTab,
-  } = useEditorStore();
+  } = useEditorStore(
+    useShallow((s) => ({
+      activeFilePath: s.activeFilePath,
+      openFile: s.openFile,
+      openFileFromDisk: s.openFileFromDisk,
+      saveFile: s.saveFile,
+      saveAll: s.saveAll,
+      createNewFileTab: s.createNewFileTab,
+    }))
+  );
 
   const isBuilding = buildProgress.status === 'building';
   const isUploading = buildProgress.status === 'uploading';
-  const { remoteUrl, branch, push, pull, fetch } = useGitStore();
+  const { remoteUrl, branch, push, pull, fetch } = useGitStore(
+    useShallow((s) => ({
+      remoteUrl: s.remoteUrl,
+      branch: s.branch,
+      push: s.push,
+      pull: s.pull,
+      fetch: s.fetch,
+    }))
+  );
   const resetBoard = useDeviceStore((state) => state.resetBoard);
   const connection = useDeviceStore((state) => state.connection);
   const availablePorts = useDeviceStore((state) => state.availablePorts);
   const scanPorts = useDeviceStore((state) => state.scanPorts);
-  const { status: debugStatus, startDebugging, stopDebugging } = useDebugStore();
-  const { activeTab, setActiveTab, addOutputLog } = usePanelStore();
+  const { status: debugStatus, startDebugging, stopDebugging } = useDebugStore(
+    useShallow((s) => ({
+      status: s.status,
+      startDebugging: s.startDebugging,
+      stopDebugging: s.stopDebugging,
+    }))
+  );
+  const { activeTab, setActiveTab, addOutputLog } = usePanelStore(
+    useShallow((s) => ({
+      activeTab: s.activeTab,
+      setActiveTab: s.setActiveTab,
+      addOutputLog: s.addOutputLog,
+    }))
+  );
 
   const fileMenuItems: MenuItemConfig[] = [
     {
@@ -689,7 +755,7 @@ export const TitleBar: React.FC = () => {
     <header className="titlebar-shell">
       {/* Left: Redesigned Brand Mark & Streamlined Menu */}
       <div className="titlebar-brand">
-        <div className="titlebar-logo-lockup" onClick={() => setAboutModalOpen(true)} title="About Turbo IDE">
+        <div className="titlebar-logo-lockup" title="Turbo IDE">
           <TurboIdeLogo size={22} title="Turbo IDE" />
           <span className="titlebar-brand-name">Turbo</span>
         </div>

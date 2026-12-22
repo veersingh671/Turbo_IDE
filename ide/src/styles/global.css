@@ -211,11 +211,7 @@ input:focus, select:focus {
   gap: 7px;
   padding: 3px 8px 3px 4px;
   border-radius: 8px;
-  cursor: pointer;
-  transition: background-color 140ms ease;
-}
-.titlebar-logo-lockup:hover {
-  background: var(--bg-hover);
+  cursor: default;
 }
 .titlebar-brand-name {
   font-family: var(--font-display);

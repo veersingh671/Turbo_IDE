@@ -1,7 +1,7 @@
 {
   "name": "turbo-ide",
   "private": true,
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Turbo IDE - Universal Embedded Development Workspace",
   "author": "Turbo IDE",
   "type": "module",
@@ -21,33 +21,34 @@
     "package:installer": "npm run build && electron-builder --win nsis"
   },
   "dependencies": {
-    "@monaco-editor/react": "^4.6.0",
-    "@xterm/addon-fit": "^0.10.0",
-    "@xterm/xterm": "^5.5.0",
-    "lucide-react": "^0.454.0",
-    "monaco-editor": "^0.52.0",
-    "node-pty": "^1.1.0",
-    "react": "^18.3.1",
-    "react-dom": "^18.3.1",
-    "react-resizable-panels": "^2.1.6",
-    "simple-icons": "^16.38.1",
-    "uplot": "^1.6.31",
-    "zustand": "^5.0.1"
+    "node-pty": "^1.1.0"
   },
   "devDependencies": {
     "@electron/rebuild": "^4.2.1",
+    "@monaco-editor/react": "^4.6.0",
     "@types/node": "^22.9.0",
     "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",
     "@vitejs/plugin-react": "^4.3.3",
+    "@xterm/addon-fit": "^0.10.0",
+    "@xterm/xterm": "^5.5.0",
     "electron": "^33.2.0",
     "electron-builder": "^26.18.0",
+    "lucide-react": "^0.454.0",
+    "monaco-editor": "^0.52.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "react-resizable-panels": "^2.1.6",
+    "simple-icons": "^16.38.1",
     "typescript": "^5.6.3",
-    "vite": "^5.4.11"
+    "uplot": "^1.6.31",
+    "vite": "^5.4.11",
+    "zustand": "^5.0.1"
   },
   "build": {
     "appId": "com.turboide.ide",
     "productName": "Turbo IDE",
+    "executableName": "turbo_ide",
     "copyright": "Copyright (c) Turbo IDE",
     "directories": {
       "output": "release"
@@ -57,7 +58,16 @@
       "electron/**/*",
       "!electron/*.test.cjs",
       "public/**/*",
-      "package.json"
+      "package.json",
+      "!node_modules/node-pty/prebuilds/win32-arm64/**/*",
+      "!node_modules/node-pty/third_party/conpty/*/win10-arm64/**/*",
+      "!node_modules/node-pty/src/**/*",
+      "!node_modules/node-pty/deps/**/*",
+      "!node_modules/node-pty/scripts/**/*",
+      "!node_modules/node-pty/typings/**/*",
+      "!node_modules/node-pty/lib/**/*.map",
+      "!node_modules/node-pty/lib/**/*.test.js",
+      "!node_modules/node-addon-api/**/*"
     ],
     "asar": true,
     "npmRebuild": false,
@@ -75,9 +85,13 @@
     ],
     "asarUnpack": [
       "electron/serialWorker.py",
-      "node_modules/node-pty/**/*"
+      "node_modules/node-pty/package.json",
+      "node_modules/node-pty/lib/**/*",
+      "node_modules/node-pty/prebuilds/win32-x64/**/*",
+      "node_modules/node-pty/third_party/conpty/*/win10-x64/**/*"
     ],
     "win": {
+      "executableName": "turbo_ide",
       "target": [
         {
           "target": "nsis",

@@ -37,30 +37,19 @@ interface PanelStore {
   resetSerialStreamBuffers: () => void;
 }
 
+const MAX_OUTPUT_LOGS = 2000;
+
 let serialRxBuffer = '';
 let pausedSerialLines: string[] = [];
+let pendingSerialLines: string[] = [];
+let serialFlushTimer: number | null = null;
 
-const emitSerialLines = (
-  lines: string[],
-  addSerialLog: (text: string, type?: 'rx' | 'tx' | 'system') => void,
-  addPlotDataPoint: (point: PlotDataPoint) => void,
-  isPlotterRunning: boolean
-) => {
-  for (const line of lines) {
-    if (!line && lines.length > 1) continue;
-    addSerialLog(line, 'rx');
-    if (isPlotterRunning) {
-      const numbers = line
-        .trim()
-        .split(/[,;\t ]+/)
-        .map((value) => parseFloat(value))
-        .filter((value) => !isNaN(value));
-      if (numbers.length > 0) {
-        addPlotDataPoint({ time: Date.now(), values: numbers });
-      }
-    }
+function cancelPendingSerialFlush() {
+  if (serialFlushTimer !== null) {
+    window.clearTimeout(serialFlushTimer);
+    serialFlushTimer = null;
   }
-};
+}
 
 export const usePanelStore = create<PanelStore>((set, get) => ({
   activeTab: 'terminal',
@@ -76,7 +65,9 @@ export const usePanelStore = create<PanelStore>((set, get) => ({
   setActiveTab: (tab) => set({ activeTab: tab }),
 
   addOutputLog: (log) =>
-    set((state) => ({ outputLogs: [...state.outputLogs, log] })),
+    set((state) => ({
+      outputLogs: [...state.outputLogs, log].slice(-MAX_OUTPUT_LOGS),
+    })),
 
   clearOutput: () => set({ outputLogs: [] }),
 
@@ -124,8 +115,10 @@ export const usePanelStore = create<PanelStore>((set, get) => ({
   },
 
   clearSerialLogs: () => {
+    cancelPendingSerialFlush();
     serialRxBuffer = '';
     pausedSerialLines = [];
+    pendingSerialLines = [];
     set({ serialLogs: [] });
   },
 
@@ -155,28 +148,53 @@ export const usePanelStore = create<PanelStore>((set, get) => ({
     serialRxBuffer = lines.pop() || '';
     if (lines.length === 0) return;
 
-    const { isSerialPaused, addSerialBatch } = get();
-    if (isSerialPaused) {
+    if (get().isSerialPaused) {
       pausedSerialLines = [...pausedSerialLines, ...lines].slice(-2000);
-    } else {
-      addSerialBatch(lines);
+      return;
+    }
+
+    pendingSerialLines.push(...lines);
+    if (pendingSerialLines.length > 2000) {
+      pendingSerialLines = pendingSerialLines.slice(-2000);
+    }
+
+    if (serialFlushTimer === null) {
+      serialFlushTimer = window.setTimeout(() => {
+        serialFlushTimer = null;
+        if (pendingSerialLines.length === 0) return;
+        const batch = pendingSerialLines;
+        pendingSerialLines = [];
+        if (get().isSerialPaused) {
+          pausedSerialLines = [...pausedSerialLines, ...batch].slice(-2000);
+        } else {
+          get().addSerialBatch(batch);
+        }
+      }, 32);
     }
   },
 
   flushSerialBuffer: () => {
-    if (!serialRxBuffer) return;
-    const remaining = serialRxBuffer;
-    serialRxBuffer = '';
+    cancelPendingSerialFlush();
+    const queued = pendingSerialLines;
+    pendingSerialLines = [];
+    if (serialRxBuffer) {
+      queued.push(serialRxBuffer);
+      serialRxBuffer = '';
+    }
+    if (queued.length === 0) return;
+
     const { isSerialPaused, addSerialBatch } = get();
     if (isSerialPaused) {
-      pausedSerialLines = [...pausedSerialLines, remaining].slice(-2000);
+      pausedSerialLines = [...pausedSerialLines, ...queued].slice(-2000);
     } else {
-      addSerialBatch([remaining]);
+      addSerialBatch(queued);
     }
   },
 
   resetSerialStreamBuffers: () => {
+    cancelPendingSerialFlush();
     serialRxBuffer = '';
     pausedSerialLines = [];
+    pendingSerialLines = [];
   },
 }));

@@ -186,7 +186,7 @@ async function scanUsbHardwareDevices() {
 
 function downloadFile(url, destPath, redirectsLeft = 5) {
   return new Promise((resolve, reject) => {
-    const req = https.get(url, { headers: { 'User-Agent': 'Turbo-IDE/1.2.0' } }, (res) => {
+    const req = https.get(url, { headers: { 'User-Agent': 'Turbo-IDE/1.2.1' } }, (res) => {
       const code = res.statusCode || 0;
       if (code >= 300 && code < 400 && res.headers.location && redirectsLeft > 0) {
         res.resume();

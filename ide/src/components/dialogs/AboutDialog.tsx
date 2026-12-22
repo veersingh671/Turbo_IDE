@@ -4,7 +4,8 @@ import { Button } from '../common/Button';
 import { TurboIdeLogo } from '../common/BrandLogo';
 
 export const AboutDialog: React.FC = () => {
-  const { aboutModalOpen, setAboutModalOpen } = useAppStore();
+  const aboutModalOpen = useAppStore((s) => s.aboutModalOpen);
+  const setAboutModalOpen = useAppStore((s) => s.setAboutModalOpen);
 
   if (!aboutModalOpen) return null;
 
@@ -83,11 +84,9 @@ export const AboutDialog: React.FC = () => {
             gap: '6px',
           }}
         >
-          <div><strong style={{ color: 'var(--text-primary)' }}>Version:</strong> 1.2.0</div>
-          <div><strong style={{ color: 'var(--text-primary)' }}>Build Engine:</strong> PlatformIO with incremental Turbo/Ninja engine</div>
-          <div><strong style={{ color: 'var(--text-primary)' }}>Frontend:</strong> React 18 + TypeScript + Monaco Editor (Real-Time HMR)</div>
-          <div><strong style={{ color: 'var(--text-primary)' }}>Desktop Runtime:</strong> Electron 33 + Hardware IPC Bridge</div>
-          <div><strong style={{ color: 'var(--text-primary)' }}>AI Agents &amp; CLI:</strong> Claude Code, GitHub Copilot, Antigravity Integrated</div>
+          <div><strong style={{ color: 'var(--text-primary)' }}>Version:</strong> 1.2.1</div>
+          <div><strong style={{ color: 'var(--text-primary)' }}>Supported Targets:</strong> ESP32, Arduino / AVR, STM32, RP2040</div>
+          <div><strong style={{ color: 'var(--text-primary)' }}>Workspace Tools:</strong> Build, Flash, Serial Monitor &amp; Plotter, Debugger</div>
         </div>
 
         <Button variant="primary" style={{ width: '100%', marginTop: '10px', height: '36px', fontSize: '13.5px' }} onClick={() => setAboutModalOpen(false)}>

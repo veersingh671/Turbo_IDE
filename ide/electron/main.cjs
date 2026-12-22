@@ -491,10 +491,18 @@ function sortDirectoryEntries(entries) {
 }
 
 function directoryHasEntries(dirPath) {
+  let dir = null;
   try {
-    return fs.readdirSync(dirPath).length > 0;
+    dir = fs.opendirSync(dirPath);
+    return dir.readSync() !== null;
   } catch {
     return false;
+  } finally {
+    if (dir) {
+      try {
+        dir.closeSync();
+      } catch {}
+    }
   }
 }
 

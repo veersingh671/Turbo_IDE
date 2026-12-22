@@ -1,4 +1,5 @@
 import React from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { RefreshCw, CheckCircle2, AlertTriangle, Download } from 'lucide-react';
 import { useDeviceStore } from '../../stores/deviceStore';
 import { useProjectStore } from '../../stores/projectStore';
@@ -8,10 +9,30 @@ import { notificationService } from '../../services/notificationService';
 import { SidebarViewHeader } from '../common/SidebarViewHeader';
 
 export const DeviceView: React.FC = () => {
-  const { availablePorts, connection, isConnecting, scanPorts, connect } = useDeviceStore();
-  const { boardConfig, selectPortWithBoardRestore } = useProjectStore();
+  const { availablePorts, connection, isConnecting, scanPorts, connect } = useDeviceStore(
+    useShallow((s) => ({
+      availablePorts: s.availablePorts,
+      connection: s.connection,
+      isConnecting: s.isConnecting,
+      scanPorts: s.scanPorts,
+      connect: s.connect,
+    }))
+  );
+  const { boardConfig, selectPortWithBoardRestore } = useProjectStore(
+    useShallow((s) => ({
+      boardConfig: s.boardConfig,
+      selectPortWithBoardRestore: s.selectPortWithBoardRestore,
+    }))
+  );
   const setSetupModalOpen = useAppStore((s) => s.setSetupModalOpen);
-  const { missingDrivers, installingDriverId, scanUsbHardware, installUsbDriver } = useToolchainStore();
+  const { missingDrivers, installingDriverId, scanUsbHardware, installUsbDriver } = useToolchainStore(
+    useShallow((s) => ({
+      missingDrivers: s.missingDrivers,
+      installingDriverId: s.installingDriverId,
+      scanUsbHardware: s.scanUsbHardware,
+      installUsbDriver: s.installUsbDriver,
+    }))
+  );
 
   const handleSelectPort = async (port: string) => {
     if (isConnecting) return;

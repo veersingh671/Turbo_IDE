@@ -6,6 +6,14 @@ import { doesProblemMatchFile } from '../utils/buildFailureExplainer';
 
 const autoSaveTimers = new Map<string, number>();
 
+function clearAutoSaveTimer(path: string) {
+  const timer = autoSaveTimers.get(path);
+  if (timer !== undefined) {
+    window.clearTimeout(timer);
+    autoSaveTimers.delete(path);
+  }
+}
+
 function prepareContentForSave(content: string, isAutoSave = false): string {
   const { trimTrailingWhitespace, insertFinalNewline } = useSettingsStore.getState();
   let next = content;
@@ -69,7 +77,8 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
       };
     }),
 
-  closeFile: (path) =>
+  closeFile: (path) => {
+    clearAutoSaveTimer(path);
     set((state) => {
       const newFiles = state.openFiles.filter((f) => f.path !== path);
       let newActive = state.activeFilePath;
@@ -77,15 +86,26 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
         newActive = newFiles.length > 0 ? newFiles[newFiles.length - 1].path : null;
       }
       return { openFiles: newFiles, activeFilePath: newActive };
-    }),
+    });
+  },
 
-  closeOtherFiles: (path) =>
+  closeOtherFiles: (path) => {
+    for (const key of autoSaveTimers.keys()) {
+      if (key !== path) clearAutoSaveTimer(key);
+    }
     set((state) => ({
       openFiles: state.openFiles.filter((f) => f.path === path),
       activeFilePath: path,
-    })),
+    }));
+  },
 
-  closeAllFiles: () => set({ openFiles: [], activeFilePath: null }),
+  closeAllFiles: () => {
+    for (const timer of autoSaveTimers.values()) {
+      window.clearTimeout(timer);
+    }
+    autoSaveTimers.clear();
+    set({ openFiles: [], activeFilePath: null });
+  },
 
   updateFileContent: (path, content) => {
     set((state) => ({

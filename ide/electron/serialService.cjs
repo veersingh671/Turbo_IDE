@@ -13,6 +13,7 @@ class SerialService {
     this.activePort = null;
     this.activeBaud = null;
     this._listPortsPromise = null;
+    this._portCache = null;
     this.pythonExe = this._resolvePython();
     this.workerScript = this._resolveWorkerScript();
   }
@@ -62,8 +63,58 @@ class SerialService {
     });
   }
 
+  async _scanRegistryPortsWin32() {
+    try {
+      const { stdout } = await execFileAsync(
+        'reg',
+        ['query', 'HKLM\\HARDWARE\\DEVICEMAP\\SERIALCOMM'],
+        { windowsHide: true, encoding: 'utf8', timeout: 2000 }
+      );
+      const ports = [];
+      const seen = new Set();
+      for (const line of (stdout || '').split(/\r?\n/)) {
+        const match = line.match(/^\s*(\S+)\s+REG_\w+\s+(COM\d+)/i);
+        if (match) {
+          const devName = match[1];
+          const portName = match[2].toUpperCase();
+          if (seen.has(portName)) continue;
+          seen.add(portName);
+          const isBt = /bthmodem|bluetooth/i.test(devName);
+          ports.push({
+            port: portName,
+            description: isBt ? `Bluetooth Serial Link (${portName})` : `USB/Serial Device (${portName})`,
+            manufacturer: isBt ? 'Bluetooth' : 'Generic',
+          });
+        }
+      }
+      return this._sortPortsPreferUsb(ports);
+    } catch {
+      return [];
+    }
+  }
+
   async _scanPortsAsync() {
-    // 1. Try python pyserial list_ports asynchronously (never block Electron main process)
+    let regPorts = null;
+    let signature = '';
+
+    // 1. On Windows, check the lightweight registry map first so idle 3s polling avoids spawning Python repeatedly
+    if (process.platform === 'win32') {
+      regPorts = await this._scanRegistryPortsWin32();
+      if (regPorts.length === 0) {
+        this._portCache = { signature: '', ports: [], timestamp: Date.now() };
+        return [];
+      }
+      signature = regPorts.map((p) => p.port).sort().join('|');
+      if (
+        this._portCache &&
+        this._portCache.signature === signature &&
+        Date.now() - this._portCache.timestamp < 60000
+      ) {
+        return this._portCache.ports;
+      }
+    }
+
+    // 2. Try python pyserial list_ports asynchronously for rich USB device metadata
     try {
       const code = "import serial.tools.list_ports as lp, json; print(json.dumps([{'port': p.device, 'description': p.description, 'manufacturer': p.manufacturer or ''} for p in lp.comports()]))";
       const { stdout } = await execFileAsync(this.pythonExe, ['-c', code], {
@@ -73,43 +124,29 @@ class SerialService {
       });
       const parsed = JSON.parse((stdout || '').trim());
       if (Array.isArray(parsed) && parsed.length > 0) {
-        return this._sortPortsPreferUsb(parsed);
+        const sorted = this._sortPortsPreferUsb(parsed);
+        if (process.platform === 'win32') {
+          this._portCache = {
+            signature: sorted.map((p) => p.port).sort().join('|') || signature,
+            ports: sorted,
+            timestamp: Date.now(),
+          };
+        }
+        return sorted;
       }
     } catch (e) {
       console.warn('[SerialService] Python list_ports failed, trying fast Windows registry query:', e.message);
     }
 
-    // 2. Fast async Windows Registry fallback via reg.exe (avoids slow PowerShell cold start)
+    // 3. Fast async Windows Registry fallback
     if (process.platform === 'win32') {
-      try {
-        const { stdout } = await execFileAsync(
-          'reg',
-          ['query', 'HKLM\\HARDWARE\\DEVICEMAP\\SERIALCOMM'],
-          { windowsHide: true, encoding: 'utf8', timeout: 2000 }
-        );
-        const ports = [];
-        const seen = new Set();
-        for (const line of (stdout || '').split(/\r?\n/)) {
-          const match = line.match(/^\s*(\S+)\s+REG_\w+\s+(COM\d+)/i);
-          if (match) {
-            const devName = match[1];
-            const portName = match[2].toUpperCase();
-            if (seen.has(portName)) continue;
-            seen.add(portName);
-            const isBt = /bthmodem|bluetooth/i.test(devName);
-            ports.push({
-              port: portName,
-              description: isBt ? `Bluetooth Serial Link (${portName})` : `USB/Serial Device (${portName})`,
-              manufacturer: isBt ? 'Bluetooth' : 'Generic',
-            });
-          }
-        }
-        if (ports.length > 0) {
-          return this._sortPortsPreferUsb(ports);
-        }
-      } catch (e) {
-        // Ignore when no serial ports exist in registry
-      }
+      const fallback = regPorts ?? (await this._scanRegistryPortsWin32());
+      this._portCache = {
+        signature: fallback.map((p) => p.port).sort().join('|'),
+        ports: fallback,
+        timestamp: Date.now(),
+      };
+      return fallback;
     }
 
     return [];

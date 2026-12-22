@@ -170,7 +170,7 @@ export const TerminalPanel: React.FC = () => {
         lineHeight: 1.28,
         letterSpacing: 0,
         allowTransparency: false,
-        scrollback: 10000,
+        scrollback: 5000,
         rightClickSelectsWord: false,
         minimumContrastRatio: getMinimumContrast(theme),
         theme: getXtermTheme(theme),
@@ -379,6 +379,20 @@ export const TerminalPanel: React.FC = () => {
       return () => window.clearTimeout(timer);
     }
   }, [activeSessionId, sessions, initTerminal, bottomPanelVisible, activePanelTab, bottomPanelMaximized, projectPath]);
+
+  useEffect(() => {
+    const terminalsMap = terminalsRef.current;
+    const containersMap = containersRef.current;
+    return () => {
+      terminalsMap.forEach((entry) => {
+        try {
+          entry.dispose?.();
+        } catch {}
+      });
+      terminalsMap.clear();
+      containersMap.clear();
+    };
+  }, []);
 
   useEffect(() => {
     const onRunCommand = (event: Event) => {

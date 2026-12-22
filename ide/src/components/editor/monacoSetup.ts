@@ -2,10 +2,30 @@ import * as monaco from 'monaco-editor';
 import { loader } from '@monaco-editor/react';
 import editorWorker from 'monaco-editor/esm/vs/editor/editor.worker?worker&inline';
 import jsonWorker from 'monaco-editor/esm/vs/language/json/json.worker?worker&inline';
-import cssWorker from 'monaco-editor/esm/vs/language/css/css.worker?worker&inline';
-import htmlWorker from 'monaco-editor/esm/vs/language/html/html.worker?worker&inline';
-import tsWorker from 'monaco-editor/esm/vs/language/typescript/ts.worker?worker&inline';
 import { THEME_DEFINITIONS } from '../../themes/themeRegistry';
+
+type WorkerConstructor = new () => Worker;
+
+let cssWorkerCtor: WorkerConstructor | null = null;
+let htmlWorkerCtor: WorkerConstructor | null = null;
+let tsWorkerCtor: WorkerConstructor | null = null;
+
+export function preloadLanguageWorker(language?: string) {
+  const lang = (language || '').toLowerCase();
+  if ((lang === 'css' || lang === 'scss' || lang === 'less') && !cssWorkerCtor) {
+    void import('monaco-editor/esm/vs/language/css/css.worker?worker&inline')
+      .then((m) => { cssWorkerCtor = m.default; })
+      .catch(() => {});
+  } else if ((lang === 'html' || lang === 'handlebars' || lang === 'razor') && !htmlWorkerCtor) {
+    void import('monaco-editor/esm/vs/language/html/html.worker?worker&inline')
+      .then((m) => { htmlWorkerCtor = m.default; })
+      .catch(() => {});
+  } else if ((lang === 'typescript' || lang === 'javascript') && !tsWorkerCtor) {
+    void import('monaco-editor/esm/vs/language/typescript/ts.worker?worker&inline')
+      .then((m) => { tsWorkerCtor = m.default; })
+      .catch(() => {});
+  }
+}
 
 const globalScope = self as typeof self & {
   MonacoEnvironment?: {
@@ -17,9 +37,10 @@ if (!globalScope.MonacoEnvironment) {
   globalScope.MonacoEnvironment = {
     getWorker(_moduleId: string, label: string) {
       if (label === 'json') return new jsonWorker();
-      if (label === 'css' || label === 'scss' || label === 'less') return new cssWorker();
-      if (label === 'html' || label === 'handlebars' || label === 'razor') return new htmlWorker();
-      if (label === 'typescript' || label === 'javascript') return new tsWorker();
+      if ((label === 'css' || label === 'scss' || label === 'less') && cssWorkerCtor) return new cssWorkerCtor();
+      if ((label === 'html' || label === 'handlebars' || label === 'razor') && htmlWorkerCtor) return new htmlWorkerCtor();
+      if ((label === 'typescript' || label === 'javascript') && tsWorkerCtor) return new tsWorkerCtor();
+      preloadLanguageWorker(label);
       return new editorWorker();
     },
   };

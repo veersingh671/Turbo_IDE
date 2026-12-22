@@ -238,7 +238,7 @@ function requestWithRedirects(url, { asJson = false, destPath = null, redirectsL
       url,
       {
         headers: {
-          'User-Agent': 'Turbo-IDE/1.2.0',
+          'User-Agent': 'Turbo-IDE/1.2.1',
           Accept: asJson ? 'application/vnd.github+json' : '*/*',
         },
       },

@@ -23,6 +23,20 @@ interface DeviceStore {
 
 let manualDisconnectPending = false;
 
+function arePortListsEqual(a: SerialPortInfo[], b: SerialPortInfo[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    if (
+      a[i].port !== b[i].port ||
+      (a[i].description || '') !== (b[i].description || '') ||
+      (a[i].manufacturer || '') !== (b[i].manufacturer || '')
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
 export const useDeviceStore = create<DeviceStore>((set, get) => ({
   availablePorts: [],
   isConnecting: false,
@@ -42,26 +56,43 @@ export const useDeviceStore = create<DeviceStore>((set, get) => ({
     try {
       const ports = await platformioService.listSerialPorts();
       const availablePorts = Array.isArray(ports) ? ports : [];
-      set((state) => {
-        const isBluetooth = (p: SerialPortInfo) =>
-          /bluetooth|bthmodem/i.test(`${p.description || ''} ${p.manufacturer || ''}`);
-        const currentEntry = availablePorts.find((p) => p.port === state.connection.port);
-        const preferred = availablePorts.find((p) => !isBluetooth(p));
-        const keepCurrent = Boolean(
-          state.connection.isConnected ||
-            (currentEntry && (!isBluetooth(currentEntry) || !preferred))
-        );
-        const nextPort = keepCurrent
-          ? state.connection.port
-          : preferred?.port || '';
-        return {
-          availablePorts,
-          connection: { ...state.connection, port: nextPort },
-        };
-      });
+      const currentState = get();
+      const isBluetooth = (p: SerialPortInfo) =>
+        /bluetooth|bthmodem/i.test(`${p.description || ''} ${p.manufacturer || ''}`);
+      const currentEntry = availablePorts.find((p) => p.port === currentState.connection.port);
+      const preferred = availablePorts.find((p) => !isBluetooth(p));
+      const keepCurrent = Boolean(
+        currentState.connection.isConnected ||
+          (currentEntry && (!isBluetooth(currentEntry) || !preferred))
+      );
+      const nextPort = keepCurrent
+        ? currentState.connection.port
+        : preferred?.port || '';
+
+      if (
+        arePortListsEqual(currentState.availablePorts, availablePorts) &&
+        currentState.connection.port === nextPort
+      ) {
+        return currentState.availablePorts;
+      }
+
+      set((state) => ({
+        availablePorts,
+        connection:
+          state.connection.port === nextPort
+            ? state.connection
+            : { ...state.connection, port: nextPort },
+      }));
       return availablePorts;
     } catch (e) {
       console.warn('Failed to scan ports:', e);
+      const currentState = get();
+      if (
+        currentState.availablePorts.length === 0 &&
+        (currentState.connection.isConnected || currentState.connection.port === '')
+      ) {
+        return currentState.availablePorts;
+      }
       set((state) => ({
         availablePorts: [],
         connection: state.connection.isConnected ? state.connection : { ...state.connection, port: '' },

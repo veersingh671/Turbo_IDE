@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import {
   ArrowUpDown,
   BookOpen,
@@ -115,8 +116,33 @@ export const LibraryManager: React.FC = () => {
     installZipLibrary,
     installGitLibrary,
     projectPath,
-  } = useProjectStore();
-  const { openFileFromDisk, openFiles, activeFilePath, updateFileContent } = useEditorStore();
+  } = useProjectStore(
+    useShallow((s) => ({
+      libraries: s.libraries,
+      onlineLibraries: s.onlineLibraries,
+      onlineSearching: s.onlineSearching,
+      onlineSearchQuery: s.onlineSearchQuery,
+      onlineWarnings: s.onlineWarnings,
+      getLibraryExamples: s.getLibraryExamples,
+      installLibrary: s.installLibrary,
+      uninstallLibrary: s.uninstallLibrary,
+      loadLibraries: s.loadLibraries,
+      searchOnlineLibraries: s.searchOnlineLibraries,
+      setLibraryVersion: s.setLibraryVersion,
+      loadLibraryVersions: s.loadLibraryVersions,
+      installZipLibrary: s.installZipLibrary,
+      installGitLibrary: s.installGitLibrary,
+      projectPath: s.projectPath,
+    }))
+  );
+  const { openFileFromDisk, openFiles, activeFilePath, updateFileContent } = useEditorStore(
+    useShallow((s) => ({
+      openFileFromDisk: s.openFileFromDisk,
+      openFiles: s.openFiles,
+      activeFilePath: s.activeFilePath,
+      updateFileContent: s.updateFileContent,
+    }))
+  );
 
   const [searchQuery, setSearchQuery] = useState('');
   const [sourceFilter, setSourceFilter] = useState<SourceFilter>('all');
