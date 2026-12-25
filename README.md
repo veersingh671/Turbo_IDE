@@ -1,4 +1,4 @@
-# CircuitForge
+# TURBO IDE
 
 **TURBO IDE** is a lightweight, high-performance desktop workstation for designing, building, debugging, flashing, and monitoring embedded systems across multiple microcontroller families.
 
