@@ -155,6 +155,8 @@ class LibraryService {
           installedVersion: libVersion,
           installSource,
           installedPath: folderPath,
+          hasInstalledFiles: true,
+          isConfigured: false,
         });
       }
     } catch (e) {
@@ -377,6 +379,8 @@ class LibraryService {
     const list = this.CATALOG.map((lib) => ({ ...lib, versions: [...lib.versions] }));
     for (const lib of list) {
       lib.installSources = lib.installSource ? [lib.installSource] : [];
+      lib.hasInstalledFiles = lib.installSource === 'builtin';
+      lib.isConfigured = false;
     }
     const installedDeps = new Map(); // name/spec -> version
     const localLibraries = [];
@@ -454,6 +458,8 @@ class LibraryService {
           lib.installedVersion = ver || lib.version;
           lib.installSource = 'platformio';
           lib.installSources = [...new Set([...(lib.installSources || []), 'platformio'])];
+          lib.isConfigured = true;
+          lib.hasInstalledFiles = false;
           if (ver && !lib.versions.includes(ver)) {
             lib.versions.unshift(ver);
           }
@@ -468,6 +474,7 @@ class LibraryService {
       const existing = list.find((l) => l.name.toLowerCase() === local.name.toLowerCase());
       if (existing) {
         existing.isInstalled = true;
+        existing.hasInstalledFiles = true;
         existing.installSources = [...new Set([...(existing.installSources || []), local.installSource])];
         if (!existing.versions.includes(local.version)) {
           existing.versions.unshift(local.version);
@@ -509,6 +516,8 @@ class LibraryService {
           installedVersion: ver || '1.0.0',
           installSource: 'platformio',
           installSources: ['platformio'],
+          isConfigured: true,
+          hasInstalledFiles: false,
         });
       }
     }
@@ -1539,7 +1548,7 @@ class LibraryService {
     const installedBySpec = new Map();
     const installedByName = new Map();
     for (const item of installed) {
-      if (!item.isInstalled) continue;
+      if (!item.isInstalled || item.hasInstalledFiles === false) continue;
       if (item.packageSpec) installedBySpec.set(item.packageSpec.toLowerCase(), item);
       installedByName.set(item.name.toLowerCase(), item);
     }
@@ -1561,6 +1570,8 @@ class LibraryService {
           candidate.isInstalled = true;
           candidate.installedVersion = match.installedVersion || match.version;
           candidate.installedPath = match.installedPath;
+          candidate.hasInstalledFiles = true;
+          candidate.isConfigured = Boolean(match.isConfigured);
         }
         combined.push(candidate);
       }

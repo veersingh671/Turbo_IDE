@@ -14,6 +14,7 @@ The repository contains:
 - Board, library, serial, terminal, Git, and firmware tools
 - Architecture and hardware documentation
 
+   
 The project is being developed as a universal all-in-one embedded engineering platform rather than as an ESP32-only application.
 
 ---

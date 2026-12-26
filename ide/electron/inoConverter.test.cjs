@@ -50,6 +50,8 @@ test('copies a selected Arduino library into the active project', (t) => {
   fs.mkdirSync(path.join(libraryDir, 'src'), { recursive: true });
   fs.writeFileSync(path.join(sketchDir, 'Sketch.ino'), 'void setup() {}\nvoid loop() {}\n');
   fs.writeFileSync(path.join(libraryDir, 'src', 'LocalSensor.h'), '#pragma once\n');
+  fs.mkdirSync(path.join(libraryDir, 'examples', 'Demo'), { recursive: true });
+  fs.writeFileSync(path.join(libraryDir, 'examples', 'Demo', 'Demo.ino'), 'void setup() {}\n');
 
   const result = InoConverter.convert({
     inoPath: path.join(sketchDir, 'Sketch.ino'),
@@ -65,6 +67,7 @@ test('copies a selected Arduino library into the active project', (t) => {
     fs.existsSync(path.join(projectDir, 'lib', 'LocalSensor', 'src', 'LocalSensor.h')),
     true
   );
+  assert.equal(fs.existsSync(path.join(projectDir, 'lib', 'LocalSensor', 'examples')), false);
 });
 
 test('creates a buildable PlatformIO configuration for sketches without dependencies', (t) => {
@@ -228,4 +231,68 @@ test('uses only Turbo IDE managed libraries and ignores Arduino IDE libraries', 
   assert.deepEqual(result.librariesCopiedToLib, ['TurboLocal']);
   assert.equal(fs.existsSync(path.join(result.projectDir, 'lib', 'TurboLocal', 'src', 'TurboLocal.h')), true);
   assert.equal(fs.existsSync(path.join(result.projectDir, 'lib', 'ArduinoOnly')), false);
+});
+
+test('converts a library example using its owning local library without scanning other Arduino libraries', (t) => {
+  const root = createTempDir();
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+
+  const arduinoLibraries = path.join(root, 'Documents', 'Arduino', 'libraries');
+  const ownerLib = path.join(arduinoLibraries, '7Semi_HX711');
+  const exampleDir = path.join(ownerLib, 'examples', 'Basic');
+  const exampleIno = path.join(exampleDir, 'Basic.ino');
+  const nestedProject = path.join(exampleDir, 'test1_project');
+  fs.mkdirSync(path.join(ownerLib, 'src'), { recursive: true });
+  fs.mkdirSync(exampleDir, { recursive: true });
+  fs.mkdirSync(path.join(nestedProject, 'src'), { recursive: true });
+  fs.writeFileSync(
+    path.join(ownerLib, 'library.properties'),
+    'name=7Semi_HX711\nversion=1.0.1\nauthor=7Semi\nincludes=7semi_HX711.h\n',
+    'utf8'
+  );
+  fs.writeFileSync(path.join(ownerLib, 'src', '7semi_HX711.h'), '#pragma once\n', 'utf8');
+  fs.writeFileSync(path.join(ownerLib, 'src', '7semi_HX711.cpp'), '#include "7semi_HX711.h"\n', 'utf8');
+  fs.writeFileSync(path.join(nestedProject, 'platformio.ini'), '[env:esp32dev]\n', 'utf8');
+  fs.writeFileSync(path.join(nestedProject, 'src', 'main.cpp'), 'void setup() {}\nvoid loop() {}\n', 'utf8');
+  fs.writeFileSync(
+    exampleIno,
+    '#include "7semi_HX711.h"\nvoid setup() {}\nvoid loop() {}\n',
+    'utf8'
+  );
+
+  // An unrelated Arduino library must not be visible to the converter.
+  const otherLib = path.join(arduinoLibraries, 'UnrelatedLib');
+  fs.mkdirSync(path.join(otherLib, 'src'), { recursive: true });
+  fs.writeFileSync(path.join(otherLib, 'library.properties'), 'name=UnrelatedLib\nversion=9.9.9\n', 'utf8');
+  fs.writeFileSync(path.join(otherLib, 'src', 'UnrelatedLib.h'), '#pragma once\n', 'utf8');
+
+  const managedRoot = path.join(root, 'TurboData', 'libraries');
+  fs.mkdirSync(managedRoot, { recursive: true });
+
+  const analysis = InoConverter.analyzeSketch(exampleIno, null, { managedLibDir: managedRoot });
+  const detected = analysis.detectedLibraries.find((l) => l.header === '7semi_HX711.h');
+  assert.ok(detected);
+  assert.equal(detected.category, 'managed_library');
+  assert.equal(detected.name, '7Semi_HX711');
+  assert.equal(detected.localPath, ownerLib);
+  assert.equal(detected.selected, true);
+  assert.equal(analysis.detectedLibraries.some((l) => l.name === 'UnrelatedLib'), false);
+
+  const result = InoConverter.convert({
+    inoPath: exampleIno,
+    asNewProject: true,
+    targetEnv: 'esp32dev',
+    managedLibDir: managedRoot,
+  });
+
+  // New project is created inside the example folder; the copy must not recurse into itself.
+  assert.equal(result.projectDir, path.join(exampleDir, 'Basic_project'));
+  assert.deepEqual(result.librariesCopiedToLib, ['7Semi_HX711']);
+  const copiedLib = path.join(result.projectDir, 'lib', '7Semi_HX711');
+  assert.equal(fs.existsSync(path.join(copiedLib, 'src', '7semi_HX711.h')), true);
+  assert.equal(fs.existsSync(path.join(copiedLib, 'src', '7semi_HX711.cpp')), true);
+  assert.equal(fs.existsSync(path.join(copiedLib, 'library.properties')), true);
+  assert.equal(fs.existsSync(path.join(copiedLib, 'examples')), false);
+  assert.equal(fs.existsSync(path.join(copiedLib, 'Basic_project')), false);
+  assert.equal(fs.existsSync(path.join(result.projectDir, 'lib', 'UnrelatedLib')), false);
 });

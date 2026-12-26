@@ -33,6 +33,7 @@ import { notificationService } from '../../services/notificationService';
 import { GitFileChange } from '../../types/git';
 import { FileLanguageIcon } from './FileLanguageIcon';
 import { SidebarViewHeader } from '../common/SidebarViewHeader';
+import { writeClipboardText } from '../../utils/clipboard';
 
 export const GitView: React.FC = () => {
   const {
@@ -124,8 +125,10 @@ export const GitView: React.FC = () => {
 
   const copyCloneUrl = () => {
     if (remoteUrl) {
-      navigator.clipboard.writeText(remoteUrl);
-      notificationService.success('Copied GitHub clone link to clipboard!');
+      void writeClipboardText(remoteUrl).then((ok) => {
+        if (ok) notificationService.success('Copied GitHub clone link to clipboard!');
+        else notificationService.error('Could not copy GitHub clone link');
+      });
     }
   };
 
@@ -1139,9 +1142,10 @@ export const GitView: React.FC = () => {
                 onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = 'var(--bg-hover)')}
                 onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = 'transparent')}
                 onClick={() => {
-                  navigator.clipboard?.writeText(c.hash).then(
-                    () => notificationService.success(`Copied commit hash ${c.shortHash}`),
-                    () => notificationService.info(`${c.shortHash} · ${c.message}`)
+                  void writeClipboardText(c.hash).then((ok) =>
+                    ok
+                      ? notificationService.success(`Copied commit hash ${c.shortHash}`)
+                      : notificationService.info(`${c.shortHash} · ${c.message}`)
                   );
                 }}
                 title={`${c.hash}\n${c.message}\n(Click to copy full commit hash)`}

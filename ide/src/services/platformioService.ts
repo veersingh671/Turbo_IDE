@@ -41,6 +41,10 @@ export interface SerialOperationResult {
 }
 
 export interface IDEBackend {
+  clipboard?: {
+    writeText(text: string): boolean | void | Promise<boolean | void>;
+    readText(): string | Promise<string>;
+  };
   openProject(): Promise<void>;
   buildProject(environment?: string): Promise<void>;
   uploadFirmware(

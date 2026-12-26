@@ -98,6 +98,52 @@ test('LibraryService.getLibraries parses inline comma-separated and multi-block 
   assert.equal(neoPixel?.installedVersion, '1.12.0');
   assert.equal(custom?.isInstalled, true);
   assert.equal(custom?.installedVersion, '2.3.1');
+  assert.equal(arduinoJson?.isConfigured, true);
+  assert.equal(arduinoJson?.hasInstalledFiles, false);
+});
+
+test('LibraryService.getLibraries distinguishes configured lib_deps from installed library files', (t) => {
+  const projectDir = createTempDir();
+  const managedLibDir = createTempDir();
+  t.after(() => {
+    fs.rmSync(projectDir, { recursive: true, force: true });
+    fs.rmSync(managedLibDir, { recursive: true, force: true });
+  });
+
+  fs.writeFileSync(
+    path.join(projectDir, 'platformio.ini'),
+    [
+      '[env:esp32dev]',
+      'platform = espressif32',
+      'board = esp32dev',
+      'lib_deps =',
+      '    adafruit/Adafruit NeoPixel @ ^1.12.0',
+      '',
+    ].join('\n'),
+    'utf8'
+  );
+
+  const before = LibraryService.getLibraries(projectDir, { managedLibDir });
+  const configuredOnly = before.find((l) => l.name === 'Adafruit NeoPixel');
+  assert.ok(configuredOnly);
+  assert.equal(configuredOnly.isConfigured, true);
+  assert.equal(configuredOnly.hasInstalledFiles, false);
+
+  const installedDir = path.join(projectDir, 'lib', 'Adafruit NeoPixel');
+  fs.mkdirSync(installedDir, { recursive: true });
+  fs.writeFileSync(
+    path.join(installedDir, 'library.properties'),
+    'name=Adafruit NeoPixel\nversion=1.12.0\n',
+    'utf8'
+  );
+
+  const after = LibraryService.getLibraries(projectDir, { managedLibDir }).find(
+    (l) => l.name === 'Adafruit NeoPixel'
+  );
+  assert.ok(after);
+  assert.equal(after.isConfigured, true);
+  assert.equal(after.hasInstalledFiles, true);
+  assert.equal(after.installedPath, installedDir);
 });
 
 test('LibraryService.uninstall only removes exact library folders, not name substrings', (t) => {

@@ -6,6 +6,7 @@ import { useEditorStore } from '../stores/editorStore';
 import { useSettingsStore } from '../stores/settingsStore';
 import { useDebugStore } from '../stores/debugStore';
 import { platformioService } from '../services/platformioService';
+import { writeClipboardText } from '../utils/clipboard';
 
 export const useWorkbench = () => {
   // Single global keyboard shortcut listener reading live store state without subscribing root App to store churn.
@@ -26,6 +27,23 @@ export const useWorkbench = () => {
       const settings = useSettingsStore.getState();
       const project = useProjectStore.getState();
       const panel = usePanelStore.getState();
+
+      // Copy any selected page text (logs, panels, descriptions) using the reliable app clipboard bridge.
+      if (commandKey && !e.shiftKey && !e.altKey && key === 'c') {
+        const handledByControl =
+          isPlainInput ||
+          Boolean(target?.closest('.xterm')) ||
+          Boolean(target?.closest('.monaco-editor')) ||
+          Boolean(target?.isContentEditable);
+        if (!handledByControl) {
+          const selectedText = window.getSelection()?.toString() ?? '';
+          if (selectedText) {
+            e.preventDefault();
+            void writeClipboardText(selectedText);
+            return;
+          }
+        }
+      }
 
       // Skip bare function/toggle shortcuts when user is typing in modal/panel inputs (allow Ctrl combos & Esc).
       if (isPlainInput && !commandKey) {

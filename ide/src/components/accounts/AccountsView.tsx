@@ -5,6 +5,7 @@ import { useSettingsStore } from '../../stores/settingsStore';
 import { notificationService } from '../../services/notificationService';
 import { useAccountStore } from '../../stores/accountStore';
 import { SidebarViewHeader } from '../common/SidebarViewHeader';
+import { writeClipboardText } from '../../utils/clipboard';
 
 export const AccountsView: React.FC = () => {
   const {
@@ -32,12 +33,9 @@ export const AccountsView: React.FC = () => {
 
   const copyDeviceCode = async () => {
     if (!deviceCode) return;
-    try {
-      await navigator.clipboard.writeText(deviceCode);
-      notificationService.success('GitHub device code copied');
-    } catch (copyError) {
-      notificationService.error(`Could not copy device code: ${copyError instanceof Error ? copyError.message : String(copyError)}`);
-    }
+    const ok = await writeClipboardText(deviceCode);
+    if (ok) notificationService.success('GitHub device code copied');
+    else notificationService.error('Could not copy device code');
   };
 
   useEffect(() => {

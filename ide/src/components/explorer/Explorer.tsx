@@ -36,6 +36,7 @@ import { useGitStore } from '../../stores/gitStore';
 import { useAppStore } from '../../stores/appStore';
 import { notificationService } from '../../services/notificationService';
 import { SidebarViewHeader } from '../common/SidebarViewHeader';
+import { writeClipboardText } from '../../utils/clipboard';
 
 interface OutlineSymbol {
   name: string;
@@ -390,12 +391,8 @@ export const Explorer: React.FC = () => {
   }, [closeFile, loadFileTree, pendingDelete]);
 
   const handleCopyText = useCallback(async (text: string, label: string) => {
-    try {
-      await navigator.clipboard?.writeText(text);
-      notificationService.info(label);
-    } catch {
-      notificationService.error('Clipboard permission denied');
-    }
+    if (await writeClipboardText(text)) notificationService.info(label);
+    else notificationService.error('Could not copy to clipboard');
   }, []);
 
   const handleTreeKeyDown = useCallback(

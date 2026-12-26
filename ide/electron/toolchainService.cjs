@@ -30,6 +30,7 @@ const PLATFORM_TOOLCHAIN_SPECS = {
     frameworkDirs: ['framework-arduinoespressif32'],
     compilers: [
       { packageDir: 'toolchain-xtensa-esp-elf', binary: 'xtensa-esp32-elf-g++' },
+      { packageDir: 'toolchain-xtensa-esp-elf', binary: 'xtensa-esp-elf-g++' },
       { packageDir: 'toolchain-xtensa-esp32', binary: 'xtensa-esp32-elf-g++' },
       { packageDir: 'toolchain-riscv32-esp', binary: 'riscv32-esp-elf-g++' },
       { packageDir: 'toolchain-xtensa-esp32s3', binary: 'xtensa-esp32s3-elf-g++' },
@@ -155,7 +156,10 @@ function resolvePioExecutable({ env = process.env, platform = process.platform, 
     } catch {}
   }
 
-  const binNames = platform === 'win32' ? ['pio.exe', 'pio.cmd'] : ['pio'];
+  // On Windows only accept real executables (.exe). Batch shims such as pio.cmd
+  // cannot be spawned directly by Node (EINVAL without a shell) and usually wrap
+  // unrelated third-party installs rather than our dedicated toolchain.
+  const binNames = platform === 'win32' ? ['pio.exe'] : ['pio'];
   const rawPath = env.PATH || env.Path || '';
   for (const dir of rawPath.split(path.delimiter).map((d) => d.trim()).filter(Boolean)) {
     for (const binName of binNames) {
@@ -243,6 +247,20 @@ function hasPyserialInPenv({ env = process.env, platform = process.platform, exi
     return fs.readdirSync(libDir).some((entry) =>
       existsSync(path.join(libDir, entry, 'site-packages', 'serial', '__init__.py'))
     );
+  } catch {
+    return false;
+  }
+}
+
+function hasPyserialInPython(pythonPath) {
+  if (!pythonPath) return false;
+  try {
+    execFileSync(pythonPath, ['-c', 'import serial'], {
+      stdio: 'ignore',
+      timeout: 5000,
+      windowsHide: true,
+    });
+    return true;
   } catch {
     return false;
   }
@@ -372,9 +390,11 @@ function getToolchainStatus({
   platform = process.platform,
   resourcesPath = process.resourcesPath,
   includeBundledPython = true,
+  checkPyserial = true,
   existsSync = fs.existsSync,
   readFileSync = fs.readFileSync,
   readdirSync = fs.readdirSync,
+  pyserialProbe = hasPyserialInPython,
 } = {}) {
   const pioPath = resolvePioExecutable({ env, platform, existsSync });
   const pythonPath = resolvePythonExecutable({
@@ -385,7 +405,9 @@ function getToolchainStatus({
     existsSync,
   });
   const bundledPythonPath = resolveBundledPythonExecutable({ platform, resourcesPath, existsSync });
-  const pyserialInstalled = hasPyserialInPenv({ env, platform, existsSync });
+  const pyserialInstalled = checkPyserial
+    ? hasPyserialInPenv({ env, platform, existsSync }) || pyserialProbe(pythonPath)
+    : hasPyserialInPenv({ env, platform, existsSync });
   const targetPlatform = resolveTargetPlatform({ projectDir, environment, existsSync, readFileSync });
   const platformStatus = checkPlatformCompiler({
     targetPlatform,
@@ -648,6 +670,18 @@ async function runInstallToolchain({ projectDir = '', environment = '', platform
     await spawnLogged(penvPython, ['-m', 'pip', 'install', 'pyserial'], { onProgress });
   }
 
+  const serialPython = resolvePythonExecutable({ refreshRegistryPath: true });
+  if (serialPython && !hasPyserialInPython(serialPython)) {
+    onProgress?.('[Setup] Installing pyserial for integrated Serial Monitor...\n');
+    try {
+      await spawnLogged(serialPython, ['-m', 'pip', 'install', 'pyserial'], { onProgress });
+    } catch (pyserialErr) {
+      onProgress?.(
+        `[Setup] Note: pyserial setup skipped (${pyserialErr.message.split(/\r?\n/)[0]}).\n`
+      );
+    }
+  }
+
   const currentPlatformCheck = checkPlatformCompiler({ targetPlatform });
   if (targetPlatform && !currentPlatformCheck.platformInstalled) {
     onProgress?.(`[Setup] Installing ${targetPlatform} platform definition...\n`);
@@ -670,6 +704,26 @@ async function runInstallToolchain({ projectDir = '', environment = '', platform
       environment,
       onProgress,
     });
+  }
+
+  if (targetPlatform === 'espressif32') {
+    const ninjaBin = path.join(
+      pioHome,
+      'packages',
+      'tool-ninja',
+      process.platform === 'win32' ? 'ninja.exe' : 'ninja'
+    );
+    if (!fs.existsSync(ninjaBin)) {
+      try {
+        onProgress?.('[Setup] Installing Ninja parallel build tool for fastest compilation...\n');
+        await spawnLogged(pioExe, ['pkg', 'install', '-g', '-t', 'platformio/tool-ninja'], {
+          cwd: projectDir && fs.existsSync(projectDir) ? projectDir : os.homedir(),
+          onProgress,
+        });
+      } catch {
+        // TurboEngine falls back to built-in multi-core parallel compilation when Ninja is absent.
+      }
+    }
   }
 
   const status = getToolchainStatus({ projectDir, environment: environment || targetPlatform });
@@ -698,6 +752,7 @@ module.exports = {
   getPioHomeDir,
   getToolchainStatus,
   hasPyserialInPenv,
+  hasPyserialInPython,
   installToolchain,
   readWindowsRegistryPath,
   resolveBundledPythonExecutable,

@@ -241,6 +241,84 @@ class InoConverter {
     'mfrc522.h': { name: 'MFRC522', packageSpec: 'miguelbalboa/rfid @ ^1.4.11' },
   };
 
+  static readLibraryInfo(folderPath, defaults = {}) {
+    const folderName = path.basename(folderPath);
+    const propsFile = path.join(folderPath, 'library.properties');
+    const pioJsonFile = path.join(folderPath, 'library.json');
+
+    let libName = folderName;
+    let version = '1.0.0';
+    let author = defaults.author || 'Turbo IDE Library';
+    let desc = defaults.desc || `Installed in ${path.basename(path.dirname(folderPath))}`;
+    let declaredIncludes = [];
+
+    if (fs.existsSync(propsFile)) {
+      try {
+        const props = fs.readFileSync(propsFile, 'utf8');
+        const nameM = props.match(/^name=(.*)$/m);
+        const verM = props.match(/^version=(.*)$/m);
+        const authM = props.match(/^author=(.*)$/m);
+        const descM = props.match(/^(?:sentence|paragraph)=(.*)$/m);
+        const includesM = props.match(/^includes=(.*)$/m);
+        if (nameM && nameM[1].trim()) libName = nameM[1].trim();
+        if (verM && verM[1].trim()) version = verM[1].trim();
+        if (authM && authM[1].trim()) author = authM[1].trim();
+        if (descM && descM[1].trim()) desc = descM[1].trim();
+        if (includesM) {
+          declaredIncludes = includesM[1]
+            .split(',')
+            .map((item) => item.trim())
+            .filter(Boolean);
+        }
+      } catch {}
+    } else if (fs.existsSync(pioJsonFile)) {
+      try {
+        const manifest = JSON.parse(fs.readFileSync(pioJsonFile, 'utf8'));
+        if (manifest.name) libName = String(manifest.name);
+        if (manifest.version) version = String(manifest.version);
+        if (Array.isArray(manifest.authors) && manifest.authors[0]?.name) {
+          author = String(manifest.authors[0].name);
+        } else if (typeof manifest.author === 'string' && manifest.author) {
+          author = manifest.author;
+        }
+        if (manifest.description) desc = String(manifest.description);
+      } catch {}
+    }
+
+    return {
+      folderPath,
+      folderName,
+      libName,
+      version,
+      author,
+      desc,
+      declaredIncludes,
+    };
+  }
+
+  static indexLibraryHeaders(info, librariesMap, folderMap) {
+    if (!info?.folderPath) return;
+    folderMap.set(info.folderName.toLowerCase(), info);
+    folderMap.set(info.libName.toLowerCase(), info);
+
+    // Find headers in root and src/
+    const scanDirs = [info.folderPath, path.join(info.folderPath, 'src')];
+    for (const d of scanDirs) {
+      if (!fs.existsSync(d)) continue;
+      try {
+        const files = fs.readdirSync(d);
+        for (const f of files) {
+          if (/\.(h|hpp)$/i.test(f)) {
+            librariesMap.set(f.toLowerCase(), info);
+          }
+        }
+      } catch {}
+    }
+    for (const declared of info.declaredIncludes || []) {
+      librariesMap.set(declared.toLowerCase(), info);
+    }
+  }
+
   /**
    * Scans Turbo IDE's dedicated managed libraries folder only.
    * Never reads Arduino IDE or other shared application directories.
@@ -258,50 +336,63 @@ class InoConverter {
       const entries = fs.readdirSync(root, { withFileTypes: true });
       for (const entry of entries) {
         if (!entry.isDirectory() || entry.name.startsWith('.') || entry.name.startsWith('_temp_')) continue;
-        const folderPath = path.join(root, entry.name);
-        const propsFile = path.join(folderPath, 'library.properties');
-
-        let libName = entry.name;
-        let version = '1.0.0';
-        let author = 'Turbo IDE Library';
-        let desc = `Installed in ${path.basename(root)}`;
-
-        if (fs.existsSync(propsFile)) {
-          try {
-            const props = fs.readFileSync(propsFile, 'utf8');
-            const nameM = props.match(/^name=(.*)$/m);
-            const verM = props.match(/^version=(.*)$/m);
-            const authM = props.match(/^author=(.*)$/m);
-            const descM = props.match(/^(?:sentence|paragraph)=(.*)$/m);
-            if (nameM) libName = nameM[1].trim();
-            if (verM) version = verM[1].trim();
-            if (authM) author = authM[1].trim();
-            if (descM) desc = descM[1].trim();
-          } catch {}
-        }
-
-        const info = { folderPath, libName, version, author, desc, folderName: entry.name };
-        folderMap.set(entry.name.toLowerCase(), info);
-        folderMap.set(libName.toLowerCase(), info);
-
-        // Find headers in root and src/
-        const scanDirs = [folderPath, path.join(folderPath, 'src')];
-        for (const d of scanDirs) {
-          if (fs.existsSync(d)) {
-            try {
-              const files = fs.readdirSync(d);
-              for (const f of files) {
-                if (/\.(h|hpp)$/i.test(f)) {
-                  librariesMap.set(f.toLowerCase(), info);
-                }
-              }
-            } catch {}
-          }
-        }
+        const info = this.readLibraryInfo(path.join(root, entry.name), {
+          author: 'Turbo IDE Library',
+          desc: `Installed in ${path.basename(root)}`,
+        });
+        this.indexLibraryHeaders(info, librariesMap, folderMap);
       }
     } catch {}
 
     return { librariesMap, folderMap };
+  }
+
+  /**
+   * Finds the Arduino library that owns a sketch, when the sketch lives inside
+   * that library's tree (for example its examples/ folder). Only walks the
+   * sketch's own ancestors; it never scans shared Arduino library directories.
+   */
+  static findOwningLibrary(inoPath) {
+    if (!inoPath) return null;
+    const resolved = path.resolve(inoPath);
+    let startDir = path.dirname(resolved);
+    try {
+      if (fs.existsSync(resolved) && fs.statSync(resolved).isDirectory()) {
+        startDir = resolved;
+      }
+    } catch {}
+
+    let dir = startDir;
+    while (true) {
+      if (
+        fs.existsSync(path.join(dir, 'library.properties')) ||
+        fs.existsSync(path.join(dir, 'library.json'))
+      ) {
+        const info = this.readLibraryInfo(dir, {
+          author: 'Local Arduino Library',
+          desc: `Local library at ${dir}`,
+        });
+        info.isOwningLibrary = true;
+        return info;
+      }
+      const parent = path.dirname(dir);
+      if (parent === dir) break;
+      dir = parent;
+    }
+    return null;
+  }
+
+  /**
+   * Resolves local libraries available to a sketch: Turbo IDE managed libraries
+   * plus the sketch's own owning library (if converting an example inside it).
+   */
+  static resolveSketchLibraries(inoPath, managedLibDir = null) {
+    const { librariesMap, folderMap } = this.scanManagedLibraries(managedLibDir);
+    const owningLibrary = this.findOwningLibrary(inoPath);
+    if (owningLibrary) {
+      this.indexLibraryHeaders(owningLibrary, librariesMap, folderMap);
+    }
+    return { librariesMap, folderMap, owningLibrary };
   }
 
   /**
@@ -430,8 +521,8 @@ class InoConverter {
     const detectedBoardKey = this.detectBoardFromCode(fullContent);
     const detectedBoard = this.BOARD_PROFILES[detectedBoardKey] || this.BOARD_PROFILES.esp32dev;
 
-    // Scan Turbo IDE dedicated managed libraries
-    const { librariesMap, folderMap } = this.scanManagedLibraries(options.managedLibDir);
+    // Scan Turbo IDE managed libraries and the owning library of an example sketch
+    const { librariesMap, folderMap } = this.resolveSketchLibraries(mainInoFile, options.managedLibDir);
 
     // Check projectDir if provided for already installed libraries or existing platformio.ini
     const existingLibDeps = new Set();
@@ -548,22 +639,25 @@ class InoConverter {
         continue;
       }
 
-      // Check Turbo IDE managed libraries folder
+      // Check Turbo IDE managed libraries or the sketch's owning local library
       const localArduino = librariesMap.get(headerLower) || folderMap.get(headerLower.replace(/\.h$/i, ''));
       if (localArduino) {
+        const isOwningLibrary = Boolean(localArduino.isOwningLibrary);
         const alreadyInLib = existingLibDirs.has(localArduino.libName.toLowerCase()) || existingLibDirs.has(localArduino.folderName.toLowerCase());
 
         detectedLibraries.push({
           header: rawHeader,
           name: localArduino.libName,
           category: 'managed_library',
-          categoryLabel: 'Turbo IDE Library',
+          categoryLabel: isOwningLibrary ? 'Example Library' : 'Turbo IDE Library',
           packageSpec: localArduino.libName,
           localPath: localArduino.folderPath,
           status: alreadyInLib ? 'already_installed' : 'ready_to_copy',
           statusText: alreadyInLib
             ? 'Already present in project lib/'
-            : 'Will be auto-copied from Turbo IDE libraries into project lib/',
+            : isOwningLibrary
+              ? 'Will be auto-copied from the example library into project lib/'
+              : 'Will be auto-copied from Turbo IDE libraries into project lib/',
           selected: !alreadyInLib,
           description: `${localArduino.author} (v${localArduino.version}) - ${localArduino.desc}`,
         });
@@ -812,6 +906,55 @@ class InoConverter {
     } else {
       fs.copyFileSync(src, dest);
     }
+  }
+
+  /**
+   * Copies a local library into project lib/ while skipping example/test folders,
+   * hidden or tool folders, nested PlatformIO projects, and the destination itself
+   * (which may live inside the source library when converting an example sketch).
+   */
+  static copyLibrarySync(srcDir, destDir) {
+    if (!srcDir || !fs.existsSync(srcDir)) {
+      throw new Error(`Library folder not found: ${srcDir}`);
+    }
+    const destResolved = path.resolve(destDir);
+    const ignoredTopLevel = new Set(['examples', 'example', 'test', 'tests']);
+    const ignoredAnywhere = new Set(['.pio', 'node_modules']);
+
+    const isInsideDest = (candidate) => {
+      const resolved = path.resolve(candidate);
+      return resolved === destResolved || resolved.startsWith(destResolved + path.sep);
+    };
+
+    const copyDir = (src, dest, depth) => {
+      if (isInsideDest(src)) return;
+      fs.mkdirSync(dest, { recursive: true });
+      let entries;
+      try {
+        entries = fs.readdirSync(src, { withFileTypes: true });
+      } catch {
+        return;
+      }
+      for (const entry of entries) {
+        const childSrc = path.join(src, entry.name);
+        const childDest = path.join(dest, entry.name);
+        const lowerName = entry.name.toLowerCase();
+
+        if (entry.name.startsWith('.') || ignoredAnywhere.has(lowerName)) continue;
+        if (depth === 0 && ignoredTopLevel.has(lowerName)) continue;
+        if (isInsideDest(childSrc)) continue;
+
+        if (entry.isDirectory()) {
+          // Do not recurse into nested generated PlatformIO projects.
+          if (fs.existsSync(path.join(childSrc, 'platformio.ini'))) continue;
+          copyDir(childSrc, childDest, depth + 1);
+        } else if (entry.isFile()) {
+          fs.copyFileSync(childSrc, childDest);
+        }
+      }
+    };
+
+    copyDir(srcDir, destDir, 0);
   }
 
   /**
@@ -1081,8 +1224,8 @@ class InoConverter {
       this.copyRecursiveSync(sketchDataDir, targetDataDir);
     }
 
-    // 10. Auto-detect library dependencies and Turbo IDE managed libraries
-    const { librariesMap, folderMap } = this.scanManagedLibraries(managedLibDir);
+    // 10. Auto-detect library dependencies from managed and owning local libraries
+    const { librariesMap, folderMap } = this.resolveSketchLibraries(mainInoFile, managedLibDir);
     const libsForIni = [];
     const localLibsToCopy = [];
     const detectedAll = [];
@@ -1143,7 +1286,7 @@ class InoConverter {
         const targetLibFolder = path.join(libDir, safeFolder);
         if (!fs.existsSync(targetLibFolder)) {
           try {
-            this.copyRecursiveSync(libInfo.folderPath, targetLibFolder);
+            this.copyLibrarySync(libInfo.folderPath, targetLibFolder);
             copiedLocalLibs.push(rawFolder);
           } catch (e) {
             console.error(`Failed to copy Turbo IDE library ${libInfo.libName}:`, e);

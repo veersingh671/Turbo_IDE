@@ -2,10 +2,12 @@ import React, { useEffect, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useProjectStore } from '../../stores/projectStore';
 import { useSettingsStore } from '../../stores/settingsStore';
-import { Hammer, AlertCircle, ChevronsDown } from 'lucide-react';
+import { Hammer, AlertCircle, ChevronsDown, Copy } from 'lucide-react';
 import { Button } from '../common/Button';
 import { IconButton } from '../common/IconButton';
 import { useAutoScroll } from '../../hooks/useAutoScroll';
+import { notificationService } from '../../services/notificationService';
+import { writeClipboardText } from '../../utils/clipboard';
 
 export const BuildMonitor: React.FC = () => {
   const { buildProgress, boardConfig, startBuild, cleanBuild } = useProjectStore(
@@ -49,6 +51,17 @@ export const BuildMonitor: React.FC = () => {
   const ramCritical = ramPercent >= 95;
   const flashHigh = flashPercent >= flashWarningThreshold;
   const flashCritical = flashPercent >= 95;
+
+  const handleCopyLogs = async () => {
+    const text = buildProgress.logs.join('\n');
+    if (!text) {
+      notificationService.info('No build logs to copy');
+      return;
+    }
+    const ok = await writeClipboardText(text);
+    if (ok) notificationService.success('Build logs copied to clipboard');
+    else notificationService.error('Could not copy build logs');
+  };
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0, overflowY: 'auto', padding: '10px', gap: '10px' }}>
@@ -231,19 +244,28 @@ export const BuildMonitor: React.FC = () => {
       <div style={{ flex: 1, minHeight: '90px', display: 'flex', flexDirection: 'column', gap: '4px' }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', color: 'var(--text-muted)', fontSize: '11px' }}>
           <span>BUILD OUTPUT</span>
-          <IconButton
-            size="sm"
-            title={autoScroll ? 'Disable build log auto-scroll' : 'Enable build log auto-scroll'}
-            active={autoScroll}
-            style={autoScroll ? { color: 'var(--accent-bright)' } : undefined}
-            icon={<ChevronsDown size={13} />}
-            onClick={() => setAutoScroll((enabled) => !enabled)}
-          />
+          <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+            <IconButton
+              size="sm"
+              title="Copy Build Logs"
+              disabled={buildProgress.logs.length === 0}
+              icon={<Copy size={13} />}
+              onClick={() => void handleCopyLogs()}
+            />
+            <IconButton
+              size="sm"
+              title={autoScroll ? 'Disable build log auto-scroll' : 'Enable build log auto-scroll'}
+              active={autoScroll}
+              style={autoScroll ? { color: 'var(--accent-bright)' } : undefined}
+              icon={<ChevronsDown size={13} />}
+              onClick={() => setAutoScroll((enabled) => !enabled)}
+            />
+          </div>
         </div>
         <div
           ref={logsRef}
           onScroll={handleLogScroll}
-          style={{ flex: 1, minHeight: 0, backgroundColor: 'var(--bg-main)', border: '1px solid var(--border-secondary)', borderRadius: 'var(--radius-small)', padding: '8px 10px', overflowY: 'auto', fontFamily: 'var(--font-code)', fontSize: '11px', lineHeight: '1.4', color: 'var(--text-primary)' }}
+          style={{ flex: 1, minHeight: 0, backgroundColor: 'var(--bg-main)', border: '1px solid var(--border-secondary)', borderRadius: 'var(--radius-small)', padding: '8px 10px', overflowY: 'auto', fontFamily: 'var(--font-code)', fontSize: '11px', lineHeight: '1.4', color: 'var(--text-primary)', whiteSpace: 'pre-wrap', wordBreak: 'break-word', userSelect: 'text', cursor: 'text' }}
         >
           {buildProgress.logs.map((l, idx) => (
             <div key={idx} style={{ color: l.includes('SUCCESS') ? 'var(--success)' : 'inherit' }}>

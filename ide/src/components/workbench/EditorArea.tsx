@@ -8,6 +8,7 @@ import { usePanelStore } from '../../stores/panelStore';
 import { doesProblemMatchFile } from '../../utils/buildFailureExplainer';
 import { AlertCircle, AlertTriangle, ChevronRight, Cpu, HardDrive, Sparkles } from 'lucide-react';
 import { FileLanguageIcon } from '../explorer/FileLanguageIcon';
+import { writeClipboardText } from '../../utils/clipboard';
 
 const CodeEditor = lazy(() => import('../editor/CodeEditor').then((m) => ({ default: m.CodeEditor })));
 const SketchOverview = lazy(() => import('../explorer/SketchOverview').then((m) => ({ default: m.SketchOverview })));
@@ -112,7 +113,7 @@ export const EditorArea: React.FC = () => {
                     type="button"
                     className="editor-breadcrumb-file"
                     title="Click to copy file path"
-                    onClick={() => navigator.clipboard?.writeText(activeFilePath || '')}
+                    onClick={() => void writeClipboardText(activeFilePath || '')}
                   >
                     <FileLanguageIcon fileName={part} size={13.5} />
                     {part}

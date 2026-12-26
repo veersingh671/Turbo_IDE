@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, Menu } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const http = require('http');
@@ -15,6 +15,7 @@ const ToolchainService = require('./toolchainService.cjs');
 const UsbDriverService = require('./usbDriverService.cjs');
 const GitRemoteService = require('./gitRemoteService.cjs');
 const AppPaths = require('./appPaths.cjs');
+const { buildContextMenuTemplate } = require('./contextMenu.cjs');
 
 const execAsync = util.promisify(exec);
 const execFileAsync = util.promisify(execFile);
@@ -325,6 +326,13 @@ function createWindow() {
       shell.openExternal(url).catch(() => {});
     }
     return { action: 'deny' };
+  });
+
+  mainWindow.webContents.on('context-menu', (_event, params) => {
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    const template = buildContextMenuTemplate(params);
+    if (!template.length) return;
+    Menu.buildFromTemplate(template).popup({ window: mainWindow });
   });
 
   const distPath = path.join(__dirname, '../dist/index.html');
@@ -1039,8 +1047,21 @@ ipcMain.handle('project:build', async (event, env) => {
     const toolchain = ToolchainService.getToolchainStatus({
       projectDir: hasActiveWorkspace ? currentWorkspacePath : '',
       environment: selectedEnv,
+      checkPyserial: false,
     });
-    if (!toolchain.ready || toolchain.frameworkInstalled === false) {
+    const turboSupported = TurboEngine.isSupported(currentWorkspacePath, selectedEnv);
+    const engine = turboSupported
+      ? new TurboEngine(currentWorkspacePath, selectedEnv, {
+          managedLibDir: getManagedLibraryDir(),
+        })
+      : null;
+    const canBypassPioForTurbo =
+      Boolean(engine) &&
+      toolchain.compilerInstalled &&
+      toolchain.frameworkInstalled &&
+      engine.hasCachedMetadata();
+
+    if ((!toolchain.ready || toolchain.frameworkInstalled === false) && !canBypassPioForTurbo) {
       const msg = !toolchain.pioInstalled
         ? 'Compiler toolchain (PlatformIO) is not installed on this system.'
         : `Board platform, framework, or compiler binaries for "${toolchain.targetPlatform}" are not installed yet.`;
@@ -1055,10 +1076,7 @@ ipcMain.handle('project:build', async (event, env) => {
       };
     }
 
-    if (TurboEngine.isSupported(currentWorkspacePath, selectedEnv)) {
-      const engine = new TurboEngine(currentWorkspacePath, selectedEnv, {
-        managedLibDir: getManagedLibraryDir(),
-      });
+    if (engine) {
       try {
         const turboResult = await engine.build({
           onLog: sendBuildLog,
@@ -1068,7 +1086,7 @@ ipcMain.handle('project:build', async (event, env) => {
       } catch (turboErr) {
         const msg = turboErr?.message || String(turboErr);
         const isUserCodeError = /:\d+:\d+:\s*(?:fatal )?error:|undefined reference to|multiple definition of/i.test(msg);
-        if (isUserCodeError) {
+        if (isUserCodeError || !toolchain.pioInstalled) {
           throw turboErr;
         }
         sendBuildLog(`[TurboEngine] Falling back to PlatformIO (${msg.split(/\r?\n/)[0]})...`);
@@ -1187,6 +1205,7 @@ ipcMain.handle('project:upload', async (event, {
     const toolchain = ToolchainService.getToolchainStatus({
       projectDir: hasActiveWorkspace ? currentWorkspacePath : '',
       environment: selectedEnv,
+      checkPyserial: false,
     });
     if (!toolchain.ready || toolchain.frameworkInstalled === false) {
       const msg = !toolchain.pioInstalled
@@ -1461,10 +1480,6 @@ ipcMain.handle('project:burnBootloader', async (event, { env, port, protocol, ba
     const flashFreq = freqMatch && parseInt(freqMatch[1], 10) >= 80000000 ? '80m' : '40m';
     const flashSpeed = Number(baudRate) || engine._resolveUploadSpeed(460800) || 460800;
 
-    const useModuleEsptool = fs.existsSync(engine.esptoolExe) && fs.existsSync(engine.pythonExe);
-    const useNativeEsptool = fs.existsSync(engine.esptoolExe);
-    const isV5 = useModuleEsptool || useNativeEsptool;
-
     const flashSegments = [bootloaderOffset, bootloaderPath];
     if (fs.existsSync(partitionsPath)) {
       flashSegments.push('0x8000', partitionsPath);
@@ -1473,32 +1488,18 @@ ipcMain.handle('project:burnBootloader', async (event, { env, port, protocol, ba
       flashSegments.push('0xe000', bootApp0Path);
     }
 
-    const baseArgs = [
-      '--chip', chip,
-      '--port', targetPort,
-      '--baud', String(flashSpeed),
-      '--before', isV5 ? 'default-reset' : 'default_reset',
-      '--after', isV5 ? 'hard-reset' : 'hard_reset',
-      isV5 ? 'write-flash' : 'write_flash',
-      '-z',
-      '-fm', flashMode,
-      '-ff', flashFreq,
-      ...flashSegments,
-    ];
-
-    let cmd = engine.pythonExe;
-    let cmdArgs = [engine.esptoolPy, ...baseArgs];
-    if (useModuleEsptool) {
-      cmd = engine.pythonExe;
-      cmdArgs = ['-u', '-m', 'esptool', ...baseArgs];
-    } else if (useNativeEsptool) {
-      cmd = engine.esptoolExe;
-      cmdArgs = baseArgs;
-    }
-
-    if (!fs.existsSync(cmd) || (!useNativeEsptool && !useModuleEsptool && !fs.existsSync(engine.esptoolPy))) {
+    const flashInvocation = engine._resolveWriteFlashCommand({
+      chip,
+      port: targetPort,
+      baud: flashSpeed,
+      flashMode,
+      flashFreq,
+      segments: flashSegments,
+    });
+    if (!flashInvocation) {
       return { success: false, error: 'esptool executable not found in PlatformIO toolchain packages.' };
     }
+    const { cmd, args: cmdArgs } = flashInvocation;
 
     sendBuildLog(`[Turbo IDE] Flashing ${chip.toUpperCase()} bootloader & partition table to ${targetPort} @ ${flashSpeed} baud...`);
     const { stdout, stderr } = await execFileAsync(cmd, cmdArgs, {

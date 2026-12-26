@@ -459,6 +459,8 @@ export const SerialMonitor: React.FC = () => {
           fontSize: '12px',
           lineHeight: '1.4',
           color: 'var(--text-primary)',
+          userSelect: 'text',
+          cursor: 'text',
         }}
       >
         {serialLogs.length === 0 ? (

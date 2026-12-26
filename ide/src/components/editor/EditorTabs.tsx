@@ -4,6 +4,7 @@ import { EditorTab } from './EditorTab';
 import { Copy, FilePlus2, Save, X, XCircle } from 'lucide-react';
 import { IconButton } from '../common/IconButton';
 import { notificationService } from '../../services/notificationService';
+import { writeClipboardText } from '../../utils/clipboard';
 
 export const EditorTabs: React.FC = () => {
   const openFiles = useEditorStore((s) => s.openFiles);
@@ -15,12 +16,11 @@ export const EditorTabs: React.FC = () => {
 
   const dirtyCount = openFiles.filter((f) => f.isDirty).length;
 
-  const handleCopyPath = () => {
+  const handleCopyPath = async () => {
     if (!activeFilePath) return;
-    navigator.clipboard?.writeText(activeFilePath).then(
-      () => notificationService.info(`Copied path: ${activeFilePath}`),
-      () => notificationService.error('Could not copy file path')
-    );
+    const ok = await writeClipboardText(activeFilePath);
+    if (ok) notificationService.info(`Copied path: ${activeFilePath}`);
+    else notificationService.error('Could not copy file path');
   };
 
   return (

@@ -794,6 +794,78 @@ test('ToolchainService.getToolchainStatus tracks frameworkInstalled and global t
   assert.equal(fullStatus.turboCacheWarmed, true);
 });
 
+test('ToolchainService.resolvePioExecutable ignores Windows .cmd shims that cannot be spawned directly', () => {
+  const fakeHome = createTempDir();
+  try {
+    const pioHome = path.join(fakeHome, 'AppData', 'Local', 'Turbo IDE', 'toolchain');
+    const shimDir = path.join(fakeHome, 'shim-bin');
+    const exeDir = path.join(fakeHome, 'pio-bin');
+    const shim = path.join(shimDir, 'pio.cmd');
+    const realExe = path.join(exeDir, 'pio.exe');
+    const fakeFiles = new Set([shim, realExe]);
+    const env = {
+      USERPROFILE: fakeHome,
+      HOME: fakeHome,
+      LOCALAPPDATA: path.join(fakeHome, 'AppData', 'Local'),
+      PATH: `${shimDir}${path.delimiter}${exeDir}${path.delimiter}${path.join(fakeHome, 'empty')}`,
+      PLATFORMIO_CORE_DIR: pioHome,
+    };
+    const existsSync = (file) => fakeFiles.has(path.resolve(String(file)));
+
+    assert.equal(
+      ToolchainService.resolvePioExecutable({ platform: 'win32', env, existsSync }),
+      realExe
+    );
+
+    fakeFiles.delete(realExe);
+    assert.equal(
+      ToolchainService.resolvePioExecutable({ platform: 'win32', env, existsSync }),
+      null
+    );
+  } finally {
+    fs.rmSync(fakeHome, { recursive: true, force: true });
+  }
+});
+
+test('ToolchainService.getToolchainStatus detects pyserial from the resolved Python runtime', (t) => {
+  const fakeHome = createTempDir();
+  t.after(() => fs.rmSync(fakeHome, { recursive: true, force: true }));
+
+  const localAppData = path.join(fakeHome, 'AppData', 'Local');
+  const pythonExe = path.join(localAppData, 'Programs', 'Python', 'Python311', 'python.exe');
+  fs.mkdirSync(path.dirname(pythonExe), { recursive: true });
+  fs.writeFileSync(pythonExe, '');
+
+  const env = {
+    USERPROFILE: fakeHome,
+    HOME: fakeHome,
+    LOCALAPPDATA: localAppData,
+    PATH: '',
+  };
+  const probed = [];
+  const status = ToolchainService.getToolchainStatus({
+    platform: 'win32',
+    environment: 'esp32dev',
+    env,
+    pyserialProbe: (candidate) => {
+      probed.push(candidate);
+      return candidate === pythonExe;
+    },
+  });
+
+  assert.equal(status.pythonPath, pythonExe);
+  assert.equal(status.pyserialInstalled, true);
+  assert.deepEqual(probed, [pythonExe]);
+
+  const withoutSerial = ToolchainService.getToolchainStatus({
+    platform: 'win32',
+    environment: 'esp32dev',
+    env,
+    pyserialProbe: () => false,
+  });
+  assert.equal(withoutSerial.pyserialInstalled, false);
+});
+
 test('ToolchainService resolves canonical ESP32 board environment names', () => {
   assert.equal(ToolchainService.resolveTargetPlatform({ environment: 'nodemcu-32s' }), 'espressif32');
   assert.equal(ToolchainService.resolveTargetPlatform({ environment: 'esp32-c3-devkitm-1' }), 'espressif32');

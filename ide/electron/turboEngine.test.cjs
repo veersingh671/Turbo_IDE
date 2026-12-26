@@ -1,0 +1,331 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const test = require('node:test');
+
+const TurboEngine = require('./turboEngine.cjs');
+const ToolchainService = require('./toolchainService.cjs');
+
+const createTempDir = () => fs.mkdtempSync(path.join(os.tmpdir(), 'turbo-engine-test-'));
+
+test('scanLibrarySources skips examples, tests, hidden folders, and nested PlatformIO projects', (t) => {
+  const root = createTempDir();
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+
+  const engine = new TurboEngine(root, 'esp32dev', { managedLibDir: path.join(root, 'managed') });
+  const libraryDir = path.join(root, 'lib', 'SampleLib');
+  const write = (rel, content = '') => {
+    const file = path.join(libraryDir, rel);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, content, 'utf8');
+  };
+
+  write('SampleLib.h', '#pragma once\n');
+  write('src/SampleLib.cpp', '#include "SampleLib.h"\n');
+  write('examples/Basic/Basic.cpp', 'void setup() {}\n');
+  write('examples/Basic/test1_project/src/main.cpp', 'void setup() {}\nvoid loop() {}\n');
+  write('examples/Basic/test1_project/platformio.ini', '[env:esp32dev]\n');
+  write('test/Test.cpp', 'void setup() {}\n');
+  write('.hidden/Hidden.cpp', 'void setup() {}\n');
+  write('node_modules/pkg/pkg.cpp', 'void setup() {}\n');
+  write('tools/Generated/platformio.ini', '[env:esp32dev]\n');
+  write('tools/Generated/src/main.cpp', 'void setup() {}\nvoid loop() {}\n');
+  write('src/NestedGenerated/platformio.ini', '[env:esp32dev]\n');
+  write('src/NestedGenerated/src/main.cpp', 'void setup() {}\nvoid loop() {}\n');
+
+  const files = engine.scanLibrarySources(libraryDir, ['.cpp', '.c']);
+  const relatives = files.map((f) => path.relative(libraryDir, f).replace(/\\/g, '/'));
+
+  assert.deepEqual(relatives.sort(), ['src/SampleLib.cpp']);
+});
+
+test('scanProjectLibrarySources scans direct library files but skips nested projects', (t) => {
+  const root = createTempDir();
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+
+  const engine = new TurboEngine(root, 'esp32dev', { managedLibDir: path.join(root, 'managed') });
+  const projectLib = path.join(root, 'project', 'lib');
+  const write = (rel, content = '') => {
+    const file = path.join(projectLib, rel);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, content, 'utf8');
+  };
+
+  write('RootedLib/RootedLib.cpp', '#include "RootedLib.h"\n');
+  write('RootedLib/library.properties', 'name=RootedLib\nversion=1.0.0\n');
+  write('RootedLib/platformio.ini', '[env:esp32dev]\n'); // library's own CI config is still a library
+  write('RootedLib/examples/Demo/Demo.cpp', 'void setup() {}\n');
+  write('RootedLib/examples/Demo/Demo_project/src/main.cpp', 'void setup() {}\nvoid loop() {}\n');
+  write('RootedLib/examples/Demo/Demo_project/platformio.ini', '[env:esp32dev]\n');
+  write('RootedLib/ci/Nested/platformio.ini', '[env:esp32dev]\n');
+  write('RootedLib/ci/Nested/src/main.cpp', 'void setup() {}\nvoid loop() {}\n');
+  write('Direct.cpp', 'void setup() {}\n');
+
+  const files = engine.scanProjectLibrarySources(projectLib, ['.cpp', '.c']);
+  const relatives = files.map((f) => path.relative(projectLib, f).replace(/\\/g, '/'));
+
+  assert.deepEqual(relatives.sort(), ['Direct.cpp', 'RootedLib/RootedLib.cpp']);
+});
+
+test('generateNinja ignores example and nested generated project sources in project lib', (t) => {
+  const projectDir = createTempDir();
+  t.after(() => fs.rmSync(projectDir, { recursive: true, force: true }));
+
+  const engine = new TurboEngine(projectDir, 'esp32dev', { managedLibDir: path.join(projectDir, 'managed') });
+  engine.pioPackages = path.join(projectDir, '.fake-pio-packages');
+  engine.buildDir = path.join(projectDir, '.pio', 'build', 'esp32dev');
+  fs.mkdirSync(path.join(projectDir, 'src'), { recursive: true });
+  fs.writeFileSync(path.join(projectDir, 'src', 'main.cpp'), '#include "SampleLib.h"\nvoid setup() {}\nvoid loop() {}\n');
+  fs.writeFileSync(path.join(projectDir, 'platformio.ini'), '[env:esp32dev]\nplatform = espressif32\nboard = esp32dev\nframework = arduino\n');
+
+  const libraryDir = path.join(projectDir, 'lib', 'SampleLib');
+  const writeLib = (rel, content = '') => {
+    const file = path.join(libraryDir, rel);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, content, 'utf8');
+  };
+  writeLib('SampleLib.h', '#pragma once\n');
+  writeLib('src/SampleLib.cpp', '#include "SampleLib.h"\nvoid sample() {}\n');
+  writeLib('examples/Basic/Basic.cpp', 'void setup() {}\nvoid loop() {}\n');
+  writeLib('examples/Basic/test1_project/platformio.ini', '[env:esp32dev]\n');
+  writeLib('examples/Basic/test1_project/src/main.cpp', 'void setup() {}\nvoid loop() {}\n');
+
+  fs.mkdirSync(engine.buildDir, { recursive: true });
+  fs.writeFileSync(path.join(engine.buildDir, 'bootloader.bin'), '');
+  fs.writeFileSync(path.join(engine.buildDir, 'partitions.bin'), '');
+  engine.ensureArduinoArchive = () => {
+    const archive = path.join(engine.buildDir, 'libFrameworkArduino.a');
+    fs.writeFileSync(archive, '');
+    return archive;
+  };
+
+  const result = engine.generateNinja({
+    defines: [],
+    cxx_flags: [],
+    cc_flags: [],
+    includes: { build: [], compatlib: [] },
+  });
+  const ninja = fs.readFileSync(result.ninjaFilePath, 'utf8').replace(/\\/g, '/');
+
+  assert.match(ninja, /lib\/SampleLib\/src\/SampleLib\.cpp/);
+  assert.doesNotMatch(ninja, /examples\//i);
+  assert.doesNotMatch(ninja, /test1_project/i);
+});
+
+test('TurboEngine supports pioarduino flat v3 libs and native tool-esptool without tool-ninja', (t) => {
+  const projectDir = createTempDir();
+  const pioHome = createTempDir();
+  const prevPioCoreDir = process.env.PLATFORMIO_CORE_DIR;
+  process.env.PLATFORMIO_CORE_DIR = pioHome;
+  t.after(() => {
+    if (prevPioCoreDir === undefined) delete process.env.PLATFORMIO_CORE_DIR;
+    else process.env.PLATFORMIO_CORE_DIR = prevPioCoreDir;
+    fs.rmSync(projectDir, { recursive: true, force: true });
+    fs.rmSync(pioHome, { recursive: true, force: true });
+  });
+
+  fs.writeFileSync(
+    path.join(projectDir, 'platformio.ini'),
+    '[env:esp32dev]\nplatform = espressif32\nboard = esp32dev\nframework = arduino\n',
+    'utf8'
+  );
+  fs.mkdirSync(path.join(projectDir, 'src'), { recursive: true });
+  fs.writeFileSync(path.join(projectDir, 'src', 'main.cpp'), 'void setup() {}\nvoid loop() {}\n');
+
+  const ext = process.platform === 'win32' ? '.exe' : '';
+  const pkgDir = path.join(pioHome, 'packages');
+  const v3Libs = path.join(pkgDir, 'framework-arduinoespressif32-esp32-libs');
+  fs.mkdirSync(path.join(v3Libs, 'flags'), { recursive: true });
+  fs.writeFileSync(path.join(v3Libs, 'flags', 'ld_flags'), '-Wl,--gc-sections\n');
+  fs.writeFileSync(path.join(v3Libs, 'flags', 'ld_scripts'), '-T memory.ld\n');
+  fs.writeFileSync(path.join(v3Libs, 'flags', 'ld_libs'), '-lc -lm\n');
+
+  const tcBin = path.join(pkgDir, 'toolchain-xtensa-esp-elf', 'bin');
+  fs.mkdirSync(tcBin, { recursive: true });
+  for (const bin of [`xtensa-esp32-elf-g++${ext}`, `xtensa-esp32-elf-gcc${ext}`, `xtensa-esp32-elf-size${ext}`]) {
+    fs.writeFileSync(path.join(tcBin, bin), '');
+  }
+  const esptoolDir = path.join(pkgDir, 'tool-esptool');
+  fs.mkdirSync(esptoolDir, { recursive: true });
+  fs.writeFileSync(path.join(esptoolDir, `esptool${ext}`), '');
+  fs.writeFileSync(path.join(esptoolDir, 'package.json'), JSON.stringify({ version: '5.1.0' }));
+
+  assert.equal(TurboEngine.isSupported(projectDir, 'esp32dev'), true);
+
+  const engine = new TurboEngine(projectDir, 'esp32dev', { managedLibDir: path.join(projectDir, 'managed') });
+  fs.mkdirSync(engine.buildDir, { recursive: true });
+  fs.writeFileSync(path.join(engine.buildDir, 'bootloader.bin'), '');
+  fs.writeFileSync(path.join(engine.buildDir, 'partitions.bin'), '');
+  fs.writeFileSync(path.join(engine.buildDir, 'libFrameworkArduino.a'), '');
+
+  const plan = engine.generateNinja({
+    defines: ['ESP32=ESP32'],
+    cxx_flags: ['-Os'],
+    cc_flags: ['-Os'],
+    includes: {
+      build: [path.join(v3Libs, 'include')],
+      compatlib: [],
+    },
+  });
+  const preLink = fs.readFileSync(path.join(engine.turboDir, 'pre_link.rsp'), 'utf8');
+  const postLink = fs.readFileSync(path.join(engine.turboDir, 'post_link.rsp'), 'utf8');
+  assert.match(preLink, /-Wl,--gc-sections/);
+  assert.match(postLink, /framework-arduinoespressif32-esp32-libs/);
+  assert.equal(plan.compileTasks.length, 1);
+
+  const flashCmd = engine._resolveWriteFlashCommand({ chip: 'esp32', port: 'COM3', baud: 921600, segments: [] });
+  assert.equal(flashCmd?.cmd, path.join(esptoolDir, `esptool${ext}`));
+  assert.ok(flashCmd?.args.includes('write-flash'));
+});
+
+test('TurboEngine._computeIniSignature ignores upload/monitor speed edits and tracks compiler flags', (t) => {
+  const projectDir = createTempDir();
+  t.after(() => fs.rmSync(projectDir, { recursive: true, force: true }));
+
+  const managedDir = path.join(projectDir, 'managed');
+  fs.mkdirSync(path.join(managedDir, 'FastLED', 'src'), { recursive: true });
+  const iniPath = path.join(projectDir, 'platformio.ini');
+  fs.writeFileSync(
+    iniPath,
+    ['[env:esp32dev]', 'platform = espressif32', 'board = esp32dev', 'upload_speed = 921600', 'monitor_speed = 115200'].join('\n'),
+    'utf8'
+  );
+
+  const engine = new TurboEngine(projectDir, 'esp32dev', { managedLibDir: managedDir });
+  const sig1 = engine._computeIniSignature();
+
+  fs.writeFileSync(
+    iniPath,
+    [
+      '[env:esp32dev]',
+      'platform = espressif32',
+      'board = esp32dev',
+      'upload_speed = 460800',
+      'monitor_speed = 9600',
+      'lib_deps =',
+      '    FastLED',
+    ].join('\n'),
+    'utf8'
+  );
+  const sig2 = engine._computeIniSignature();
+  assert.equal(sig1, sig2);
+
+  fs.writeFileSync(
+    iniPath,
+    ['[env:esp32dev]', 'platform = espressif32', 'board = esp32dev', 'build_flags = -DMY_FLAG=1'].join('\n'),
+    'utf8'
+  );
+  const sig3 = engine._computeIniSignature();
+  assert.notEqual(sig1, sig3);
+});
+
+test('TurboEngine trims unused managed/compatlib include paths and adds -pipe', (t) => {
+  const projectDir = createTempDir();
+  const managedDir = createTempDir();
+  t.after(() => {
+    fs.rmSync(projectDir, { recursive: true, force: true });
+    fs.rmSync(managedDir, { recursive: true, force: true });
+  });
+
+  fs.mkdirSync(path.join(projectDir, 'src'), { recursive: true });
+  fs.writeFileSync(path.join(projectDir, 'src', 'main.cpp'), '#include <UsedLib.h>\nvoid setup() {}\nvoid loop() {}\n');
+
+  fs.mkdirSync(path.join(managedDir, 'UsedLib', 'src'), { recursive: true });
+  fs.writeFileSync(path.join(managedDir, 'UsedLib', 'src', 'UsedLib.h'), '#pragma once\n');
+  fs.writeFileSync(path.join(managedDir, 'UsedLib', 'src', 'UsedLib.cpp'), '#include "UsedLib.h"\n');
+
+  fs.mkdirSync(path.join(managedDir, 'UnusedHeavyLib', 'src'), { recursive: true });
+  fs.writeFileSync(path.join(managedDir, 'UnusedHeavyLib', 'src', 'UnusedHeavyLib.h'), '#pragma once\n');
+  fs.writeFileSync(path.join(managedDir, 'UnusedHeavyLib', 'src', 'UnusedHeavyLib.cpp'), '#include "UnusedHeavyLib.h"\n');
+
+  const engine = new TurboEngine(projectDir, 'esp32dev', { managedLibDir: managedDir });
+  engine.pioPackages = path.join(projectDir, '.fake-pio-packages');
+  engine.buildDir = path.join(projectDir, '.pio', 'build', 'esp32dev');
+  fs.mkdirSync(engine.buildDir, { recursive: true });
+  fs.writeFileSync(path.join(engine.buildDir, 'bootloader.bin'), '');
+  fs.writeFileSync(path.join(engine.buildDir, 'partitions.bin'), '');
+  engine.ensureArduinoArchive = () => {
+    const archive = path.join(engine.buildDir, 'libFrameworkArduino.a');
+    fs.writeFileSync(archive, '');
+    return archive;
+  };
+
+  engine.generateNinja({
+    defines: ['ESP32=ESP32'],
+    cxx_flags: ['-Os'],
+    cc_flags: ['-Os'],
+    includes: { build: [], compatlib: [] },
+  });
+
+  const cxxRsp = fs.readFileSync(path.join(engine.turboDir, 'cxx_flags.rsp'), 'utf8');
+  assert.match(cxxRsp, /-pipe/);
+  assert.match(cxxRsp, /UsedLib/);
+  assert.doesNotMatch(cxxRsp, /UnusedHeavyLib/);
+});
+
+test('TurboEngine _parseDepfile and global lib_obj_cache reuse cached library objects safely', (t) => {
+  const projectDir = createTempDir();
+  const cacheDir = createTempDir();
+  t.after(() => {
+    fs.rmSync(projectDir, { recursive: true, force: true });
+    fs.rmSync(cacheDir, { recursive: true, force: true });
+  });
+
+  const engine = new TurboEngine(projectDir, 'esp32dev', { managedLibDir: path.join(projectDir, 'managed') });
+  engine.globalCacheDir = cacheDir;
+  engine.libObjCacheDir = path.join(cacheDir, 'lib_obj_cache');
+
+  const libSrc = path.join(projectDir, 'managed', 'CachedLib', 'CachedLib.cpp');
+  const libHdr = path.join(projectDir, 'managed', 'CachedLib', 'CachedLib.h');
+  const objOut = path.join(engine.turboDir, 'obj', 'CachedLib.cpp.o');
+  fs.mkdirSync(path.dirname(libSrc), { recursive: true });
+  fs.mkdirSync(path.dirname(objOut), { recursive: true });
+  fs.writeFileSync(libHdr, '#define LIB_VER 1\n', 'utf8');
+  fs.writeFileSync(libSrc, '#include "CachedLib.h"\nint fn() { return LIB_VER; }\n', 'utf8');
+  fs.writeFileSync(objOut, 'FAKE_ELF_OBJ', 'utf8');
+  fs.writeFileSync(
+    `${objOut}.d`,
+    `${objOut.replace(/\\/g, '/')}: ${libSrc.replace(/\\/g, '/')} \\\n  ${libHdr.replace(/\\/g, '/')}\n`,
+    'utf8'
+  );
+
+  const parsedDeps = engine._parseDepfile(`${objOut}.d`);
+  assert.equal(parsedDeps?.length, 2);
+
+  engine._saveTasksToGlobalObjCache([
+    { src: libSrc, obj: objOut, flagsHash: 'abc123', cacheable: true },
+  ]);
+
+  const hit = engine._lookupGlobalObjCache(libSrc, 'abc123');
+  assert.ok(hit);
+  assert.equal(fs.readFileSync(hit.objFile, 'utf8'), 'FAKE_ELF_OBJ');
+
+  // Modifying a tracked header invalidates the global cache entry automatically
+  fs.writeFileSync(libHdr, '#define LIB_VER 2 // updated\n', 'utf8');
+  const missAfterHeaderEdit = engine._lookupGlobalObjCache(libSrc, 'abc123');
+  assert.equal(missAfterHeaderEdit, null);
+});
+
+test('ToolchainService.getToolchainStatus skips pyserial subprocess probe when checkPyserial is false', (t) => {
+  const fakeHome = createTempDir();
+  t.after(() => fs.rmSync(fakeHome, { recursive: true, force: true }));
+
+  const pythonExe = path.join(fakeHome, 'python.exe');
+  fs.writeFileSync(pythonExe, '');
+  let probeCalls = 0;
+
+  const status = ToolchainService.getToolchainStatus({
+    platform: 'win32',
+    environment: 'esp32dev',
+    checkPyserial: false,
+    env: { USERPROFILE: fakeHome, HOME: fakeHome, PATH: fakeHome },
+    pyserialProbe: () => {
+      probeCalls += 1;
+      return true;
+    },
+  });
+
+  assert.equal(probeCalls, 0);
+  assert.equal(status.pyserialInstalled, false);
+});

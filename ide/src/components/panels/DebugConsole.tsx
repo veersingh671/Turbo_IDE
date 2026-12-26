@@ -20,6 +20,7 @@ import { useDebugStore } from '../../stores/debugStore';
 import { notificationService } from '../../services/notificationService';
 import { DebugConsoleEntryKind } from '../../types/debug';
 import { useAutoScroll } from '../../hooks/useAutoScroll';
+import { writeClipboardText } from '../../utils/clipboard';
 
 const QUICK_COMMANDS = [
   'help',
@@ -112,9 +113,10 @@ export const DebugConsole: React.FC = () => {
     }
   };
 
-  const handleCopy = () => {
-    navigator.clipboard.writeText(consoleLogs.map((l) => `[${l.timestamp}] ${l.text}`).join('\n'));
-    notificationService.success('Debug console copied to clipboard');
+  const handleCopy = async () => {
+    const ok = await writeClipboardText(consoleLogs.map((l) => `[${l.timestamp}] ${l.text}`).join('\n'));
+    if (ok) notificationService.success('Debug console copied to clipboard');
+    else notificationService.error('Could not copy debug console');
   };
 
   const handleExport = () => {

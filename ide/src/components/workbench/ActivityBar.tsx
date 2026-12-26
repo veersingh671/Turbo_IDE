@@ -43,19 +43,21 @@ export const ActivityBar: React.FC = () => {
     refreshAccount();
   }, [refreshAccount]);
 
+  const iconStroke = 1.95;
+
   const coreItems: ActivityItem[] = [
-    { id: 'explorer', label: 'Explorer (Ctrl+Shift+E)', icon: <Files size={20} strokeWidth={1.7} /> },
-    { id: 'search', label: 'Search (Ctrl+Shift+F)', icon: <Search size={20} strokeWidth={1.7} /> },
-    { id: 'git', label: 'Source Control (Ctrl+Shift+G)', icon: <GitBranch size={20} strokeWidth={1.7} /> },
-    { id: 'debug', label: 'Run and Debug (Ctrl+Shift+D)', icon: <Bug size={20} strokeWidth={1.7} /> },
-    { id: 'extensions', label: 'Extensions (Ctrl+Shift+X)', icon: <Blocks size={20} strokeWidth={1.7} /> },
+    { id: 'explorer', label: 'Explorer (Ctrl+Shift+E)', icon: <Files size={23} strokeWidth={iconStroke} /> },
+    { id: 'search', label: 'Search (Ctrl+Shift+F)', icon: <Search size={23} strokeWidth={iconStroke} /> },
+    { id: 'git', label: 'Source Control (Ctrl+Shift+G)', icon: <GitBranch size={23} strokeWidth={iconStroke} /> },
+    { id: 'debug', label: 'Run and Debug (Ctrl+Shift+D)', icon: <Bug size={23} strokeWidth={iconStroke} /> },
+    { id: 'extensions', label: 'Extensions (Ctrl+Shift+X)', icon: <Blocks size={23} strokeWidth={iconStroke} /> },
   ];
 
   const hardwareItems: ActivityItem[] = [
-    { id: 'boards', label: 'Board Manager', icon: <CircuitBoard size={19} strokeWidth={1.7} /> },
-    { id: 'libraries', label: 'Library Manager', icon: <Library size={19} strokeWidth={1.7} /> },
-    { id: 'devices', label: 'Serial & Peripheral Devices', icon: <RadioTower size={19} strokeWidth={1.7} /> },
-    { id: 'rtos', label: 'FreeRTOS Dual-Core Studio', icon: <Cpu size={19} strokeWidth={1.7} /> },
+    { id: 'boards', label: 'Board Manager', icon: <CircuitBoard size={22} strokeWidth={iconStroke} /> },
+    { id: 'libraries', label: 'Library Manager', icon: <Library size={22} strokeWidth={iconStroke} /> },
+    { id: 'devices', label: 'Serial & Peripheral Devices', icon: <RadioTower size={22} strokeWidth={iconStroke} /> },
+    { id: 'rtos', label: 'FreeRTOS Dual-Core Studio', icon: <Cpu size={22} strokeWidth={iconStroke} /> },
   ];
 
   const renderActivityButton = (item: ActivityItem, extraClass = '') => {
@@ -121,14 +123,14 @@ export const ActivityBar: React.FC = () => {
               src={account.avatarUrl}
               alt={account.login}
               style={{
-                width: '22px',
-                height: '22px',
+                width: '26px',
+                height: '26px',
                 borderRadius: '50%',
-                border: '1px solid var(--border-primary)',
+                border: '1.5px solid var(--border-primary)',
               }}
             />
           ) : (
-            <UserCircle2 size={20} strokeWidth={1.7} />
+            <UserCircle2 size={23} strokeWidth={iconStroke} />
           )}
         </button>
 
@@ -139,7 +141,7 @@ export const ActivityBar: React.FC = () => {
           aria-label="Settings"
           className="activity-item activity-settings"
         >
-          <Settings size={20} strokeWidth={1.7} />
+          <Settings size={23} strokeWidth={iconStroke} />
         </button>
       </div>
     </nav>

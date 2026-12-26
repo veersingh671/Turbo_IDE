@@ -1,6 +1,13 @@
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, clipboard } = require('electron');
 
 contextBridge.exposeInMainWorld('ideBackend', {
+  clipboard: {
+    writeText: (text) => {
+      clipboard.writeText(String(text ?? ''));
+      return true;
+    },
+    readText: () => clipboard.readText(),
+  },
   openProject: () => ipcRenderer.invoke('project:open'),
   openFile: () => ipcRenderer.invoke('project:openFile'),
   createProject: (params) => ipcRenderer.invoke('project:create', params),

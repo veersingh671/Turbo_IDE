@@ -42,6 +42,7 @@ import {
   RTOSDelayType,
 } from '../../types/rtos';
 import { notificationService } from '../../services/notificationService';
+import { writeClipboardText } from '../../utils/clipboard';
 
 export const RTOSStudio: React.FC = () => {
   const {
@@ -106,10 +107,11 @@ export const RTOSStudio: React.FC = () => {
     else if (codeType === 'header') code = generateHeaderCode();
     else code = generateSimpleEasyRtosCode();
 
-    navigator.clipboard.writeText(code);
-    notificationService.success(
-      `Copied ${codeType === 'cpp' ? 'rtos_scheduler.cpp' : codeType === 'header' ? 'rtos_scheduler.h' : 'easy_rtos.ino'} to clipboard!`
-    );
+    const filename = codeType === 'cpp' ? 'rtos_scheduler.cpp' : codeType === 'header' ? 'rtos_scheduler.h' : 'easy_rtos.ino';
+    void writeClipboardText(code).then((ok) => {
+      if (ok) notificationService.success(`Copied ${filename} to clipboard!`);
+      else notificationService.error(`Could not copy ${filename}`);
+    });
   };
 
   const handleInjectProject = async () => {

@@ -26,6 +26,7 @@ import { Button } from '../common/Button';
 import { notificationService } from '../../services/notificationService';
 import { SidebarViewHeader } from '../common/SidebarViewHeader';
 import { resolveLibraryHeader } from '../../constants/esp32Tools';
+import { writeClipboardText } from '../../utils/clipboard';
 
 interface LibraryExample {
   name: string;
@@ -49,6 +50,14 @@ function getTopic(lib: LibraryItem): Exclude<TopicFilter, 'all'> {
     return 'sensors';
   }
   return 'core';
+}
+
+function hasLibraryFiles(lib: LibraryItem): boolean {
+  return lib.hasInstalledFiles !== false;
+}
+
+function isLibraryInstalled(lib: LibraryItem): boolean {
+  return Boolean(lib.isInstalled && hasLibraryFiles(lib));
 }
 
 function getSourceLabel(lib: LibraryItem): string {
@@ -189,7 +198,7 @@ export const LibraryManager: React.FC = () => {
   const counts = useMemo(
     () => ({
       all: libraries.length,
-      installed: libraries.filter((l) => l.isInstalled).length,
+      installed: libraries.filter((l) => isLibraryInstalled(l)).length,
       online: onlineLibraries.length,
       zip: libraries.filter((l) => l.installSource === 'local_zip').length,
       builtin: libraries.filter((l) => l.installSource === 'builtin').length,
@@ -225,7 +234,7 @@ export const LibraryManager: React.FC = () => {
       if (sourceFilter === 'online') {
         if (registryProvider !== 'all' && lib.registrySource !== registryProvider) return false;
       } else if (sourceFilter === 'installed') {
-        if (!lib.isInstalled) return false;
+        if (!isLibraryInstalled(lib)) return false;
       } else if (sourceFilter === 'zip') {
         if (lib.installSource !== 'local_zip') return false;
       } else if (sourceFilter === 'builtin') {
@@ -269,15 +278,17 @@ export const LibraryManager: React.FC = () => {
     }
 
     return [...list].sort((a, b) => {
-      if (sortMode === 'installed' && a.isInstalled !== b.isInstalled) {
-        return a.isInstalled ? -1 : 1;
+      const aInstalled = isLibraryInstalled(a);
+      const bInstalled = isLibraryInstalled(b);
+      if (sortMode === 'installed' && aInstalled !== bInstalled) {
+        return aInstalled ? -1 : 1;
       }
       return a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
     });
   }, [libraries, onlineLibraries, searchQuery, sourceFilter, registryProvider, topicFilter, sortMode]);
 
-  const installedItems = useMemo(() => filtered.filter((l) => l.isInstalled), [filtered]);
-  const catalogItems = useMemo(() => filtered.filter((l) => !l.isInstalled), [filtered]);
+  const installedItems = useMemo(() => filtered.filter((l) => isLibraryInstalled(l)), [filtered]);
+  const catalogItems = useMemo(() => filtered.filter((l) => !isLibraryInstalled(l)), [filtered]);
 
   const handleInstallZip = async () => {
     setIsInstallingZip(true);
@@ -353,11 +364,7 @@ export const LibraryManager: React.FC = () => {
     const header = resolveLibraryHeader(lib);
     const includeLine = `#include <${header}>`;
 
-    try {
-      void navigator.clipboard?.writeText(includeLine);
-    } catch {
-      // Ignore clipboard failure in headless environments
-    }
+    void writeClipboardText(includeLine);
 
     const activeFile = openFiles.find((f) => f.path === activeFilePath);
     if (activeFile && /\.(cpp|c|ino|h|hpp)$/i.test(activeFile.path)) {
@@ -414,7 +421,8 @@ export const LibraryManager: React.FC = () => {
   const renderLibraryCard = (lib: LibraryItem) => {
     const versionsList = lib.versions && lib.versions.length > 0 ? lib.versions : [lib.version];
     const activeVersion = lib.selectedVersion || lib.installedVersion || lib.version;
-    const isInstalled = lib.isInstalled;
+    const isConfiguredOnly = Boolean(lib.isInstalled && !hasLibraryFiles(lib));
+    const isInstalled = isLibraryInstalled(lib);
     const isVersionMatch = isInstalled && (!lib.installedVersion || lib.installedVersion === activeVersion);
     const isBuiltin = lib.installSource === 'builtin';
 
@@ -456,6 +464,14 @@ export const LibraryManager: React.FC = () => {
             </div>
           </div>
 
+          {isConfiguredOnly && !isBuiltin && (
+            <span
+              className="lib-badge"
+              title="Listed in platformio.ini but library files are not installed yet"
+            >
+              Configured
+            </span>
+          )}
           {isInstalled && isVersionMatch && (
             <span className="lib-badge is-installed">
               <Check size={10} /> Installed
@@ -565,7 +581,7 @@ export const LibraryManager: React.FC = () => {
                   </Button>
                 ) : null}
 
-                {isInstalled && (
+                {(isInstalled || isConfiguredOnly) && (
                   <Button
                     size="sm"
                     variant="ghost"

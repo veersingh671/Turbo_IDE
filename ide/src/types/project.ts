@@ -63,4 +63,6 @@ export interface LibraryItem {
   headers?: string[];
   keywords?: string[];
   installedPath?: string;
+  hasInstalledFiles?: boolean;
+  isConfigured?: boolean;
 }

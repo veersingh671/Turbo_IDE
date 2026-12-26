@@ -4,6 +4,7 @@ import { Trash2, Copy, Download, Search, ChevronsDown } from 'lucide-react';
 import { IconButton } from '../common/IconButton';
 import { notificationService } from '../../services/notificationService';
 import { useAutoScroll } from '../../hooks/useAutoScroll';
+import { writeClipboardText } from '../../utils/clipboard';
 
 export const OutputPanel: React.FC = () => {
   const outputLogs = usePanelStore((s) => s.outputLogs);
@@ -21,9 +22,10 @@ export const OutputPanel: React.FC = () => {
     deps: [outputLogs, filterQuery],
   });
 
-  const handleCopy = () => {
-    navigator.clipboard.writeText(outputLogs.join('\n'));
-    notificationService.success('Logs copied to clipboard');
+  const handleCopy = async () => {
+    const ok = await writeClipboardText(outputLogs.join('\n'));
+    if (ok) notificationService.success('Logs copied to clipboard');
+    else notificationService.error('Could not copy logs');
   };
 
   const handleExport = () => {
@@ -108,6 +110,8 @@ export const OutputPanel: React.FC = () => {
           color: 'var(--text-primary)',
           whiteSpace: 'pre-wrap',
           wordBreak: 'break-all',
+          userSelect: 'text',
+          cursor: 'text',
         }}
       >
         {filteredLogs.map((log, idx) => (

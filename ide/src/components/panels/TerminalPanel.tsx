@@ -23,6 +23,7 @@ import { usePanelStore } from '../../stores/panelStore';
 import { notificationService } from '../../services/notificationService';
 import { getThemeDefinition } from '../../themes/themeRegistry';
 import { getCodeFontDefinition } from '../../themes/fontRegistry';
+import { readClipboardText, writeClipboardText } from '../../utils/clipboard';
 
 export type ShellType = 'powershell' | 'pwsh' | 'cmd' | 'bash' | 'wsl';
 
@@ -184,22 +185,28 @@ export const TerminalPanel: React.FC = () => {
         if (event.type !== 'keydown') return true;
         const lower = event.key.toLowerCase();
 
-        // Ctrl+Shift+C or Ctrl+C with active selection -> Copy
-        if ((event.ctrlKey && event.shiftKey && lower === 'c') || (event.ctrlKey && lower === 'c' && term.hasSelection())) {
+        // Ctrl+Shift+C, Ctrl+C (with selection), or Ctrl+Insert -> Copy
+        const copyChord =
+          (event.ctrlKey && event.shiftKey && lower === 'c') ||
+          ((event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey && lower === 'c' && term.hasSelection()) ||
+          (event.ctrlKey && !event.shiftKey && !event.altKey && lower === 'insert' && term.hasSelection());
+        if (copyChord) {
+          event.preventDefault();
+          event.stopPropagation();
           const sel = term.getSelection();
-          if (sel) {
-            void navigator.clipboard.writeText(sel);
-            return false;
-          }
+          if (sel) void writeClipboardText(sel);
+          return false;
         }
-        // Ctrl+Shift+V or Ctrl+V -> Paste
-        if ((event.ctrlKey && event.shiftKey && lower === 'v') || (event.ctrlKey && lower === 'v')) {
-          navigator.clipboard
-            .readText()
-            .then((clipText) => {
-              if (clipText) sendInput(sessionId, clipText);
-            })
-            .catch(() => {});
+        // Ctrl+Shift+V, Ctrl+V, or Shift+Insert -> Paste
+        const pasteChord =
+          ((event.ctrlKey || event.metaKey) && !event.altKey && lower === 'v') ||
+          (event.shiftKey && lower === 'insert');
+        if (pasteChord) {
+          event.preventDefault();
+          event.stopPropagation();
+          void readClipboardText().then((clipText) => {
+            if (clipText) sendInput(sessionId, clipText);
+          });
           return false;
         }
         // Ctrl+= / Ctrl+- / Ctrl+0 -> Terminal font zoom
@@ -476,26 +483,27 @@ export const TerminalPanel: React.FC = () => {
     sessionObj.term.focus();
   };
 
-  const handleCopySelection = () => {
+  const handleCopySelection = async () => {
     const sessionObj = terminalsRef.current.get(activeSessionId);
     const sel = sessionObj?.term.getSelection();
-    if (sel) {
-      void navigator.clipboard.writeText(sel);
+    if (!sel) {
+      notificationService.info('Select terminal text to copy');
+      return;
+    }
+    const ok = await writeClipboardText(sel);
+    if (ok) {
       sessionObj?.term.clearSelection();
       notificationService.info('Copied selection');
+    } else {
+      notificationService.error('Could not copy selection');
     }
   };
 
   const handlePasteClipboard = async () => {
-    try {
-      const text = await navigator.clipboard.readText();
-      if (text) {
-        sendInput(activeSessionId, text);
-        terminalsRef.current.get(activeSessionId)?.term.focus();
-      }
-    } catch {
-      notificationService.error('Clipboard access unavailable');
-    }
+    const text = await readClipboardText();
+    if (!text) return;
+    sendInput(activeSessionId, text);
+    terminalsRef.current.get(activeSessionId)?.term.focus();
   };
 
   const handleOpenExternalWindowsTerminal = async () => {
@@ -742,7 +750,7 @@ export const TerminalPanel: React.FC = () => {
             )}
           </div>
 
-          <button type="button" onClick={handleCopySelection} title="Copy Selection (Ctrl+Shift+C)" className="wt-icon-btn">
+          <button type="button" onClick={() => void handleCopySelection()} title="Copy Selection (Ctrl+C / Ctrl+Shift+C)" className="wt-icon-btn">
             <Copy size={12.5} />
           </button>
           <button type="button" onClick={() => void handlePasteClipboard()} title="Paste (Ctrl+V)" className="wt-icon-btn">
@@ -782,9 +790,14 @@ export const TerminalPanel: React.FC = () => {
           const sessionObj = terminalsRef.current.get(activeSessionId);
           const sel = sessionObj?.term.getSelection();
           if (sel) {
-            void navigator.clipboard.writeText(sel);
-            sessionObj?.term.clearSelection();
-            notificationService.info('Copied selection');
+            void writeClipboardText(sel).then((ok) => {
+              if (ok) {
+                sessionObj?.term.clearSelection();
+                notificationService.info('Copied selection');
+              } else {
+                notificationService.error('Could not copy selection');
+              }
+            });
           } else {
             void handlePasteClipboard();
           }

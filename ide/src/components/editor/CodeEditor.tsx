@@ -18,6 +18,7 @@ import {
 import { useProjectStore } from '../../stores/projectStore';
 import { getThemeDefinition } from '../../themes/themeRegistry';
 import { getCodeFontDefinition } from '../../themes/fontRegistry';
+import { readClipboardText } from '../../utils/clipboard';
 
 const getMonacoTheme = (theme: string) => `turbo-theme-${getThemeDefinition(theme).id}`;
 
@@ -295,13 +296,13 @@ export const CodeEditor: React.FC = () => {
           editor.trigger('menu', 'editor.action.clipboardCopyAction', null);
           break;
         case 'paste':
-          navigator.clipboard?.readText().then((text) => {
+          void readClipboardText().then((text) => {
             if (!text) return;
             const selection = editor.getSelection();
             if (selection) {
               editor.executeEdits('menu-paste', [{ range: selection, text, forceMoveMarkers: true }]);
             }
-          }).catch(() => {});
+          });
           break;
         case 'format': {
           const fmtAction = editor.getAction('editor.action.formatDocument');
