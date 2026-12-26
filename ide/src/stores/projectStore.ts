@@ -1075,13 +1075,15 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
       get().onlineLibraries.find((l) => l.id === id);
     const targetVersion = version || lib?.selectedVersion || lib?.version || '1.0.0';
     const resolvedDownloadUrl =
-      (targetVersion && lib?.versionUrls?.[targetVersion]) || lib?.downloadUrl;
+      (targetVersion && lib?.versionUrls?.[targetVersion]) ||
+      (!lib?.version || targetVersion === lib.version ? lib?.downloadUrl : undefined);
 
     if (ide && ide.library && ide.library.install) {
       const res = await ide.library.install({
         libId: id,
         name: lib?.name,
         packageSpec: lib?.packageSpec || lib?.name || id,
+        itemVersion: lib?.version,
         version: targetVersion,
         downloadUrl: resolvedDownloadUrl,
         versionUrls: lib?.versionUrls,
@@ -1091,11 +1093,18 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
 
       if (res && res.success) {
         set((state) => ({
-          onlineLibraries: state.onlineLibraries.map((l) =>
-            l.id === id
+          onlineLibraries: state.onlineLibraries.map((l) => {
+            const sameLibrary =
+              l.id === id ||
+              (lib &&
+                (l.name.toLowerCase() === lib.name.toLowerCase() ||
+                  (Boolean(lib.packageSpec) &&
+                    Boolean(l.packageSpec) &&
+                    l.packageSpec!.toLowerCase() === lib.packageSpec!.toLowerCase())));
+            return sameLibrary
               ? { ...l, isInstalled: true, installedVersion: targetVersion, installedPath: res.installedPath }
-              : l
-          ),
+              : l;
+          }),
         }));
         await get().loadLibraries();
         await get().loadFileTree();

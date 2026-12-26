@@ -1885,7 +1885,7 @@ ipcMain.handle('library:searchOnline', async (event, { query, source, limit, for
   }
 });
 
-ipcMain.handle('library:install', async (event, { libId, name, packageSpec, version, downloadUrl, versionUrls, registrySource, installedPath } = {}) => {
+ipcMain.handle('library:install', async (event, { libId, name, packageSpec, itemVersion, version, downloadUrl, versionUrls, registrySource, installedPath } = {}) => {
   try {
     const res = await LibraryService.installOnline({
       projectDir: hasActiveWorkspace ? currentWorkspacePath : '',
@@ -1893,6 +1893,7 @@ ipcMain.handle('library:install', async (event, { libId, name, packageSpec, vers
       libId,
       name,
       packageSpec,
+      itemVersion,
       version,
       downloadUrl,
       versionUrls,

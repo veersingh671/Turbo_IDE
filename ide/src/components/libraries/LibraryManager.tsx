@@ -284,7 +284,7 @@ export const LibraryManager: React.FC = () => {
     try {
       const res = await installZipLibrary();
       if (res && res.success) {
-        notificationService.success(`Installed library "${res.name}" v${res.version} into lib/!`);
+        notificationService.success(`Installed library "${res.name}" v${res.version}!`);
       } else if (res && !res.canceled) {
         notificationService.error(res.error || 'Failed to install ZIP library');
       }
@@ -396,12 +396,14 @@ export const LibraryManager: React.FC = () => {
       if (res.success) {
         setExamplesByLibrary((current) => ({ ...current, [lib.id]: res.examples || [] }));
       } else {
+        setExpandedExamplesId((current) => (current === lib.id ? null : current));
         notificationService.error(res.error || `Unable to load examples for ${lib.name}`);
       }
     } catch (err: any) {
+      setExpandedExamplesId((current) => (current === lib.id ? null : current));
       notificationService.error(err.message || `Unable to load examples for ${lib.name}`);
     } finally {
-      setLoadingExamplesId(null);
+      setLoadingExamplesId((current) => (current === lib.id ? null : current));
     }
   };
 
