@@ -2,8 +2,8 @@
 
 const path = require('path');
 const fs = require('fs');
-const os = require('os');
 const { spawn } = require('child_process');
+const AppPaths = require('../ide/electron/appPaths.cjs');
 const InoConverter = require('../ide/electron/inoConverter.cjs');
 const TurboEngine = require('../ide/electron/turboEngine.cjs');
 const LibraryService = require('../ide/electron/libraryService.cjs');
@@ -105,19 +105,35 @@ async function resolveTargetPort(explicitPort) {
   return usbPort?.port || ports[0]?.port || '';
 }
 
+function resolvePioHomeDir() {
+  const env = process.env;
+  if (env.PLATFORMIO_CORE_DIR && String(env.PLATFORMIO_CORE_DIR).trim()) {
+    return path.resolve(String(env.PLATFORMIO_CORE_DIR).trim());
+  }
+  return AppPaths.resolveTurboPaths({ env }).toolchainHome;
+}
+
 function resolvePioBinary() {
   const ext = process.platform === 'win32' ? '.exe' : '';
-  const candidate = path.join(os.homedir(), '.platformio', 'penv', 'Scripts', `pio${ext}`);
-  if (fs.existsSync(candidate)) return candidate;
+  const pioHome = resolvePioHomeDir();
+  const candidates =
+    process.platform === 'win32'
+      ? [path.join(pioHome, 'penv', 'Scripts', `pio${ext}`)]
+      : [path.join(pioHome, 'penv', 'bin', 'pio')];
+  for (const candidate of candidates) {
+    if (fs.existsSync(candidate)) return candidate;
+  }
   return `pio${ext}`;
 }
 
 function runPioCommand(pioArgs, cwd) {
   return new Promise((resolve, reject) => {
+    const pioHome = resolvePioHomeDir();
     const child = spawn(resolvePioBinary(), pioArgs, {
       cwd,
       stdio: 'inherit',
       windowsHide: false,
+      env: { ...process.env, PLATFORMIO_CORE_DIR: pioHome },
     });
     child.on('error', reject);
     child.on('close', (code) => {

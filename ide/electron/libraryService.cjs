@@ -4,29 +4,22 @@ const path = require('path');
 const https = require('https');
 const zlib = require('zlib');
 const { execSync, execFileSync } = require('child_process');
+const AppPaths = require('./appPaths.cjs');
 
 class LibraryService {
-  static resolveManagedLibDir({ exePath, isPackaged, workspaceRoot, userProfile } = {}) {
-    if (isPackaged && exePath) {
-      const exeLibDir = path.join(path.dirname(exePath), 'libraries');
-      try {
-        fs.mkdirSync(exeLibDir, { recursive: true });
-        const probe = path.join(exeLibDir, `.turbo-write-probe-${process.pid}`);
-        fs.writeFileSync(probe, '');
-        fs.unlinkSync(probe);
-        return exeLibDir;
-      } catch {
-        // Fall back to user-writable workspace libraries folder when install dir is read-only
-      }
-    }
-
-    const baseUser = userProfile || process.env.USERPROFILE || os.homedir() || '';
-    const wsRoot = workspaceRoot || path.join(baseUser, 'Turbo IDE Workspace');
-    const wsLibDir = path.join(wsRoot, 'libraries');
+  static resolveManagedLibDir({ managedLibDir, dataRoot, workspaceRoot } = {}) {
+    const fallbackPaths = workspaceRoot || dataRoot ? null : AppPaths.resolveTurboPaths({ env: process.env });
+    const targetDir =
+      managedLibDir ||
+      (dataRoot
+        ? path.join(dataRoot, 'libraries')
+        : workspaceRoot
+          ? path.join(workspaceRoot, 'libraries')
+          : fallbackPaths.librariesDir);
     try {
-      fs.mkdirSync(wsLibDir, { recursive: true });
+      fs.mkdirSync(targetDir, { recursive: true });
     } catch {}
-    return wsLibDir;
+    return targetDir;
   }
 
   static _scanLocalLibraryDir(dirPath, { idPrefix = 'local_', installSource = 'local_zip', label = 'lib' } = {}) {
@@ -310,97 +303,6 @@ class LibraryService {
     for (const lib of list) {
       lib.installSources = lib.installSource ? [lib.installSource] : [];
     }
-    const homeDir = process.env.USERPROFILE || require('os').homedir();
-    const now = Date.now();
-    if (!this._arduinoScanCache || now - this._arduinoScanCache.timestamp > 30000) {
-      const arduinoLibraryRoots = [
-        { root: path.join(homeDir, 'OneDrive', 'Documents', 'Arduino', 'libraries'), source: 'Documents/Arduino/libraries', maxDepth: 2 },
-        { root: path.join(homeDir, 'Documents', 'Arduino', 'libraries'), source: 'Documents/Arduino/libraries', maxDepth: 2 },
-        { root: path.join(homeDir, 'AppData', 'Local', 'Arduino15', 'libraries'), source: 'Arduino15', maxDepth: 2 },
-        { root: path.join(homeDir, 'AppData', 'Local', 'Arduino15', 'packages'), source: 'Arduino15', maxDepth: 5 },
-      ];
-      const skipDirs = new Set([
-        'tools', '.git', 'node_modules', 'examples', 'src', 'extras', 'docs',
-        'cores', 'variants', 'bootloaders', 'sdk', 'bin', 'lib', 'include',
-      ]);
-      const scanned = [];
-
-      const scanArduinoLibraryRoot = (root, sourceName, maxDepth) => {
-        if (!fs.existsSync(root)) return;
-        const stack = [{ dir: root, depth: 0 }];
-        let visited = 0;
-        while (stack.length > 0 && visited < 1500) {
-          const { dir: current, depth } = stack.pop();
-          visited += 1;
-          let entries = [];
-          try {
-            entries = fs.readdirSync(current, { withFileTypes: true });
-          } catch {
-            continue;
-          }
-          for (const entry of entries) {
-            if (!entry.isDirectory()) continue;
-            const lowerName = entry.name.toLowerCase();
-            if (skipDirs.has(lowerName) || lowerName.startsWith('.')) continue;
-            const folderPath = path.join(current, entry.name);
-            const propsFile = path.join(folderPath, 'library.properties');
-            if (fs.existsSync(propsFile)) {
-              try {
-                const props = fs.readFileSync(propsFile, 'utf8');
-                const getProp = (key) => props.match(new RegExp(`^${key}=(.*)$`, 'm'))?.[1]?.trim();
-                const name = getProp('name') || entry.name;
-                const version = getProp('version') || '1.0.0';
-                const author = getProp('author') || getProp('maintainer') || 'Arduino';
-                const desc = getProp('sentence') || getProp('paragraph') || `Installed through the Arduino IDE (${sourceName}).`;
-                scanned.push({
-                  id: 'arduino_' + name.toLowerCase().replace(/[^a-z0-9_]/g, '_'),
-                  packageSpec: entry.name,
-                  name,
-                  author,
-                  description: desc,
-                  version,
-                  versions: [version],
-                  isInstalled: true,
-                  installedVersion: version,
-                  installSource: 'arduino',
-                  installedPath: folderPath,
-                });
-              } catch {}
-            } else if (depth < maxDepth) {
-              stack.push({ dir: folderPath, depth: depth + 1 });
-            }
-          }
-        }
-      };
-
-      for (const item of arduinoLibraryRoots) {
-        scanArduinoLibraryRoot(item.root, item.source, item.maxDepth);
-      }
-      this._arduinoScanCache = { timestamp: now, libraries: scanned };
-    }
-
-    const arduinoLibraries = this._arduinoScanCache.libraries.map((lib) => ({
-      ...lib,
-      versions: [...lib.versions],
-    }));
-
-    for (const local of arduinoLibraries) {
-      const existing = list.find((l) =>
-        l.name.toLowerCase() === local.name.toLowerCase() ||
-        l.packageSpec?.toLowerCase() === local.packageSpec.toLowerCase()
-      );
-      if (existing) {
-        existing.isInstalled = true;
-        existing.installedVersion = local.version;
-        existing.installSource = 'arduino';
-        existing.installSources = [...new Set([...(existing.installSources || []), 'arduino'])];
-        existing.installedPath = local.installedPath;
-        if (!existing.versions.includes(local.version)) existing.versions.unshift(local.version);
-      } else {
-        list.push(local);
-      }
-    }
-
     const installedDeps = new Map(); // name/spec -> version
     const localLibraries = [];
 
@@ -606,33 +508,6 @@ class LibraryService {
         }
       }
     }
-
-    const homeDir = process.env.USERPROFILE || require('os').homedir();
-    const arduinoLibraryRoots = [
-      path.join(homeDir, 'OneDrive', 'Documents', 'Arduino', 'libraries'),
-      path.join(homeDir, 'Documents', 'Arduino', 'libraries'),
-      path.join(homeDir, 'AppData', 'Local', 'Arduino15', 'libraries'),
-    ];
-    arduinoLibraryRoots.forEach(addDirectLibraries);
-
-    const packageRoot = path.join(homeDir, 'AppData', 'Local', 'Arduino15', 'packages');
-    const scanPackageLibraries = (dir, depth = 0) => {
-      if (depth > 8 || !fs.existsSync(dir)) return;
-      let entries;
-      try {
-        entries = fs.readdirSync(dir, { withFileTypes: true });
-      } catch {
-        return;
-      }
-      for (const entry of entries) {
-        if (!entry.isDirectory()) continue;
-        const child = path.join(dir, entry.name);
-        const propsPath = path.join(child, 'library.properties');
-        if (fs.existsSync(propsPath) || aliases.has(normalize(entry.name))) libraryDirs.add(child);
-        else scanPackageLibraries(child, depth + 1);
-      }
-    };
-    scanPackageLibraries(packageRoot);
 
     const matches = [];
     for (const libraryDir of libraryDirs) {
@@ -896,14 +771,10 @@ class LibraryService {
       fs.writeFileSync(iniPath, newLines.join('\n'), 'utf8');
     }
 
-    // 2. Collect all writable library roots (IDE managed folder, project lib/, .pio/libdeps, user Arduino folders)
-    const homeDir = process.env.USERPROFILE || os.homedir();
+    // 2. Collect all writable library roots (Turbo IDE managed folder, project lib/, .pio/libdeps)
     const safeLibraryRoots = [
       managedLibDir,
       hasValidProject ? path.join(projectDir, 'lib') : '',
-      path.join(homeDir, 'Documents', 'Arduino', 'libraries'),
-      path.join(homeDir, 'OneDrive', 'Documents', 'Arduino', 'libraries'),
-      path.join(homeDir, 'AppData', 'Local', 'Arduino15', 'libraries'),
     ].filter(Boolean);
 
     if (hasValidProject) {
@@ -933,13 +804,11 @@ class LibraryService {
       }
     }
 
-    // 3. Remove matching directories across all managed & project library roots
+    // 3. Remove matching directories across Turbo IDE managed & project library roots
     const scanRoots = [
       managedLibDir,
       hasValidProject ? path.join(projectDir, 'lib') : '',
       ...(hasValidProject ? safeLibraryRoots.filter((r) => r.includes(`${path.sep}.pio${path.sep}libdeps`)) : []),
-      path.join(homeDir, 'Documents', 'Arduino', 'libraries'),
-      path.join(homeDir, 'OneDrive', 'Documents', 'Arduino', 'libraries'),
     ].filter(Boolean);
 
     for (const rootDir of scanRoots) {
@@ -981,8 +850,6 @@ class LibraryService {
         }
       }
     }
-
-    this._arduinoScanCache = null;
 
     return { success: true, libId, removedFromIni, removedFolders };
   }
@@ -1738,8 +1605,6 @@ class LibraryService {
         }
       }
     }
-
-    this._arduinoScanCache = null;
 
     return {
       ...iniResult,

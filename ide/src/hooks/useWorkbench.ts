@@ -82,6 +82,16 @@ export const useWorkbench = () => {
         e.preventDefault();
         app.setActiveView('explorer');
         app.setSidebarVisible(true);
+      } else if (commandKey && !e.shiftKey && !e.altKey && key === 'f') {
+        if (
+          !e.defaultPrevented &&
+          !isPlainInput &&
+          editor.activeFilePath &&
+          !editor.activeFilePath.startsWith('virtual://')
+        ) {
+          e.preventDefault();
+          window.dispatchEvent(new CustomEvent('editor:action', { detail: { action: 'find' } }));
+        }
       } else if (commandKey && e.shiftKey && key === 'f') {
         e.preventDefault();
         app.setActiveView('search');

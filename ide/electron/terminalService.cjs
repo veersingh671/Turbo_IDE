@@ -8,6 +8,7 @@ const { spawn, exec, execSync } = require('child_process');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
+const ToolchainService = require('./toolchainService.cjs');
 
 // Optional native pseudo-terminal support (ConPTY)
 let pty = null;
@@ -123,8 +124,9 @@ function buildEnvironment(cwd) {
   const sep = isWindows ? ';' : ':';
 
   const home = os.homedir();
-  const pioScripts = path.join(home, '.platformio', 'penv', 'Scripts');
-  const pioPackages = path.join(home, '.platformio', 'packages');
+  const pioHome = ToolchainService.getPioHomeDir();
+  const pioScripts = path.join(pioHome, 'penv', 'Scripts');
+  const pioPackages = path.join(pioHome, 'packages');
   const esptoolDir = path.join(pioPackages, 'tool-esptoolpy');
   const ninjaDir = path.join(pioPackages, 'tool-ninja');
   const binDir = path.join(cwd || process.cwd(), 'bin');
@@ -212,6 +214,10 @@ function buildEnvironment(cwd) {
   sanitizedEnv.COLORTERM = 'truecolor';
   sanitizedEnv.FORCE_COLOR = '1';
   sanitizedEnv.PYTHONUNBUFFERED = '1';
+  sanitizedEnv.PLATFORMIO_CORE_DIR = pioHome;
+  if (process.env.TURBO_IDE_DATA_DIR) {
+    sanitizedEnv.TURBO_IDE_DATA_DIR = process.env.TURBO_IDE_DATA_DIR;
+  }
   return sanitizedEnv;
 }
 
@@ -412,15 +418,17 @@ function initTerminalService(ipcMain, getMainWindow, getWorkspacePath) {
       }
     };
 
+    let session = null;
     const sendExit = (code) => {
+      if (!session || sessions.get(id) !== session) return;
+      sessions.delete(id);
       const win = getMainWindow();
       if (win && !win.isDestroyed()) {
         win.webContents.send(`terminal:exit:${id}`, code);
       }
-      sessions.delete(id);
     };
 
-    const session = new TerminalSession(id, shellType, resolvedCwd, sendData, sendExit, { cols, rows });
+    session = new TerminalSession(id, shellType, resolvedCwd, sendData, sendExit, { cols, rows });
     sessions.set(id, session);
 
     return {

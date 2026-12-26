@@ -130,7 +130,7 @@ test('TurboEngine isolates cache by framework version, resolves v3 toolchain, an
 
   fs.mkdirSync(path.join(projectDir, 'src'), { recursive: true });
   fs.mkdirSync(path.join(projectDir, 'include'), { recursive: true });
-  const sdkInc = path.join(engine.userProfile, '.platformio', 'packages', 'framework-arduinoespressif32-libs', 'esp32', 'dio_qspi', 'include');
+  const sdkInc = path.join(engine.pioHome, 'packages', 'framework-arduinoespressif32-libs', 'esp32', 'dio_qspi', 'include');
   const foreignSrc = path.join('D:', 'other_project', 'src');
   const normalized = engine._normalizeMetadataForProject({
     defines: ['ESP32=ESP32'],
@@ -282,7 +282,7 @@ test('ToolchainService reports missing vs ready PlatformIO, pyserial, and compil
   assert.equal(missingStatus.compilerInstalled, false);
   assert.equal(missingStatus.targetPlatform, 'espressif32');
 
-  const pioHome = path.join(fakeHome, '.platformio');
+  const pioHome = path.join(fakeHome, 'AppData', 'Local', 'Turbo IDE', 'toolchain');
   const pioExe = path.join(pioHome, 'penv', 'Scripts', 'pio.exe');
   const pyExe = path.join(pioHome, 'penv', 'Scripts', 'python.exe');
   const pyserialInit = path.join(pioHome, 'penv', 'Lib', 'site-packages', 'serial', '__init__.py');
@@ -540,29 +540,32 @@ test('LibraryService.getLibraries preserves previous versions for locally instal
   );
 });
 
-test('LibraryService.resolveManagedLibDir creates libraries folder beside packaged exe or falls back to workspace root', (t) => {
+test('LibraryService.resolveManagedLibDir uses only the dedicated Turbo IDE data root', (t) => {
   const fakeExeDir = createTempDir();
+  const fakeDataRoot = createTempDir();
   const fakeWorkspaceRoot = createTempDir();
   t.after(() => {
     fs.rmSync(fakeExeDir, { recursive: true, force: true });
+    fs.rmSync(fakeDataRoot, { recursive: true, force: true });
     fs.rmSync(fakeWorkspaceRoot, { recursive: true, force: true });
   });
 
   const packagedDir = LibraryService.resolveManagedLibDir({
     exePath: path.join(fakeExeDir, 'Turbo IDE.exe'),
     isPackaged: true,
+    dataRoot: fakeDataRoot,
     workspaceRoot: fakeWorkspaceRoot,
   });
-  assert.equal(packagedDir, path.join(fakeExeDir, 'libraries'));
+  assert.equal(packagedDir, path.join(fakeDataRoot, 'libraries'));
   assert.equal(fs.existsSync(packagedDir), true);
+  assert.equal(fs.existsSync(path.join(fakeExeDir, 'libraries')), false);
 
-  const devDir = LibraryService.resolveManagedLibDir({
-    exePath: path.join(fakeExeDir, 'electron.exe'),
+  const fallbackDir = LibraryService.resolveManagedLibDir({
     isPackaged: false,
     workspaceRoot: fakeWorkspaceRoot,
   });
-  assert.equal(devDir, path.join(fakeWorkspaceRoot, 'libraries'));
-  assert.equal(fs.existsSync(devDir), true);
+  assert.equal(fallbackDir, path.join(fakeWorkspaceRoot, 'libraries'));
+  assert.equal(fs.existsSync(fallbackDir), true);
 });
 
 test('LibraryService manages shared libraries (scan + uninstall) without an active projectDir', (t) => {
@@ -596,12 +599,13 @@ test('LibraryService manages shared libraries (scan + uninstall) without an acti
   assert.equal(fs.existsSync(sharedLib), false);
 });
 
-test('LibraryService.uninstall deletes user-owned external Arduino library folder safely without workspace mismatch error', (t) => {
+test('LibraryService.uninstall never deletes external Arduino library folders', (t) => {
   const fakeHome = createTempDir();
   const prevHome = process.env.USERPROFILE;
   process.env.USERPROFILE = fakeHome;
   t.after(() => {
-    process.env.USERPROFILE = prevHome;
+    if (prevHome === undefined) delete process.env.USERPROFILE;
+    else process.env.USERPROFILE = prevHome;
     fs.rmSync(fakeHome, { recursive: true, force: true });
   });
 
@@ -617,7 +621,50 @@ test('LibraryService.uninstall deletes user-owned external Arduino library folde
     installedPath: externalLib,
   });
   assert.equal(res.success, true);
-  assert.equal(fs.existsSync(externalLib), false);
+  assert.equal(res.removedFolders, 0);
+  assert.equal(fs.existsSync(externalLib), true);
+});
+
+test('LibraryService ignores libraries installed in Arduino IDE folders', (t) => {
+  const fakeHome = createTempDir();
+  const fakeManaged = createTempDir();
+  const prevEnv = {
+    USERPROFILE: process.env.USERPROFILE,
+    HOME: process.env.HOME,
+    TURBO_IDE_DATA_DIR: process.env.TURBO_IDE_DATA_DIR,
+  };
+  process.env.USERPROFILE = fakeHome;
+  process.env.HOME = fakeHome;
+  process.env.TURBO_IDE_DATA_DIR = path.join(fakeHome, 'TurboData');
+  t.after(() => {
+    for (const key of Object.keys(prevEnv)) {
+      if (prevEnv[key] === undefined) delete process.env[key];
+      else process.env[key] = prevEnv[key];
+    }
+    fs.rmSync(fakeHome, { recursive: true, force: true });
+    fs.rmSync(fakeManaged, { recursive: true, force: true });
+  });
+
+  const arduinoLib = path.join(fakeHome, 'Documents', 'Arduino', 'libraries', 'OldSensorLib');
+  fs.mkdirSync(path.join(arduinoLib, 'src'), { recursive: true });
+  fs.writeFileSync(path.join(arduinoLib, 'library.properties'), 'name=OldSensorLib\nversion=1.0.2\n', 'utf8');
+  fs.writeFileSync(path.join(arduinoLib, 'src', 'OldSensorLib.h'), '#pragma once\n', 'utf8');
+
+  const managedLib = path.join(fakeManaged, 'TurboOnlyLib');
+  fs.mkdirSync(path.join(managedLib, 'src'), { recursive: true });
+  fs.writeFileSync(path.join(managedLib, 'library.properties'), 'name=TurboOnlyLib\nversion=2.0.0\n', 'utf8');
+  fs.writeFileSync(path.join(managedLib, 'src', 'TurboOnlyLib.h'), '#pragma once\n', 'utf8');
+
+  const libs = LibraryService.getLibraries('', { managedLibDir: fakeManaged });
+  assert.equal(libs.some((lib) => lib.name === 'OldSensorLib'), false);
+  assert.equal(libs.some((lib) => lib.name === 'TurboOnlyLib'), true);
+
+  const examples = LibraryService.getExamples('', {
+    libId: 'old_sensor_lib',
+    name: 'OldSensorLib',
+    managedLibDir: fakeManaged,
+  });
+  assert.deepEqual(examples, []);
 });
 
 test('GitRemoteService connects and disconnects real git remotes cleanly', async (t) => {
@@ -709,7 +756,7 @@ test('ToolchainService.getToolchainStatus tracks frameworkInstalled and global t
     fs.rmSync(fakeResources, { recursive: true, force: true });
   });
 
-  const pioHome = path.join(fakeHome, '.platformio');
+  const pioHome = path.join(fakeHome, 'AppData', 'Local', 'Turbo IDE', 'toolchain');
   const pioExe = path.join(pioHome, 'penv', 'Scripts', 'pio.exe');
   const pyExe = path.join(pioHome, 'penv', 'Scripts', 'python.exe');
   const gxxExe = path.join(pioHome, 'packages', 'toolchain-xtensa-esp-elf', 'bin', 'xtensa-esp32-elf-g++.exe');

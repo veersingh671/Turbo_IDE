@@ -185,11 +185,11 @@ class SerialService {
 
     proc.on('close', (code) => {
       console.log(`[SerialService] Worker closed with code ${code}`);
-      const wasPort = this.activePort;
+      if (this.activeProc !== proc) return;
       this.activeProc = null;
       this.activePort = null;
       this.activeBaud = null;
-      if (onClose) onClose({ code, port: wasPort });
+      if (onClose) onClose({ code, port });
     });
 
     proc.on('error', (err) => {

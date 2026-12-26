@@ -89,7 +89,7 @@ export const InoConverterDialog: React.FC = () => {
         setTargetEnv(res.detectedBoard || boardConfig.environment || 'esp32dev');
         setProjectName(`${res.sketchName}_Project`);
 
-        // Default all registry and arduino_local libraries to selected
+        // Default all registry and managed_library libraries to selected
         const selection: Record<string, boolean> = {};
         if (res.detectedLibraries) {
           for (const lib of res.detectedLibraries) {
@@ -142,7 +142,7 @@ export const InoConverterDialog: React.FC = () => {
           if (selectedLibHeaders[lib.header]) {
             if (lib.category === 'registry' && lib.packageSpec) {
               selectedLibs.push(lib.packageSpec);
-            } else if (lib.category === 'arduino_local') {
+            } else if (lib.category === 'managed_library') {
               selectedLibs.push({
                 libName: lib.name,
                 localPath: lib.localPath,
@@ -668,7 +668,7 @@ export const InoConverterDialog: React.FC = () => {
                         </div>
                       ) : (
                         analysis.detectedLibraries.map((lib: any) => {
-                          const isInstallable = lib.category === 'registry' || lib.category === 'arduino_local';
+                          const isInstallable = lib.category === 'registry' || lib.category === 'managed_library';
                           const isChecked = selectedLibHeaders[lib.header] !== false;
 
                           let badgeColor = 'var(--text-muted)';
@@ -676,7 +676,7 @@ export const InoConverterDialog: React.FC = () => {
                           if (lib.category === 'registry') {
                             badgeColor = 'var(--accent-bright)';
                             badgeBg = 'color-mix(in srgb, var(--accent-bright) 14%, transparent)';
-                          } else if (lib.category === 'arduino_local') {
+                          } else if (lib.category === 'managed_library') {
                             badgeColor = 'var(--info)';
                             badgeBg = 'color-mix(in srgb, var(--info) 14%, transparent)';
                           } else if (lib.category === 'builtin') {
@@ -778,7 +778,7 @@ export const InoConverterDialog: React.FC = () => {
                         checked={autoCopyArduinoLibs}
                         onChange={(e) => setAutoCopyArduinoLibs(e.target.checked)}
                       />
-                      <span>Auto-copy Arduino libraries to lib/</span>
+                      <span>Auto-copy Turbo IDE libraries to lib/</span>
                     </label>
 
                     <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', minWidth: 0, lineHeight: 1.35 }}>

@@ -71,12 +71,6 @@
     ],
     "asar": true,
     "npmRebuild": false,
-    "extraFiles": [
-      {
-        "from": "build/libraries",
-        "to": "libraries"
-      }
-    ],
     "extraResources": [
       {
         "from": "build/runtime",

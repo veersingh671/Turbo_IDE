@@ -1,6 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 const { spawn, execFileSync } = require('child_process');
+const ToolchainService = require('./toolchainService.cjs');
 
 const SUPPORTED_PROBES = [
   { id: 'esp-builtin', label: 'ESP USB JTAG (Built-in)', description: 'Native USB-JTAG for ESP32-S3 / ESP32-C3' },
@@ -84,8 +85,7 @@ class DebugService {
   }
 
   _getPlatformioPackagesDir() {
-    const home = process.env.USERPROFILE || process.env.HOME || '';
-    return path.join(home, '.platformio', 'packages');
+    return path.join(ToolchainService.getPioHomeDir(), 'packages');
   }
 
   _findExecutableInPackages(packagePrefix, binaryNames) {
@@ -109,15 +109,7 @@ class DebugService {
   }
 
   _resolvePioExecutable() {
-    const home = process.env.USERPROFILE || process.env.HOME || '';
-    const candidates = [
-      path.join(home, '.platformio', 'penv', 'Scripts', 'pio.exe'),
-      path.join(home, '.platformio', 'penv', 'bin', 'pio'),
-    ];
-    for (const c of candidates) {
-      if (c && fs.existsSync(c)) return c;
-    }
-    return null;
+    return ToolchainService.resolvePioExecutable();
   }
 
   _resolveGdbExecutable(platform = '', board = '') {
@@ -389,6 +381,7 @@ class DebugService {
         cwd: workspacePath,
         windowsHide: true,
         stdio: ['pipe', 'pipe', 'pipe'],
+        env: ToolchainService.buildPioChildEnv(),
       });
       this.gdbProc = proc;
 

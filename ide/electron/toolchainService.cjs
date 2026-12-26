@@ -4,6 +4,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawn, execFile, execFileSync } = require('node:child_process');
 const { promisify } = require('node:util');
+const AppPaths = require('./appPaths.cjs');
 
 const execFileAsync = promisify(execFile);
 
@@ -66,14 +67,17 @@ function stripAnsi(text) {
 }
 
 function getPioHomeDir(env = process.env) {
-  const userProfile = env.USERPROFILE || env.HOME || os.homedir() || '';
-  return env.PLATFORMIO_CORE_DIR || path.join(userProfile, '.platformio');
+  if (env.PLATFORMIO_CORE_DIR && String(env.PLATFORMIO_CORE_DIR).trim()) {
+    return path.resolve(String(env.PLATFORMIO_CORE_DIR).trim());
+  }
+  return AppPaths.resolveTurboPaths({ env }).toolchainHome;
 }
 
 function buildPioChildEnv(extraEnv = {}) {
+  const mergedEnv = { ...process.env, ...extraEnv };
   return {
-    ...process.env,
-    ...extraEnv,
+    ...mergedEnv,
+    PLATFORMIO_CORE_DIR: getPioHomeDir(mergedEnv),
     PYTHONUNBUFFERED: '1',
     PYTHONIOENCODING: 'utf-8',
     NO_COLOR: '1',
@@ -604,11 +608,11 @@ async function runInstallToolchain({ projectDir = '', environment = '', platform
     let venvInstalled = false;
     try {
       if (!fs.existsSync(penvPython)) {
-        onProgress?.('[Setup] Creating isolated PlatformIO Python environment (~/.platformio/penv)...\n');
+        onProgress?.(`[Setup] Creating isolated PlatformIO Python environment (${penvDir})...\n`);
         await spawnLogged(pythonExe, ['-m', 'venv', penvDir], { onProgress });
       }
       if (fs.existsSync(penvPython)) {
-        onProgress?.('[Setup] Installing PlatformIO Core & pyserial into ~/.platformio/penv...\n');
+        onProgress?.(`[Setup] Installing PlatformIO Core & pyserial into ${penvDir}...\n`);
         await spawnLogged(penvPython, ['-m', 'pip', 'install', '--upgrade', 'pip', 'platformio', 'pyserial'], {
           onProgress,
         });

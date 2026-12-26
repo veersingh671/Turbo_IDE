@@ -14,11 +14,22 @@ const GithubCliService = require('./githubCliService.cjs');
 const ToolchainService = require('./toolchainService.cjs');
 const UsbDriverService = require('./usbDriverService.cjs');
 const GitRemoteService = require('./gitRemoteService.cjs');
+const AppPaths = require('./appPaths.cjs');
 
 const execAsync = util.promisify(exec);
 const execFileAsync = util.promisify(execFile);
 
 const UI_ZOOM_FACTOR = 1.0;
+
+// Dedicated Turbo IDE data root (never shares Arduino IDE, PlatformIO CLI, or other apps' folders).
+const dedicatedPaths = AppPaths.ensureTurboPaths();
+process.env.TURBO_IDE_DATA_DIR = dedicatedPaths.dataRoot;
+process.env.PLATFORMIO_CORE_DIR = dedicatedPaths.toolchainHome;
+try {
+  app.setPath('userData', dedicatedPaths.dataRoot);
+} catch {
+  // Keep Electron's default app-specific userData if it cannot be relocated.
+}
 
 let mainWindow = null;
 
@@ -32,10 +43,8 @@ function getWorkspaceStateFile() {
 
 function getDefaultWorkspaceRoot() {
   try {
-    const homeDir = process.env.USERPROFILE || require('os').homedir();
-    const defaultDir = path.join(homeDir, 'Turbo IDE Workspace');
-    fs.mkdirSync(defaultDir, { recursive: true });
-    return defaultDir;
+    fs.mkdirSync(dedicatedPaths.workspaceRoot, { recursive: true });
+    return dedicatedPaths.workspaceRoot;
   } catch {
     return require('os').homedir();
   }
@@ -43,8 +52,7 @@ function getDefaultWorkspaceRoot() {
 
 function getManagedLibraryDir() {
   return LibraryService.resolveManagedLibDir({
-    exePath: process.execPath,
-    isPackaged: isPackagedRuntime(),
+    dataRoot: dedicatedPaths.dataRoot,
     workspaceRoot: getDefaultWorkspaceRoot(),
   });
 }
@@ -1658,7 +1666,9 @@ ipcMain.handle('project:analyzeIno', async (event, { inoPath } = {}) => {
       targetIno = result.filePaths[0];
     }
 
-    const analysis = InoConverter.analyzeSketch(targetIno, currentWorkspacePath);
+    const analysis = InoConverter.analyzeSketch(targetIno, currentWorkspacePath, {
+      managedLibDir: getManagedLibraryDir(),
+    });
     return {
       success: true,
       ...analysis,
@@ -1703,6 +1713,7 @@ ipcMain.handle('project:convertIno', async (event, {
       destinationDir: destinationDir || null,
       projectName: projectName || null,
       selectedLibraries: selectedLibraries || null,
+      managedLibDir: getManagedLibraryDir(),
       autoAddLibraries,
       autoCopyArduinoLibs,
       importAccompanyingFiles,
@@ -1722,7 +1733,7 @@ ipcMain.handle('project:convertIno', async (event, {
         mainWindow.webContents.send('project:build-log', `[InoConverter] Added ${conversionResult.librariesAddedToIni.length} libraries to platformio.ini: ${conversionResult.librariesAddedToIni.join(', ')}`);
       }
       if (conversionResult.librariesCopiedToLib && conversionResult.librariesCopiedToLib.length > 0) {
-        mainWindow.webContents.send('project:build-log', `[InoConverter] Copied ${conversionResult.librariesCopiedToLib.length} local Arduino libraries to lib/: ${conversionResult.librariesCopiedToLib.join(', ')}`);
+        mainWindow.webContents.send('project:build-log', `[InoConverter] Copied ${conversionResult.librariesCopiedToLib.length} Turbo IDE libraries to lib/: ${conversionResult.librariesCopiedToLib.join(', ')}`);
       }
     }
 

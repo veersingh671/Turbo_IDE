@@ -172,3 +172,60 @@ test('analyzeSketch only treats lib_deps entries as already installed', (t) => {
   assert.equal(jsonLib.status, 'ready_to_install');
   assert.equal(jsonLib.selected, true);
 });
+
+test('uses only Turbo IDE managed libraries and ignores Arduino IDE libraries', (t) => {
+  const root = createTempDir();
+  const prevEnv = {
+    USERPROFILE: process.env.USERPROFILE,
+    HOME: process.env.HOME,
+    LOCALAPPDATA: process.env.LOCALAPPDATA,
+    TURBO_IDE_DATA_DIR: process.env.TURBO_IDE_DATA_DIR,
+  };
+  const fakeHome = path.join(root, 'home');
+  const dataRoot = path.join(root, 'TurboData');
+  process.env.USERPROFILE = fakeHome;
+  process.env.HOME = fakeHome;
+  process.env.LOCALAPPDATA = path.join(fakeHome, 'AppData', 'Local');
+  process.env.TURBO_IDE_DATA_DIR = dataRoot;
+  t.after(() => {
+    for (const key of Object.keys(prevEnv)) {
+      if (prevEnv[key] === undefined) delete process.env[key];
+      else process.env[key] = prevEnv[key];
+    }
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+
+  const arduinoLib = path.join(fakeHome, 'Documents', 'Arduino', 'libraries', 'ArduinoOnly');
+  fs.mkdirSync(path.join(arduinoLib, 'src'), { recursive: true });
+  fs.writeFileSync(path.join(arduinoLib, 'src', 'ArduinoOnly.h'), '#pragma once\n', 'utf8');
+
+  const managedRoot = path.join(dataRoot, 'libraries');
+  const turboLib = path.join(managedRoot, 'TurboLocal');
+  fs.mkdirSync(path.join(turboLib, 'src'), { recursive: true });
+  fs.writeFileSync(path.join(turboLib, 'library.properties'), 'name=TurboLocal\nversion=1.2.3\n', 'utf8');
+  fs.writeFileSync(path.join(turboLib, 'src', 'TurboLocal.h'), '#pragma once\n', 'utf8');
+
+  const sketchDir = path.join(root, 'Sketch');
+  fs.mkdirSync(sketchDir, { recursive: true });
+  const sketchFile = path.join(sketchDir, 'Sketch.ino');
+  fs.writeFileSync(
+    sketchFile,
+    '#include <TurboLocal.h>\n#include <ArduinoOnly.h>\nvoid setup() {}\nvoid loop() {}\n',
+    'utf8'
+  );
+
+  const analysis = InoConverter.analyzeSketch(sketchFile, null, { managedLibDir: managedRoot });
+  const turboFound = analysis.detectedLibraries.find((l) => l.header === 'TurboLocal.h');
+  const arduinoFound = analysis.detectedLibraries.find((l) => l.header === 'ArduinoOnly.h');
+  assert.equal(turboFound?.category, 'managed_library');
+  assert.equal(arduinoFound?.category, 'unknown');
+
+  const result = InoConverter.convert({
+    inoPath: sketchFile,
+    asNewProject: true,
+    managedLibDir: managedRoot,
+  });
+  assert.deepEqual(result.librariesCopiedToLib, ['TurboLocal']);
+  assert.equal(fs.existsSync(path.join(result.projectDir, 'lib', 'TurboLocal', 'src', 'TurboLocal.h')), true);
+  assert.equal(fs.existsSync(path.join(result.projectDir, 'lib', 'ArduinoOnly')), false);
+});

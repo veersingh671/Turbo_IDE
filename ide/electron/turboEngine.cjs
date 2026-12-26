@@ -4,6 +4,7 @@ const crypto = require('crypto');
 const { spawn, execFileSync } = require('child_process');
 const LibraryService = require('./libraryService.cjs');
 const ToolchainService = require('./toolchainService.cjs');
+const AppPaths = require('./appPaths.cjs');
 
 class TurboEngine {
   static _readArduinoFrameworkTag(pioPackages) {
@@ -50,14 +51,13 @@ class TurboEngine {
   constructor(projectDir, env = 'esp32dev', options = {}) {
     this.projectDir = projectDir;
     this.env = env || 'esp32dev';
-    this.userProfile = process.env.USERPROFILE || process.env.HOME || '';
     this.pioHome = ToolchainService.getPioHomeDir();
+    const turboPaths = AppPaths.resolveTurboPaths();
     this.managedLibDir =
       options?.managedLibDir ||
       LibraryService.resolveManagedLibDir({
-        exePath: process.execPath,
-        isPackaged: Boolean(__dirname.includes('app.asar')),
-        userProfile: this.userProfile,
+        dataRoot: turboPaths.dataRoot,
+        workspaceRoot: turboPaths.workspaceRoot,
       });
     this.pioPackages = path.join(this.pioHome, 'packages');
     this.cacheProfile = TurboEngine._readArduinoFrameworkTag(this.pioPackages);

@@ -32,7 +32,7 @@ interface LibraryExample {
   path: string;
 }
 
-type SourceFilter = 'all' | 'installed' | 'online' | 'zip' | 'arduino' | 'builtin';
+type SourceFilter = 'all' | 'installed' | 'online' | 'zip' | 'builtin';
 type RegistryProviderFilter = 'all' | 'arduino_registry' | 'platformio_registry';
 type TopicFilter = 'all' | 'connectivity' | 'sensors' | 'display' | 'core';
 type SortMode = 'installed' | 'az';
@@ -61,8 +61,6 @@ function getSourceLabel(lib: LibraryItem): string {
       return 'IDE Folder';
     case 'local_zip':
       return 'Local ZIP';
-    case 'arduino':
-      return 'Arduino IDE';
     case 'platformio':
       return 'PlatformIO';
     case 'arduino_registry':
@@ -194,7 +192,6 @@ export const LibraryManager: React.FC = () => {
       installed: libraries.filter((l) => l.isInstalled).length,
       online: onlineLibraries.length,
       zip: libraries.filter((l) => l.installSource === 'local_zip').length,
-      arduino: libraries.filter((l) => l.installSource === 'arduino').length,
       builtin: libraries.filter((l) => l.installSource === 'builtin').length,
     }),
     [libraries, onlineLibraries.length]
@@ -231,8 +228,6 @@ export const LibraryManager: React.FC = () => {
         if (!lib.isInstalled) return false;
       } else if (sourceFilter === 'zip') {
         if (lib.installSource !== 'local_zip') return false;
-      } else if (sourceFilter === 'arduino') {
-        if (lib.installSource !== 'arduino') return false;
       } else if (sourceFilter === 'builtin') {
         if (lib.installSource !== 'builtin') return false;
       }
@@ -640,7 +635,6 @@ export const LibraryManager: React.FC = () => {
     { id: 'online', label: 'Online', count: counts.online },
     { id: 'installed', label: 'Installed', count: counts.installed },
     { id: 'zip', label: 'ZIP', count: counts.zip },
-    { id: 'arduino', label: 'Arduino', count: counts.arduino },
     { id: 'builtin', label: 'Core', count: counts.builtin },
   ];
 
