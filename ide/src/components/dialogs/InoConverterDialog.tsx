@@ -147,6 +147,10 @@ export const InoConverterDialog: React.FC = () => {
                 libName: lib.name,
                 localPath: lib.localPath,
               });
+            } else if (lib.category === 'unknown') {
+              selectedLibs.push({
+                autoResolveHeader: lib.header,
+              });
             }
           }
         }
@@ -168,8 +172,10 @@ export const InoConverterDialog: React.FC = () => {
         setResult(res);
         const configuredLibraries = res.librariesAddedToIni?.length || 0;
         const copiedLibraries = res.librariesCopiedToLib?.length || 0;
-        const libraryMessage = configuredLibraries + copiedLibraries > 0
-          ? `Set up ${configuredLibraries + copiedLibraries} libraries for this project.`
+        const installedLibraries = res.librariesInstalledToLib?.length || 0;
+        const totalLibs = configuredLibraries + copiedLibraries + installedLibraries;
+        const libraryMessage = totalLibs > 0
+          ? `Installed/configured ${totalLibs} libraries into project.`
           : 'No new libraries needed to be added.';
         notificationService.success(
           `Converted "${res.projectName}"! ${libraryMessage}`
@@ -346,18 +352,29 @@ export const InoConverterDialog: React.FC = () => {
                 </div>
 
                 <div style={{ minWidth: 0 }}>
-                  <span style={{ color: 'var(--text-secondary)' }}>Libraries in platformio.ini:</span>
+                  <span style={{ color: 'var(--text-secondary)' }}>Auto-Installed in lib/:</span>
                   <div style={{ fontWeight: 600, color: 'var(--success)', marginTop: '2px' }}>
-                    {result.librariesAddedToIni?.length || 0} configured
+                    {(result.librariesInstalledToLib?.length || 0) + (result.librariesCopiedToLib?.length || 0)} ready
                   </div>
                 </div>
 
-                <div style={{ minWidth: 0 }}>
-                  <span style={{ color: 'var(--text-secondary)' }}>Local Libraries in lib/:</span>
-                  <div style={{ fontWeight: 600, color: 'var(--info)', marginTop: '2px' }}>
-                    {result.librariesCopiedToLib?.length || 0} copied
+                {result.librariesAddedToIni?.length > 0 && (
+                  <div style={{ minWidth: 0 }}>
+                    <span style={{ color: 'var(--text-secondary)' }}>Libraries in platformio.ini:</span>
+                    <div style={{ fontWeight: 600, color: 'var(--info)', marginTop: '2px' }}>
+                      {result.librariesAddedToIni.length} configured
+                    </div>
                   </div>
-                </div>
+                )}
+
+                {result.libraryInstallWarnings?.length > 0 && (
+                  <div style={{ gridColumn: '1 / -1', minWidth: 0 }}>
+                    <span style={{ color: 'var(--warning)', fontWeight: 600 }}>Could not auto-install (check name or internet):</span>
+                    <div style={{ fontWeight: 500, color: 'var(--text-primary)', marginTop: '2px', wordBreak: 'break-word' }}>
+                      {result.libraryInstallWarnings.join(', ')}
+                    </div>
+                  </div>
+                )}
 
                 {result.accompanyingFilesImported?.length > 0 && (
                   <div style={{ gridColumn: '1 / -1', minWidth: 0 }}>
@@ -668,12 +685,15 @@ export const InoConverterDialog: React.FC = () => {
                         </div>
                       ) : (
                         analysis.detectedLibraries.map((lib: any) => {
-                          const isInstallable = lib.category === 'registry' || lib.category === 'managed_library';
+                          const isInstallable =
+                            lib.category === 'registry' ||
+                            lib.category === 'managed_library' ||
+                            lib.category === 'unknown';
                           const isChecked = selectedLibHeaders[lib.header] !== false;
 
                           let badgeColor = 'var(--text-muted)';
                           let badgeBg = 'var(--bg-hover)';
-                          if (lib.category === 'registry') {
+                          if (lib.category === 'registry' || lib.category === 'unknown') {
                             badgeColor = 'var(--accent-bright)';
                             badgeBg = 'color-mix(in srgb, var(--accent-bright) 14%, transparent)';
                           } else if (lib.category === 'managed_library') {

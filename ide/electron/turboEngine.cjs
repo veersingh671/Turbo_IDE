@@ -10,7 +10,9 @@ const AppPaths = require('./appPaths.cjs');
 
 const execFileAsync = promisify(execFile);
 
-const SUPPORTED_TURBO_ENVS = new Set(['esp32dev', 'nodemcu-32s', 'nodemcu32s']);
+const ESP32_TURBO_ENVS = new Set(['esp32dev', 'nodemcu-32s', 'nodemcu32s']);
+const AVR_TURBO_ENVS = new Set(['uno', 'nanoatmega328', 'megaatmega2560']);
+const SUPPORTED_TURBO_ENVS = new Set([...ESP32_TURBO_ENVS, ...AVR_TURBO_ENVS]);
 
 class TurboEngine {
   /**
@@ -38,7 +40,19 @@ class TurboEngine {
     return null;
   }
 
-  static _readArduinoFrameworkTag(pioPackages) {
+  static _readArduinoFrameworkTag(pioPackages, family = 'esp32') {
+    if (family === 'avr') {
+      const pkgPath = path.join(pioPackages, 'framework-arduino-avr', 'package.json');
+      if (fs.existsSync(pkgPath)) {
+        try {
+          const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
+          if (pkg && pkg.version) {
+            return 'fw-' + String(pkg.version).replace(/[^a-zA-Z0-9._-]/g, '_');
+          }
+        } catch {}
+      }
+      return 'avr';
+    }
     const pkgPath = path.join(pioPackages, 'framework-arduinoespressif32', 'package.json');
     if (fs.existsSync(pkgPath)) {
       try {
@@ -54,8 +68,19 @@ class TurboEngine {
     return 'v2';
   }
 
-  static _findDefaultToolchain(pioPackages) {
+  static _findDefaultToolchain(pioPackages, family = 'esp32') {
     const ext = process.platform === 'win32' ? '.exe' : '';
+    if (family === 'avr') {
+      const binDir = path.join(pioPackages, 'toolchain-atmelavr', 'bin');
+      const mk = (name) => path.join(binDir, `${name}${ext}`);
+      return {
+        gxxExe: mk('avr-g++'),
+        gccExe: mk('avr-gcc'),
+        sizeExe: mk('avr-size'),
+        objcopyExe: mk('avr-objcopy'),
+        arExe: mk('avr-gcc-ar'),
+      };
+    }
     const v3LibsExist = Boolean(TurboEngine._resolveV3LibsBase(pioPackages, 'esp32'));
     const candidates = v3LibsExist
       ? ['toolchain-xtensa-esp-elf', 'toolchain-xtensa-esp32']
@@ -69,7 +94,12 @@ class TurboEngine {
         const gccExe = path.join(binDir, `${prefix}-gcc${ext}`);
         const sizeExe = path.join(binDir, `${prefix}-size${ext}`);
         if (fs.existsSync(gxxExe) && fs.existsSync(gccExe) && fs.existsSync(sizeExe)) {
-          return { gxxExe, gccExe, sizeExe };
+          return {
+            gxxExe,
+            gccExe,
+            sizeExe,
+            objcopyExe: path.join(binDir, `${prefix}-objcopy${ext}`),
+          };
         }
       }
     }
@@ -79,7 +109,61 @@ class TurboEngine {
       gxxExe: path.join(fallbackBin, `xtensa-esp32-elf-g++${ext}`),
       gccExe: path.join(fallbackBin, `xtensa-esp32-elf-gcc${ext}`),
       sizeExe: path.join(fallbackBin, `xtensa-esp32-elf-size${ext}`),
+      objcopyExe: path.join(fallbackBin, `xtensa-esp32-elf-objcopy${ext}`),
     };
+  }
+
+  static _findAvrdude(pioHome, pioPackages) {
+    const names = process.platform === 'win32' ? ['avrdude.exe'] : ['avrdude'];
+    const dirs = [
+      path.join(pioPackages, 'tool-avrdude'),
+      path.join(pioPackages, 'tool-avrdude', 'bin'),
+    ];
+    try {
+      for (const entry of fs.readdirSync(pioPackages, { withFileTypes: true })) {
+        if (entry.isDirectory() && entry.name.toLowerCase().startsWith('tool-avrdude')) {
+          dirs.push(path.join(pioPackages, entry.name));
+          dirs.push(path.join(pioPackages, entry.name, 'bin'));
+        }
+      }
+    } catch {}
+    const rawPath = process.env.PATH || process.env.Path || '';
+    for (const dir of rawPath.split(path.delimiter).map((d) => d.trim()).filter(Boolean)) {
+      dirs.push(dir);
+    }
+
+    let exe = null;
+    for (const dir of dirs) {
+      for (const name of names) {
+        const candidate = path.join(dir, name);
+        try {
+          if (fs.existsSync(candidate)) {
+            exe = candidate;
+            break;
+          }
+        } catch {}
+      }
+      if (exe) break;
+    }
+    if (!exe) return null;
+
+    const confCandidates = [
+      path.join(pioPackages, 'tool-avrdude', 'avrdude.conf'),
+      path.join(pioPackages, 'tool-avrdude', 'etc', 'avrdude.conf'),
+      path.join(pioHome, 'packages', 'tool-avrdude', 'avrdude.conf'),
+      path.join(path.dirname(exe), 'avrdude.conf'),
+      path.join(path.dirname(exe), '..', 'etc', 'avrdude.conf'),
+    ];
+    let conf = null;
+    for (const candidate of confCandidates) {
+      try {
+        if (fs.existsSync(candidate)) {
+          conf = candidate;
+          break;
+        }
+      } catch {}
+    }
+    return { exe, conf };
   }
 
   static _findNinjaExecutable(pioPackages) {
@@ -157,6 +241,8 @@ class TurboEngine {
   constructor(projectDir, env = 'esp32dev', options = {}) {
     this.projectDir = projectDir;
     this.env = env || 'esp32dev';
+    const normalizedEnv = String(this.env).trim().toLowerCase();
+    this.family = AVR_TURBO_ENVS.has(normalizedEnv) ? 'avr' : 'esp32';
     this.pioHome = ToolchainService.getPioHomeDir();
     const turboPaths = AppPaths.resolveTurboPaths();
     this.managedLibDir =
@@ -166,17 +252,18 @@ class TurboEngine {
         workspaceRoot: turboPaths.workspaceRoot,
       });
     this.pioPackages = path.join(this.pioHome, 'packages');
-    this.cacheProfile = TurboEngine._readArduinoFrameworkTag(this.pioPackages);
+    this.cacheProfile = TurboEngine._readArduinoFrameworkTag(this.pioPackages, this.family);
     this.globalCacheDir = path.join(this.pioHome, 'turbo_cache', `${this.env}__${this.cacheProfile}`);
     this.libObjCacheDir = path.join(this.globalCacheDir, 'lib_obj_cache');
 
     // Tools
     const ext = process.platform === 'win32' ? '.exe' : '';
-    const defaultTc = TurboEngine._findDefaultToolchain(this.pioPackages);
+    const defaultTc = TurboEngine._findDefaultToolchain(this.pioPackages, this.family);
     this.ninjaExe = TurboEngine._findNinjaExecutable(this.pioPackages);
     this.gxxExe = defaultTc.gxxExe;
     this.gccExe = defaultTc.gccExe;
     this.sizeExe = defaultTc.sizeExe;
+    this.objcopyExe = defaultTc.objcopyExe;
     this.pythonExe =
       ToolchainService.resolvePythonExecutable() ||
       path.join(this.pioHome, 'penv', 'Scripts', `python${ext}`);
@@ -201,6 +288,12 @@ class TurboEngine {
   static isSupported(projectDir, env = 'esp32dev') {
     const normalizedEnv = String(env || 'esp32dev').trim().toLowerCase();
     if (!SUPPORTED_TURBO_ENVS.has(normalizedEnv)) return false;
+    const family = AVR_TURBO_ENVS.has(normalizedEnv)
+      ? 'avr'
+      : ESP32_TURBO_ENVS.has(normalizedEnv)
+        ? 'esp32'
+        : null;
+    if (!family) return false;
     if (!projectDir || !fs.existsSync(projectDir)) return false;
 
     const iniPath = path.join(projectDir, 'platformio.ini');
@@ -215,7 +308,15 @@ class TurboEngine {
     const ext = process.platform === 'win32' ? '.exe' : '';
     const pioHome = ToolchainService.getPioHomeDir();
     const pioPackages = path.join(pioHome, 'packages');
-    const tc = TurboEngine._findDefaultToolchain(pioPackages);
+    const tc = TurboEngine._findDefaultToolchain(pioPackages, family);
+    if (family === 'avr') {
+      return (
+        fs.existsSync(tc.gxxExe) &&
+        fs.existsSync(tc.gccExe) &&
+        fs.existsSync(tc.sizeExe) &&
+        fs.existsSync(tc.objcopyExe)
+      );
+    }
     const pythonExe = ToolchainService.resolvePythonExecutable() || path.join(pioHome, 'penv', 'Scripts', `python${ext}`);
     const flasher = TurboEngine._findFlasher(pioHome, pioPackages, pythonExe);
 
@@ -335,16 +436,27 @@ class TurboEngine {
     const cxxExe = meta?.cxx_path && fs.existsSync(meta.cxx_path) ? meta.cxx_path : this.gxxExe;
     const ccExe = meta?.cc_path && fs.existsSync(meta.cc_path) ? meta.cc_path : this.gccExe;
     const binDir = path.dirname(cxxExe);
+    if (this.family === 'avr') {
+      const avrSize = path.join(binDir, `avr-size${ext}`);
+      const avrObjcopy = path.join(binDir, `avr-objcopy${ext}`);
+      return {
+        cxxExe,
+        ccExe,
+        sizeExe: fs.existsSync(avrSize) ? avrSize : this.sizeExe,
+        objcopyExe: fs.existsSync(avrObjcopy) ? avrObjcopy : this.objcopyExe,
+      };
+    }
     const sizeCandidates = [
       path.join(binDir, `xtensa-esp32-elf-size${ext}`),
       path.join(binDir, `xtensa-esp-elf-size${ext}`),
       this.sizeExe,
     ];
     const sizeExe = sizeCandidates.find((p) => fs.existsSync(p)) || this.sizeExe;
-    return { cxxExe, ccExe, sizeExe };
+    return { cxxExe, ccExe, sizeExe, objcopyExe: this.objcopyExe };
   }
 
   _isV3Framework(meta) {
+    if (this.family !== 'esp32') return false;
     const v3LibsBase = TurboEngine._resolveV3LibsBase(this.pioPackages, 'esp32');
     if (!v3LibsBase) return false;
     return Boolean(
@@ -354,6 +466,11 @@ class TurboEngine {
   }
 
   ensureArduinoArchive() {
+    if (this.family === 'avr') {
+      this._ensureCachedFile('libFrameworkArduino.a');
+      this._ensureCachedFile('libFrameworkArduinoVariant.a');
+      return path.join(this.buildDir, 'libFrameworkArduino.a');
+    }
     this._ensureCachedFile('bootloader.bin');
     this._ensureCachedFile('partitions.bin');
     return this._ensureCachedFile('libFrameworkArduino.a');
@@ -362,7 +479,11 @@ class TurboEngine {
   seedGlobalCacheFromBuild() {
     try {
       fs.mkdirSync(this.globalCacheDir, { recursive: true });
-      for (const fileName of ['libFrameworkArduino.a', 'bootloader.bin', 'partitions.bin']) {
+      const files =
+        this.family === 'avr'
+          ? ['libFrameworkArduino.a', 'libFrameworkArduinoVariant.a']
+          : ['libFrameworkArduino.a', 'bootloader.bin', 'partitions.bin'];
+      for (const fileName of files) {
         const src = path.join(this.buildDir, fileName);
         const dest = path.join(this.globalCacheDir, fileName);
         if (fs.existsSync(src) && !fs.existsSync(dest)) {
@@ -370,6 +491,51 @@ class TurboEngine {
         }
       }
     } catch {}
+  }
+
+  _parseIniEnvOptions() {
+    const options = {};
+    const iniPath = path.join(this.projectDir, 'platformio.ini');
+    if (!fs.existsSync(iniPath)) return options;
+    try {
+      const target = `env:${String(this.env || '').trim().toLowerCase()}`;
+      let currentSection = '';
+      let activeKey = '';
+      for (const rawLine of fs.readFileSync(iniPath, 'utf8').split(/\r?\n/)) {
+        const line = rawLine.replace(/[;#].*$/, '');
+        if (!line.trim()) continue;
+        const secMatch = line.match(/^\s*\[([^\]]+)\]\s*$/);
+        if (secMatch) {
+          currentSection = secMatch[1].trim().toLowerCase();
+          activeKey = '';
+          continue;
+        }
+        if (currentSection !== target) continue;
+        const keyMatch = line.match(/^\s*([A-Za-z0-9_.-]+)\s*=\s*(.*)$/);
+        if (keyMatch) {
+          activeKey = keyMatch[1].toLowerCase();
+          options[activeKey] = keyMatch[2].trim();
+        } else if (activeKey && /^\s+/.test(rawLine)) {
+          options[activeKey] = `${options[activeKey] || ''}\n${rawLine.trim()}`.trim();
+        }
+      }
+    } catch {}
+    return options;
+  }
+
+  _readEnvOption(key, fallback = '') {
+    const options = this._parseIniEnvOptions();
+    const value = options[String(key).toLowerCase()];
+    return value !== undefined && value !== '' ? value : fallback;
+  }
+
+  _resolveBoardId() {
+    const board = this._readEnvOption('board');
+    if (board) return board.trim().toLowerCase();
+    const normalized = String(this.env || '').trim().toLowerCase();
+    if (normalized === 'nodemcu32s') return 'nodemcu-32s';
+    if (normalized === 'esp32dev') return 'esp32dev';
+    return normalized;
   }
 
   _normalizeMetadataForProject(meta) {
@@ -405,7 +571,8 @@ class TurboEngine {
 
   _isValidCachedMetadata(meta) {
     const buildIncludes = meta?.includes?.build;
-    if (!Array.isArray(buildIncludes) || buildIncludes.length < 10) return false;
+    const minBuildIncludes = this.family === 'avr' ? 2 : 10;
+    if (!Array.isArray(buildIncludes) || buildIncludes.length < minBuildIncludes) return false;
     if (!Array.isArray(meta.defines) || !Array.isArray(meta.cxx_flags)) return false;
     if (meta.cxx_path) {
       if (!fs.existsSync(meta.cxx_path)) return false;
@@ -519,7 +686,11 @@ class TurboEngine {
     return false;
   }
 
-  _hasStandardEsp32Ini({ allowLocalLibDeps = false } = {}) {
+  _hasStandardEsp32Ini(options = {}) {
+    return this._hasStandardIni(options);
+  }
+
+  _hasStandardIni({ allowLocalLibDeps = false } = {}) {
     const iniPath = path.join(this.projectDir, 'platformio.ini');
     if (!fs.existsSync(iniPath)) return false;
     try {
@@ -564,7 +735,7 @@ class TurboEngine {
         } catch {}
       }
     }
-    if (this._hasStandardEsp32Ini({ allowLocalLibDeps: true }) && fs.existsSync(globalBaseMeta)) {
+    if (this._hasStandardIni({ allowLocalLibDeps: true }) && fs.existsSync(globalBaseMeta)) {
       try {
         const parsed = JSON.parse(fs.readFileSync(globalBaseMeta, 'utf8'));
         if (this._isValidCachedMetadata(parsed)) return true;
@@ -596,7 +767,7 @@ class TurboEngine {
             if (candidatePath !== metaPath || (currentSig && !parsed._iniSignature)) {
               normalized._iniSignature = currentSig;
               fs.writeFileSync(metaPath, JSON.stringify(normalized, null, 2), 'utf8');
-              if (this._hasStandardEsp32Ini() && !fs.existsSync(globalBaseMeta)) {
+              if (this._hasStandardIni() && !fs.existsSync(globalBaseMeta)) {
                 try {
                   fs.mkdirSync(this.globalCacheDir, { recursive: true });
                   fs.writeFileSync(globalBaseMeta, JSON.stringify(normalized, null, 2), 'utf8');
@@ -611,7 +782,7 @@ class TurboEngine {
       }
     }
 
-    if (this._hasStandardEsp32Ini({ allowLocalLibDeps: true }) && fs.existsSync(globalBaseMeta)) {
+    if (this._hasStandardIni({ allowLocalLibDeps: true }) && fs.existsSync(globalBaseMeta)) {
       try {
         const parsed = JSON.parse(fs.readFileSync(globalBaseMeta, 'utf8'));
         if (this._isValidCachedMetadata(parsed)) {
@@ -644,7 +815,7 @@ class TurboEngine {
             const data = this._normalizeMetadataForProject(JSON.parse(match[0]));
             data._iniSignature = currentSig;
             fs.writeFileSync(metaPath, JSON.stringify(data, null, 2), 'utf8');
-            if (this._hasStandardEsp32Ini()) {
+            if (this._hasStandardIni()) {
               try {
                 fs.mkdirSync(this.globalCacheDir, { recursive: true });
                 fs.writeFileSync(globalBaseMeta, JSON.stringify(data, null, 2), 'utf8');
@@ -765,7 +936,9 @@ class TurboEngine {
     const projectLibDir = path.join(this.projectDir, 'lib');
     const localLibdepsDir = path.join(this.projectDir, '.pio', 'libdeps', this.env);
     const pioPackagesLower = path.normalize(this.pioPackages).toLowerCase();
-    const frameworkLibsRoot = path.join(this.pioPackages, 'framework-arduinoespressif32', 'libraries').toLowerCase();
+    const frameworkPackageName =
+      this.family === 'avr' ? 'framework-arduino-avr' : 'framework-arduinoespressif32';
+    const frameworkLibsRoot = path.join(this.pioPackages, frameworkPackageName, 'libraries').toLowerCase();
 
     // 1. Collect project-local library include dirs and track managed / libdeps dirs separately
     const projectIncludeDirs = [];
@@ -979,8 +1152,14 @@ class TurboEngine {
         return /\s/.test(escaped) ? `"-D${escaped}"` : `-D${escaped}`;
       })
       .join(' ');
-    const cxxFlagsList = this._appendFlagIfMissing(meta.cxx_flags || [], '-pipe');
-    const ccFlagsList = this._appendFlagIfMissing(meta.cc_flags || [], '-pipe');
+    const cxxFlagsList =
+      this.family === 'avr'
+        ? [...(meta.cxx_flags || [])]
+        : this._appendFlagIfMissing(meta.cxx_flags || [], '-pipe');
+    const ccFlagsList =
+      this.family === 'avr'
+        ? [...(meta.cc_flags || [])]
+        : this._appendFlagIfMissing(meta.cc_flags || [], '-pipe');
     const cxxFlagsRsp = cxxFlagsList.join(' ');
     const ccFlagsRsp = ccFlagsList.join(' ');
 
@@ -1146,8 +1325,42 @@ class TurboEngine {
       }
     }
 
-    // Link Rule (uses response files and auto-detects Arduino-ESP32 v3 vs v2 SDK layout)
+    // Link Rule (uses response files; ESP32 auto-detects v3 vs v2 SDK layout, AVR links core/variant archives)
     const arduinoArchive = this.ensureArduinoArchive();
+    const mapFlag = `-Wl,-Map="${this.escapePath(path.join(this.turboDir, 'firmware.map'))}"`;
+
+    let preLinkFlags = '';
+    let postLinkFlags = '';
+    let extraLinkInputs = [];
+    if (this.family === 'avr') {
+      const variantArchive = path.join(this.buildDir, 'libFrameworkArduinoVariant.a');
+      if (!fs.existsSync(arduinoArchive)) {
+        throw new Error('Prebuilt AVR framework cache missing (libFrameworkArduino.a); run PlatformIO once to seed cache.');
+      }
+
+      const avrCxxFlags = Array.isArray(meta.cxx_flags) ? meta.cxx_flags.map(String) : [];
+      const mcuFlag =
+        avrCxxFlags.find((flag) => flag.startsWith('-mmcu=')) ||
+        (this._resolveBoardId() === 'megaatmega2560' ? '-mmcu=atmega2560' : '-mmcu=atmega328p');
+      const optFlag = avrCxxFlags.find((flag) => /^-O/.test(flag)) || '-Os';
+      const avrLinkFlags = [mcuFlag, optFlag, '-Wl,--gc-sections'];
+      if (avrCxxFlags.includes('-flto')) {
+        avrLinkFlags.push('-flto', '-fuse-linker-plugin');
+      }
+      for (const flag of avrCxxFlags) {
+        if (flag.startsWith('-Wl,') && !flag.includes('--gc-sections')) {
+          avrLinkFlags.push(flag);
+        }
+      }
+      preLinkFlags = avrLinkFlags.filter(Boolean).join(' ');
+      const archivePaths = [];
+      if (fs.existsSync(variantArchive)) {
+        archivePaths.push(`"${this.escapePath(variantArchive)}"`);
+        extraLinkInputs.push(variantArchive);
+      }
+      archivePaths.push(`"${this.escapePath(arduinoArchive)}"`);
+      postLinkFlags = `-Wl,--start-group ${archivePaths.join(' ')} -lm -Wl,--end-group`;
+    } else {
     const bootloaderPath = path.join(this.buildDir, 'bootloader.bin');
     const partitionsPath = path.join(this.buildDir, 'partitions.bin');
     if (!fs.existsSync(arduinoArchive) || !fs.existsSync(bootloaderPath) || !fs.existsSync(partitionsPath)) {
@@ -1155,10 +1368,6 @@ class TurboEngine {
     }
 
     const quotedArduinoArchive = `"${this.escapePath(arduinoArchive)}"`;
-    const mapFlag = `-Wl,-Map="${this.escapePath(path.join(this.turboDir, 'firmware.map'))}"`;
-
-    let preLinkFlags = '';
-    let postLinkFlags = '';
     const v3LibsBase = this._isV3Framework(meta) ? TurboEngine._resolveV3LibsBase(this.pioPackages, 'esp32') : null;
     if (v3LibsBase) {
       const v3FlagsDir = path.join(v3LibsBase, 'flags');
@@ -1187,6 +1396,7 @@ class TurboEngine {
       const sysLibs = '-lesp_ringbuf -lefuse -lesp_ipc -ldriver -lesp_pm -lmbedtls -lapp_update -lbootloader_support -lspi_flash -lnvs_flash -lpthread -lesp_gdbstub -lespcoredump -lesp_phy -lesp_system -lesp_rom -lhal -lvfs -lesp_eth -ltcpip_adapter -lesp_netif -lesp_event -lwpa_supplicant -lesp_wifi -lconsole -llwip -llog -lheap -lsoc -lesp_hw_support -lxtensa -lesp_common -lesp_timer -lfreertos -lnewlib -lcxx -lapp_trace -lasio -lbt -lbtdm_app -lcbor -lunity -lcmock -lcoap -lnghttp -lesp-tls -lesp_adc_cal -lesp_hid -ltcp_transport -lesp_http_client -lesp_http_server -lesp_https_ota -lesp_https_server -lesp_lcd -lprotobuf-c -lprotocomm -lmdns -lesp_local_ctrl -lsdmmc -lesp_serial_slave_link -lesp_websocket_client -lexpat -lwear_levelling -lfatfs -lfreemodbus -ljsmn -ljson -llibsodium -lmqtt -lopenssl -lperfmon -lspiffs -lulp -lwifi_provisioning -lrmaker_common -lesp_diagnostics -lrtc_store -lesp_insights -ljson_parser -ljson_generator -lesp_schedule -lespressif__esp_secure_cert_mgr -lesp_rainmaker -lgpio_button -lqrcode -lws2812_led -lesp32-camera -lesp_littlefs -lespressif__esp-dsp -lfb_gfx -lcat_face_detect -lhuman_face_detect -lcolor_detect -lmfn -ldl -lmbedtls_2 -lmbedcrypto -lmbedx509 -lcoexist -lcore -lespnow -lmesh -lnet80211 -lpp -lsmartconfig -lwapi -lphy -lrtc -lesp_phy -lxt_hal -lc -lm -lnewlib -lstdc++ -lpthread -lgcc -lcxx';
       preLinkFlags = `${baseLinkFlags} ${ldScripts} ${undefSymbols}`;
       postLinkFlags = `${linkLdPaths} -Wl,--start-group ${quotedArduinoArchive} ${sysLibs} -Wl,--end-group`;
+    }
     }
 
     const preLinkRsp = path.join(this.turboDir, 'pre_link.rsp');
@@ -1219,6 +1429,7 @@ class TurboEngine {
         postLinkRsp,
         mapFlag,
         arduinoArchive,
+        extraLinkInputs,
         objectFiles: objectFiles.map((o) => (path.isAbsolute(o) ? o : path.join(this.projectDir, o))),
       },
     };
@@ -1330,6 +1541,7 @@ class TurboEngine {
         linkTask.preLinkRsp,
         linkTask.postLinkRsp,
         linkTask.arduinoArchive,
+        ...(linkTask.extraLinkInputs || []),
         ...linkTask.objectFiles,
       ];
       for (const inp of linkInputs) {
@@ -1560,12 +1772,19 @@ class TurboEngine {
       this._saveTasksToGlobalObjCache(compiledTasks);
     }
 
-    onProgress(88, 'Packaging firmware binary (elf2image)...');
-    onLog('[TurboEngine] Generating final flashable firmware.bin...');
+    const isAvr = this.family === 'avr';
+    const firmwareName = isAvr ? 'firmware.hex' : 'firmware.bin';
+    if (isAvr) {
+      onProgress(88, 'Generating Intel HEX firmware...');
+      onLog('[TurboEngine] Generating final flashable firmware.hex...');
+    } else {
+      onProgress(88, 'Packaging firmware binary (elf2image)...');
+      onLog('[TurboEngine] Generating final flashable firmware.bin...');
+    }
 
     const elfPath = path.join(this.turboDir, 'firmware.elf');
-    const binPath = path.join(this.turboDir, 'firmware.bin');
-    const { sizeExe } = this._resolveToolchain(meta);
+    const binPath = path.join(this.turboDir, firmwareName);
+    const { sizeExe, objcopyExe } = this._resolveToolchain(meta);
 
     try {
       const binFresh =
@@ -1576,19 +1795,31 @@ class TurboEngine {
 
       const tasks = [];
       if (!skipElf2Image) {
-        const { flashMode, flashFreq, flashSize } = this._resolveFlashImageOptions();
-        const elf2imageArgs = [
-          '--chip', 'esp32',
-          'elf2image',
-          '--flash-mode', flashMode,
-          '--flash-freq', flashFreq,
-          '--flash-size', flashSize,
-          '--elf-sha256-offset', '0xb0',
-          '-o', binPath,
-          elfPath,
-        ];
-        const { cmd, args } = this._resolveElf2ImageCommand(elf2imageArgs);
-        tasks.push(execFileAsync(cmd, args, { cwd: this.projectDir, windowsHide: true }));
+        if (isAvr) {
+          if (!objcopyExe || !fs.existsSync(objcopyExe)) {
+            throw new Error('avr-objcopy executable not found in PlatformIO toolchain packages.');
+          }
+          tasks.push(
+            execFileAsync(objcopyExe, ['-O', 'ihex', '-R', '.eeprom', elfPath, binPath], {
+              cwd: this.projectDir,
+              windowsHide: true,
+            })
+          );
+        } else {
+          const { flashMode, flashFreq, flashSize } = this._resolveFlashImageOptions();
+          const elf2imageArgs = [
+            '--chip', 'esp32',
+            'elf2image',
+            '--flash-mode', flashMode,
+            '--flash-freq', flashFreq,
+            '--flash-size', flashSize,
+            '--elf-sha256-offset', '0xb0',
+            '-o', binPath,
+            elfPath,
+          ];
+          const { cmd, args } = this._resolveElf2ImageCommand(elf2imageArgs);
+          tasks.push(execFileAsync(cmd, args, { cwd: this.projectDir, windowsHide: true }));
+        }
       }
       tasks.push(execFileAsync(sizeExe, [elfPath], { encoding: 'utf8', windowsHide: true }));
 
@@ -1599,21 +1830,23 @@ class TurboEngine {
       onLog(sizeOutput.trim());
 
       const sizeLines = sizeOutput.trim().split(/\r?\n/);
-      let ramBytes = 22728;
-      let flashBytes = 329753;
-      if (sizeLines.length >= 2) {
-        const parts = sizeLines[1].trim().split(/\s+/);
-        if (parts.length >= 4) {
+      let ramBytes = isAvr ? 0 : 22728;
+      let flashBytes = isAvr ? 0 : 329753;
+      for (const line of sizeLines.slice(1)) {
+        const parts = line.trim().split(/\s+/);
+        if (parts.length >= 4 && /^\d+$/.test(parts[0])) {
           const text = parseInt(parts[0], 10) || 0;
           const data = parseInt(parts[1], 10) || 0;
           const bss = parseInt(parts[2], 10) || 0;
           ramBytes = data + bss;
           flashBytes = text + data;
+          break;
         }
       }
 
       const durationMs = Date.now() - startTime;
       const durationSec = Number((durationMs / 1000).toFixed(2));
+      const limits = this._resolveBoardMemoryLimits();
 
       onLog(`[TurboEngine] \x1b[32mBuild Succeeded in ${durationSec}s!\x1b[0m 🚀`);
       onProgress(100, 'Build Succeeded');
@@ -1622,9 +1855,9 @@ class TurboEngine {
         success: true,
         totalTimeSeconds: durationSec,
         ramUsageBytes: ramBytes,
-        ramMaxBytes: 327680,
+        ramMaxBytes: limits.ramMaxBytes,
         flashUsageBytes: flashBytes,
-        flashMaxBytes: 3145728,
+        flashMaxBytes: limits.flashMaxBytes,
         binPath,
         elfPath,
       };
@@ -1632,6 +1865,32 @@ class TurboEngine {
       onProgress(100, 'Packaging Failed');
       throw err;
     }
+  }
+
+  getFirmwareFileName() {
+    return this.family === 'avr' ? 'firmware.hex' : 'firmware.bin';
+  }
+
+  _resolveBoardMemoryLimits() {
+    if (this.family === 'avr') {
+      const boardId = this._resolveBoardId();
+      const boardJson = path.join(this.pioHome, 'platforms', 'atmelavr', 'boards', `${boardId}.json`);
+      try {
+        if (fs.existsSync(boardJson)) {
+          const parsed = JSON.parse(fs.readFileSync(boardJson, 'utf8'));
+          const flash = Number(parsed?.upload?.maximum_size);
+          const ram = Number(parsed?.upload?.maximum_ram_size);
+          if (flash > 0 && ram > 0) {
+            return { ramMaxBytes: ram, flashMaxBytes: flash };
+          }
+        }
+      } catch {}
+      if (boardId === 'megaatmega2560') {
+        return { ramMaxBytes: 8192, flashMaxBytes: 253952 };
+      }
+      return { ramMaxBytes: 2048, flashMaxBytes: 32256 };
+    }
+    return { ramMaxBytes: 327680, flashMaxBytes: 3145728 };
   }
 
   _resolveUploadSpeed(defaultSpeed = 921600) {
@@ -1660,6 +1919,11 @@ class TurboEngine {
   }
 
   canFastFlash() {
+    if (this.family === 'avr') {
+      const hexPath = path.join(this.turboDir, 'firmware.hex');
+      const avrdude = TurboEngine._findAvrdude(this.pioHome, this.pioPackages);
+      return Boolean(avrdude) && fs.existsSync(hexPath);
+    }
     this._ensureCachedFile('bootloader.bin');
     this._ensureCachedFile('partitions.bin');
     const binPath = path.join(this.turboDir, 'firmware.bin');
@@ -1822,6 +2086,116 @@ class TurboEngine {
     });
   }
 
+  _resolveAvrdudeCommand({ port = '', speed, hexPath } = {}) {
+    const avrdude = TurboEngine._findAvrdude(this.pioHome, this.pioPackages);
+    if (!avrdude) return null;
+    const boardId = this._resolveBoardId();
+    let mcu = 'atmega328p';
+    let protocol = 'arduino';
+    let boardSpeed = 115200;
+    const boardJson = path.join(this.pioHome, 'platforms', 'atmelavr', 'boards', `${boardId}.json`);
+    try {
+      if (fs.existsSync(boardJson)) {
+        const parsed = JSON.parse(fs.readFileSync(boardJson, 'utf8'));
+        if (parsed?.build?.mcu) mcu = parsed.build.mcu;
+        if (parsed?.upload?.protocol) protocol = parsed.upload.protocol;
+        if (parsed?.upload?.speed) boardSpeed = Number(parsed.upload.speed) || boardSpeed;
+      }
+    } catch {}
+    const iniProtocol = this._readEnvOption('upload_protocol');
+    if (iniProtocol) protocol = iniProtocol.trim();
+    const baud = Number(speed) || this._resolveUploadSpeed(boardSpeed) || boardSpeed;
+    const args = ['-p', mcu];
+    if (avrdude.conf) args.push('-C', avrdude.conf);
+    args.push('-c', protocol, '-b', String(baud));
+    if (port) args.push('-P', port);
+    args.push('-D');
+    if (protocol === 'urclock') args.push('-xnometadata');
+    args.push('-U', `flash:w:${hexPath}:i`);
+    return { cmd: avrdude.exe, args, mcu, protocol, baud };
+  }
+
+  async _uploadAvr({
+    port = '',
+    speed,
+    onLog = () => {},
+    onProgress = () => {},
+    onProcess = () => {},
+  } = {}) {
+    const hexPath = path.join(this.turboDir, 'firmware.hex');
+    if (!fs.existsSync(hexPath)) {
+      throw new Error('Firmware HEX not found. Please build first.');
+    }
+    if (!port) {
+      throw new Error('No upload port selected. Connect the board or select a COM port first.');
+    }
+    const invocation = this._resolveAvrdudeCommand({ port, speed, hexPath });
+    if (!invocation) {
+      throw new Error('avrdude executable not found in PlatformIO toolchain packages.');
+    }
+
+    onLog(
+      `[TurboEngine] Direct high-speed flash${port ? ` to ${port}` : ''} @ ${invocation.baud} baud (${invocation.protocol})...`
+    );
+    onProgress(8, `Starting flash @ ${invocation.baud} baud...`);
+
+    return new Promise((resolve, reject) => {
+      const proc = spawn(invocation.cmd, invocation.args, {
+        cwd: this.projectDir,
+        windowsHide: true,
+        stdio: ['ignore', 'pipe', 'pipe'],
+      });
+      if (onProcess) onProcess(proc);
+
+      let output = '';
+      let stalledOut = false;
+      const INACTIVITY_TIMEOUT_MS = 25000;
+      let watchdog = setTimeout(() => {
+        stalledOut = true;
+        TurboEngine._killProcessTree(proc);
+      }, INACTIVITY_TIMEOUT_MS);
+      const bumpWatchdog = () => {
+        clearTimeout(watchdog);
+        watchdog = setTimeout(() => {
+          stalledOut = true;
+          TurboEngine._killProcessTree(proc);
+        }, INACTIVITY_TIMEOUT_MS);
+      };
+
+      const handleChunk = (data, isErr = false) => {
+        bumpWatchdog();
+        const cleaned = data.toString().replace(/\x1b\[[0-9;]*[A-Za-z]/g, '');
+        for (const line of cleaned.split(/[\r\n]+/).map((s) => s.trim()).filter(Boolean)) {
+          output += line + '\n';
+          onLog(isErr ? `[stderr] ${line}` : line);
+          if (/Reading|Writing|Verifying/i.test(line)) {
+            onProgress(55, line.slice(0, 80));
+          }
+        }
+      };
+      proc.stdout.on('data', (d) => handleChunk(d, false));
+      proc.stderr.on('data', (d) => handleChunk(d, true));
+      proc.on('error', (err) => {
+        clearTimeout(watchdog);
+        if (onProcess) onProcess(null);
+        reject(err);
+      });
+      proc.on('close', (code) => {
+        clearTimeout(watchdog);
+        if (onProcess) onProcess(null);
+        if (stalledOut) {
+          reject(new Error(`Flash stalled (no response from ${port || 'board'} for 25s). Check the USB cable and try again.`));
+        } else if (code === 0) {
+          onProgress(100, 'Upload Complete');
+          onLog('[TurboEngine] Flashing completed successfully! Board is rebooting.');
+          resolve({ success: true, port });
+        } else {
+          reject(new Error(output.trim() || `avrdude failed with code ${code}`));
+        }
+      });
+    });
+  }
+
   async upload({
     port = '',
     speed,
@@ -1833,6 +2207,9 @@ class TurboEngine {
     onProgress = () => {},
     onProcess = () => {},
   } = {}) {
+    if (this.family === 'avr') {
+      return this._uploadAvr({ port, speed, onLog, onProgress, onProcess });
+    }
     this._ensureCachedFile('bootloader.bin');
     this._ensureCachedFile('partitions.bin');
     const binPath = path.join(this.turboDir, 'firmware.bin');
@@ -1871,7 +2248,7 @@ class TurboEngine {
     if (fs.existsSync(turboObj)) {
       fs.rmSync(turboObj, { recursive: true, force: true });
     }
-    for (const fileName of ['build.ninja', 'firmware.elf', 'firmware.bin', 'firmware.map', 'link_objects.rsp']) {
+    for (const fileName of ['build.ninja', 'firmware.elf', 'firmware.bin', 'firmware.hex', 'firmware.map', 'link_objects.rsp']) {
       const target = path.join(this.turboDir, fileName);
       if (fs.existsSync(target)) {
         fs.unlinkSync(target);

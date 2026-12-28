@@ -307,6 +307,115 @@ test('TurboEngine _parseDepfile and global lib_obj_cache reuse cached library ob
   assert.equal(missAfterHeaderEdit, null);
 });
 
+test('TurboEngine supports AVR boards and links core/variant archives into firmware.hex', (t) => {
+  const projectDir = createTempDir();
+  const pioHome = createTempDir();
+  const prevPioCoreDir = process.env.PLATFORMIO_CORE_DIR;
+  process.env.PLATFORMIO_CORE_DIR = pioHome;
+  t.after(() => {
+    if (prevPioCoreDir === undefined) delete process.env.PLATFORMIO_CORE_DIR;
+    else process.env.PLATFORMIO_CORE_DIR = prevPioCoreDir;
+    fs.rmSync(projectDir, { recursive: true, force: true });
+    fs.rmSync(pioHome, { recursive: true, force: true });
+  });
+
+  fs.writeFileSync(
+    path.join(projectDir, 'platformio.ini'),
+    '[env:uno]\nplatform = atmelavr\nboard = uno\nframework = arduino\n',
+    'utf8'
+  );
+  fs.mkdirSync(path.join(projectDir, 'src'), { recursive: true });
+  fs.writeFileSync(path.join(projectDir, 'src', 'main.cpp'), '#include <Arduino.h>\nvoid setup() {}\nvoid loop() {}\n');
+
+  const ext = process.platform === 'win32' ? '.exe' : '';
+  const pkgDir = path.join(pioHome, 'packages');
+  const tcBin = path.join(pkgDir, 'toolchain-atmelavr', 'bin');
+  fs.mkdirSync(tcBin, { recursive: true });
+  for (const bin of [`avr-g++${ext}`, `avr-gcc${ext}`, `avr-size${ext}`, `avr-objcopy${ext}`]) {
+    fs.writeFileSync(path.join(tcBin, bin), '');
+  }
+  const frameworkDir = path.join(pkgDir, 'framework-arduino-avr');
+  const coreDir = path.join(frameworkDir, 'cores', 'arduino');
+  const variantDir = path.join(frameworkDir, 'variants', 'standard');
+  fs.mkdirSync(coreDir, { recursive: true });
+  fs.mkdirSync(variantDir, { recursive: true });
+  const boardDir = path.join(pioHome, 'platforms', 'atmelavr', 'boards');
+  fs.mkdirSync(boardDir, { recursive: true });
+  fs.writeFileSync(
+    path.join(boardDir, 'uno.json'),
+    JSON.stringify({ upload: { maximum_ram_size: 2048, maximum_size: 32256 } }),
+    'utf8'
+  );
+
+  assert.equal(TurboEngine.isSupported(projectDir, 'uno'), true);
+  assert.equal(TurboEngine.isSupported(projectDir, 'pico'), false);
+
+  const engine = new TurboEngine(projectDir, 'uno', { managedLibDir: path.join(projectDir, 'managed') });
+  assert.equal(engine.family, 'avr');
+  assert.equal(engine.getFirmwareFileName(), 'firmware.hex');
+  fs.mkdirSync(engine.buildDir, { recursive: true });
+  fs.writeFileSync(path.join(engine.buildDir, 'libFrameworkArduinoVariant.a'), '');
+  engine.ensureArduinoArchive = () => {
+    const archive = path.join(engine.buildDir, 'libFrameworkArduino.a');
+    fs.writeFileSync(archive, '');
+    return archive;
+  };
+
+  const plan = engine.generateNinja({
+    defines: ['ARDUINO_AVR_UNO', 'F_CPU=16000000L'],
+    cxx_flags: ['-fno-exceptions', '-mmcu=atmega328p', '-Os', '-ffunction-sections', '-fdata-sections', '-flto'],
+    cc_flags: ['-mmcu=atmega328p', '-Os', '-flto'],
+    includes: { build: [coreDir, variantDir], compatlib: [] },
+  });
+  const ninja = fs.readFileSync(plan.ninjaFilePath, 'utf8');
+  const preLink = fs.readFileSync(path.join(engine.turboDir, 'pre_link.rsp'), 'utf8');
+  const postLink = fs.readFileSync(path.join(engine.turboDir, 'post_link.rsp'), 'utf8');
+  const flagsRsp = fs.readFileSync(path.join(engine.turboDir, 'cxx_flags.rsp'), 'utf8');
+  assert.match(flagsRsp, /-mmcu=atmega328p/);
+  assert.doesNotMatch(flagsRsp, / -pipe/);
+  assert.match(preLink, /-mmcu=atmega328p/);
+  assert.match(preLink, /-flto/);
+  assert.match(postLink, /libFrameworkArduinoVariant\.a/);
+  assert.match(postLink, /libFrameworkArduino\.a/);
+  assert.match(postLink, /-Wl,--start-group/);
+  assert.match(ninja, /firmware\.elf/);
+  assert.equal(plan.compileTasks.length, 1);
+  assert.deepEqual(engine._resolveBoardMemoryLimits(), { ramMaxBytes: 2048, flashMaxBytes: 32256 });
+});
+
+test('ToolchainService.getToolchainStatus recognizes AVR toolchain and turbo cache', (t) => {
+  const fakeHome = createTempDir();
+  t.after(() => fs.rmSync(fakeHome, { recursive: true, force: true }));
+
+  const ext = process.platform === 'win32' ? '.exe' : '';
+  const pioHome = path.join(fakeHome, 'AppData', 'Local', 'Turbo IDE', 'toolchain');
+  const pioExe = path.join(pioHome, 'penv', 'Scripts', 'pio.exe');
+  const avrGxx = path.join(pioHome, 'packages', 'toolchain-atmelavr', 'bin', `avr-g++${ext}`);
+  fs.mkdirSync(path.dirname(pioExe), { recursive: true });
+  fs.mkdirSync(path.dirname(avrGxx), { recursive: true });
+  fs.mkdirSync(path.join(pioHome, 'platforms', 'atmelavr'), { recursive: true });
+  fs.mkdirSync(path.join(pioHome, 'packages', 'framework-arduino-avr'), { recursive: true });
+  const cacheDir = path.join(pioHome, 'turbo_cache', 'uno__fw-5.4.0');
+  fs.mkdirSync(cacheDir, { recursive: true });
+  fs.writeFileSync(pioExe, '');
+  fs.writeFileSync(avrGxx, '');
+  fs.writeFileSync(path.join(cacheDir, 'base_metadata.json'), '{}', 'utf8');
+  fs.writeFileSync(path.join(cacheDir, 'libFrameworkArduino.a'), '', 'utf8');
+  fs.writeFileSync(path.join(cacheDir, 'libFrameworkArduinoVariant.a'), '', 'utf8');
+
+  const status = ToolchainService.getToolchainStatus({
+    environment: 'uno',
+    env: { USERPROFILE: fakeHome, HOME: fakeHome, PATH: '' },
+    checkPyserial: false,
+  });
+  assert.equal(status.targetPlatform, 'atmelavr');
+  assert.equal(status.platformInstalled, true);
+  assert.equal(status.compilerInstalled, true);
+  assert.equal(status.frameworkInstalled, true);
+  assert.equal(status.turboCacheWarmed, true);
+  assert.equal(status.ready, true);
+});
+
 test('ToolchainService.getToolchainStatus skips pyserial subprocess probe when checkPyserial is false', (t) => {
   const fakeHome = createTempDir();
   t.after(() => fs.rmSync(fakeHome, { recursive: true, force: true }));

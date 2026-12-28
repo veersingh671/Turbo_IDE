@@ -104,7 +104,9 @@ export const explainBuildFailure = (
     };
   }
 
-  const missingPackage = output.match(/(?:Could not find the package|Package)\s+['"]?([^'"\r\n]+)['"]?/i);
+  const missingPackage =
+    output.match(/Could not find the package with\s+['"]([^'"\r\n]+)['"]/i) ||
+    output.match(/(?:Could not find the package|Package)\s+(?:with\s+)?['"]?([^'"\r\n]+)['"]?/i);
   if (missingPackage) {
     return {
       title: 'A PlatformIO package is missing',

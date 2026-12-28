@@ -14,6 +14,7 @@ const GithubCliService = require('./githubCliService.cjs');
 const ToolchainService = require('./toolchainService.cjs');
 const UsbDriverService = require('./usbDriverService.cjs');
 const GitRemoteService = require('./gitRemoteService.cjs');
+const BoardConfigService = require('./boardConfig.cjs');
 const AppPaths = require('./appPaths.cjs');
 const { buildContextMenuTemplate } = require('./contextMenu.cjs');
 
@@ -781,6 +782,13 @@ ipcMain.handle('project:getCurrentPath', async () => {
   return currentWorkspacePath;
 });
 
+ipcMain.handle('project:getBoardConfig', async (event, options = {}) => {
+  const requestedPath = typeof options?.path === 'string' ? options.path : '';
+  const targetDir =
+    requestedPath && fs.existsSync(requestedPath) ? requestedPath : currentWorkspacePath;
+  return BoardConfigService.parseProjectBoardConfig(targetDir, options?.env);
+});
+
 ipcMain.handle('project:getWorkspaceInfo', async () => {
   return {
     hasWorkspace: hasActiveWorkspace,
@@ -1170,8 +1178,9 @@ ipcMain.handle('project:upload', async (event, {
       const engine = new TurboEngine(currentWorkspacePath, selectedEnv, {
         managedLibDir: getManagedLibraryDir(),
       });
-      const turboBin = path.join(engine.turboDir, 'firmware.bin');
-      const pioBin = path.join(engine.buildDir, 'firmware.bin');
+      const firmwareName = engine.getFirmwareFileName();
+      const turboBin = path.join(engine.turboDir, firmwareName);
+      const pioBin = path.join(engine.buildDir, firmwareName);
       const turboIsFresh =
         fs.existsSync(turboBin) &&
         (!fs.existsSync(pioBin) || fs.statSync(turboBin).mtimeMs >= fs.statSync(pioBin).mtimeMs);
@@ -1529,7 +1538,7 @@ ipcMain.handle('project:exportBinary', async (event, env) => {
       path.join(currentWorkspacePath, '.pio', 'turbo'),
       path.join(currentWorkspacePath, '.pio', 'build', selectedEnv),
     ];
-    const artifactNames = ['firmware.bin', 'firmware.elf', 'bootloader.bin', 'partitions.bin'];
+    const artifactNames = ['firmware.bin', 'firmware.hex', 'firmware.elf', 'bootloader.bin', 'partitions.bin'];
     const foundFiles = [];
 
     for (const name of artifactNames) {
@@ -1705,6 +1714,7 @@ ipcMain.handle('project:convertIno', async (event, {
       targetIno = result.filePaths[0];
     }
 
+    const managedLibDir = getManagedLibraryDir();
     const conversionResult = InoConverter.convert({
       inoPath: targetIno,
       projectDir: asNewProject ? null : currentWorkspacePath,
@@ -1714,7 +1724,7 @@ ipcMain.handle('project:convertIno', async (event, {
       destinationDir: destinationDir || null,
       projectName: projectName || null,
       selectedLibraries: selectedLibraries || null,
-      managedLibDir: getManagedLibraryDir(),
+      managedLibDir,
       autoAddLibraries,
       autoCopyArduinoLibs,
       importAccompanyingFiles,
@@ -1727,20 +1737,53 @@ ipcMain.handle('project:convertIno', async (event, {
       saveLastWorkspacePath(currentWorkspacePath);
     }
 
+    let depInstallRes = { installed: [], copied: [], failed: [], clearedIniSpecs: [] };
+    if (autoAddLibraries && conversionResult.projectDir) {
+      try {
+        depInstallRes = await LibraryService.resolveAndInstallSketchDependencies({
+          projectDir: conversionResult.projectDir,
+          managedLibDir,
+          cacheDir: app.getPath('userData'),
+          packageSpecs: conversionResult.librariesAddedToIni || [],
+          unknownHeaders: conversionResult.unknownHeaders || [],
+          builtinHeaders: InoConverter.BUILTIN_HEADERS,
+          onLog: sendBuildLog,
+        });
+      } catch (depErr) {
+        sendBuildLog(`[InoConverter] Dependency resolution warning: ${depErr.message}`);
+      }
+    }
+
+    const clearedSet = new Set(depInstallRes.clearedIniSpecs || []);
+    const remainingIniLibs = (conversionResult.librariesAddedToIni || []).filter((s) => !clearedSet.has(s));
+    const combinedCopiedLibs = Array.from(
+      new Set([...(conversionResult.librariesCopiedToLib || []), ...(depInstallRes.copied || [])])
+    );
+
     // Emit logs so beginner sees what was accomplished
     if (mainWindow && mainWindow.webContents) {
       mainWindow.webContents.send('project:build-log', `[InoConverter] Sketch transpiled: ${conversionResult.originalIno}`);
-      if (conversionResult.librariesAddedToIni && conversionResult.librariesAddedToIni.length > 0) {
-        mainWindow.webContents.send('project:build-log', `[InoConverter] Added ${conversionResult.librariesAddedToIni.length} libraries to platformio.ini: ${conversionResult.librariesAddedToIni.join(', ')}`);
+      if (depInstallRes.installed.length > 0) {
+        mainWindow.webContents.send('project:build-log', `[InoConverter] Auto-installed ${depInstallRes.installed.length} libraries into lib/: ${depInstallRes.installed.join(', ')}`);
       }
-      if (conversionResult.librariesCopiedToLib && conversionResult.librariesCopiedToLib.length > 0) {
-        mainWindow.webContents.send('project:build-log', `[InoConverter] Copied ${conversionResult.librariesCopiedToLib.length} Turbo IDE libraries to lib/: ${conversionResult.librariesCopiedToLib.join(', ')}`);
+      if (remainingIniLibs.length > 0) {
+        mainWindow.webContents.send('project:build-log', `[InoConverter] Added ${remainingIniLibs.length} libraries to platformio.ini: ${remainingIniLibs.join(', ')}`);
+      }
+      if (combinedCopiedLibs.length > 0) {
+        mainWindow.webContents.send('project:build-log', `[InoConverter] Copied ${combinedCopiedLibs.length} Turbo IDE libraries to lib/: ${combinedCopiedLibs.join(', ')}`);
+      }
+      if (depInstallRes.failed.length > 0) {
+        mainWindow.webContents.send('project:build-log', `[InoConverter] Could not auto-install: ${depInstallRes.failed.join(', ')}`);
       }
     }
 
     return {
       success: true,
       ...conversionResult,
+      librariesAddedToIni: remainingIniLibs,
+      librariesCopiedToLib: combinedCopiedLibs,
+      librariesInstalledToLib: depInstallRes.installed,
+      libraryInstallWarnings: depInstallRes.failed,
       currentWorkspacePath,
     };
   } catch (err) {

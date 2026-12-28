@@ -39,6 +39,12 @@ class SerialService {
     return process.platform === 'win32' ? 'python.exe' : 'python3';
   }
 
+  getPythonExecutable() {
+    const resolved = this._resolvePython();
+    this.pythonExe = resolved;
+    return resolved;
+  }
+
   listPorts() {
     if (this._listPortsPromise) {
       return this._listPortsPromise;
@@ -117,7 +123,7 @@ class SerialService {
     // 2. Try python pyserial list_ports asynchronously for rich USB device metadata
     try {
       const code = "import serial.tools.list_ports as lp, json; print(json.dumps([{'port': p.device, 'description': p.description, 'manufacturer': p.manufacturer or ''} for p in lp.comports()]))";
-      const { stdout } = await execFileAsync(this.pythonExe, ['-c', code], {
+      const { stdout } = await execFileAsync(this.getPythonExecutable(), ['-c', code], {
         windowsHide: true,
         encoding: 'utf8',
         timeout: 2500,
@@ -160,7 +166,7 @@ class SerialService {
     this.activePort = port;
     this.activeBaud = baudRate;
 
-    const proc = spawn(this.pythonExe, ['-u', this.workerScript, port, baudRate.toString()], {
+    const proc = spawn(this.getPythonExecutable(), ['-u', this.workerScript, port, baudRate.toString()], {
       windowsHide: true,
       stdio: ['pipe', 'pipe', 'pipe'],
     });
@@ -270,7 +276,7 @@ class SerialService {
     ].join('; ');
 
     try {
-      await execFileAsync(this.pythonExe, ['-c', code], {
+      await execFileAsync(this.getPythonExecutable(), ['-c', code], {
         windowsHide: true,
         timeout: 4000,
       });

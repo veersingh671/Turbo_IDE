@@ -296,3 +296,51 @@ test('converts a library example using its owning local library without scanning
   assert.equal(fs.existsSync(path.join(copiedLib, 'Basic_project')), false);
   assert.equal(fs.existsSync(path.join(result.projectDir, 'lib', 'UnrelatedLib')), false);
 });
+
+test('prefers managed library over registry spec and collects unknown + #ifdef headers while ignoring builtin ESP32/C++ headers', (t) => {
+  const root = createTempDir();
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+
+  const managedRoot = path.join(root, 'managed');
+  const localJsonLib = path.join(managedRoot, 'ArduinoJson');
+  fs.mkdirSync(path.join(localJsonLib, 'src'), { recursive: true });
+  fs.writeFileSync(path.join(localJsonLib, 'library.properties'), 'name=ArduinoJson\nversion=7.0.0\n', 'utf8');
+  fs.writeFileSync(path.join(localJsonLib, 'src', 'ArduinoJson.h'), '#pragma once\n', 'utf8');
+
+  const sketchDir = path.join(root, 'Sketch');
+  fs.mkdirSync(sketchDir, { recursive: true });
+  const sketchFile = path.join(sketchDir, 'Demo.ino');
+  fs.writeFileSync(
+    sketchFile,
+    [
+      '#include <ArduinoJson.h>',
+      '#include <esp_sleep.h>',
+      '#include <vector>',
+      '#ifdef ESP32',
+      '  #include <MyThirdPartySensor.h>',
+      '#endif',
+      'void setup() {}',
+      'void loop() {}',
+    ].join('\n'),
+    'utf8'
+  );
+
+  const analysis = InoConverter.analyzeSketch(sketchFile, null, { managedLibDir: managedRoot });
+  const jsonEntry = analysis.detectedLibraries.find((l) => l.header === 'ArduinoJson.h');
+  const unknownEntry = analysis.detectedLibraries.find((l) => l.header === 'MyThirdPartySensor.h');
+  const sleepEntry = analysis.detectedLibraries.find((l) => l.header === 'esp_sleep.h');
+  assert.equal(jsonEntry?.category, 'managed_library');
+  assert.equal(sleepEntry?.category, 'builtin');
+  assert.equal(unknownEntry?.category, 'unknown');
+  assert.equal(unknownEntry?.selected, true);
+
+  const conv = InoConverter.convert({
+    inoPath: sketchFile,
+    asNewProject: true,
+    targetEnv: 'esp32dev',
+    managedLibDir: managedRoot,
+  });
+  assert.deepEqual(conv.librariesCopiedToLib, ['ArduinoJson']);
+  assert.deepEqual(conv.librariesAddedToIni, []);
+  assert.deepEqual(conv.unknownHeaders, ['MyThirdPartySensor.h']);
+});

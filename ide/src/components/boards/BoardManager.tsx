@@ -9,6 +9,7 @@ import { notificationService } from '../../services/notificationService';
 import { SidebarViewHeader } from '../common/SidebarViewHeader';
 import {
   BOARD_DEFINITIONS,
+  getBoardToolDefaults,
   CORE_AFFINITY_OPTIONS,
   CORE_DEBUG_LEVEL_OPTIONS,
   CPU_FREQ_OPTIONS,
@@ -43,12 +44,25 @@ export const BoardManager: React.FC = () => {
       connection: s.connection,
     }))
   );
+  const selectedBoard = BOARD_DEFINITIONS.find(
+    (b) => b.name === boardConfig.board || b.env === boardConfig.environment
+  );
+  const isEsp32Board =
+    selectedBoard?.isEsp32 ??
+    (/esp32/i.test(boardConfig.platform) ||
+      /^(esp32|nodemcu-32s|esp32dev)/i.test(boardConfig.environment));
   const [envDraft, setEnvDraft] = useState(boardConfig.environment);
   const [esp32OptionsOpen, setEsp32OptionsOpen] = useState(false);
 
   useEffect(() => {
     setEnvDraft(boardConfig.environment);
   }, [boardConfig.environment]);
+
+  useEffect(() => {
+    if (!isEsp32Board) {
+      setEsp32OptionsOpen(false);
+    }
+  }, [isEsp32Board]);
 
   const commitEnvironment = () => {
     const trimmed = envDraft.trim();
@@ -67,11 +81,13 @@ export const BoardManager: React.FC = () => {
   const handleBoardChange = (boardName: string) => {
     const selected = BOARD_DEFINITIONS.find((b) => b.name === boardName);
     if (selected) {
+      const boardDefaults = getBoardToolDefaults(selected.env);
       setBoardConfig({
         board: selected.name,
         platform: selected.platform,
         framework: selected.framework,
         environment: selected.env,
+        ...boardDefaults,
       });
       notificationService.success(`Switched target board to ${selected.name}`);
       void useToolchainStore.getState().checkToolchain(selected.env).then((tc) => {
@@ -238,28 +254,120 @@ export const BoardManager: React.FC = () => {
         <span>Hardware toolchain synchronized with active project configuration</span>
       </div>
 
-      {/* ESP32 CPU, Flash, Partition, PSRAM, JTAG & Zigbee Options */}
-      <div style={{ borderTop: '1px solid var(--border-secondary)', paddingTop: '10px' }}>
+      {/* Highlighted ESP32 Execution, Flash & Memory feature (ESP32 family only) */}
+      {isEsp32Board && (
+      <div
+        style={{
+          display: 'flex',
+          flexDirection: 'column',
+          gap: '8px',
+          padding: '10px',
+          borderRadius: 'var(--radius-small)',
+          background: 'linear-gradient(135deg, color-mix(in srgb, var(--accent-bright) 16%, var(--bg-main)) 0%, color-mix(in srgb, var(--accent-secondary) 10%, var(--bg-main)) 100%)',
+          border: '1px solid color-mix(in srgb, var(--accent-bright) 55%, transparent)',
+          boxShadow: '0 0 0 1px color-mix(in srgb, var(--accent-bright) 18%, transparent), 0 10px 24px -16px var(--accent-bright)',
+        }}
+      >
         <button
           type="button"
           onClick={() => setEsp32OptionsOpen((prev) => !prev)}
           style={{
             width: '100%',
             display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            fontSize: '11px',
-            fontWeight: 600,
-            color: 'var(--text-secondary)',
-            padding: '2px 0',
+            flexDirection: 'column',
+            gap: '8px',
+            padding: 0,
+            background: 'transparent',
+            border: 'none',
+            cursor: 'pointer',
+            textAlign: 'left',
           }}
         >
-          <span>ESP32 EXECUTION, FLASH &amp; MEMORY OPTIONS</span>
-          {esp32OptionsOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+          <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', width: '100%' }}>
+            <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+              <span style={{ fontSize: '9px', fontWeight: 700, letterSpacing: '0.1em', textTransform: 'uppercase', color: 'var(--accent-bright)' }}>
+                ESP32 Family
+              </span>
+              <span
+                style={{
+                  fontSize: '8px',
+                  fontWeight: 700,
+                  letterSpacing: '0.06em',
+                  padding: '1px 5px',
+                  borderRadius: '999px',
+                  background: 'color-mix(in srgb, var(--accent-bright) 22%, transparent)',
+                  color: 'var(--accent-bright)',
+                  border: '1px solid color-mix(in srgb, var(--accent-bright) 40%, transparent)',
+                }}
+              >
+                ACTIVE
+              </span>
+            </span>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '2px', fontSize: '9.5px', fontWeight: 600, color: 'var(--accent-bright)' }}>
+              {esp32OptionsOpen ? 'Collapse' : 'Configure'}
+              {esp32OptionsOpen ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+            </span>
+          </span>
+
+          <span style={{ fontSize: '12px', fontWeight: 700, letterSpacing: '0.02em', color: 'var(--text-primary)' }}>
+            Execution, Flash &amp; Memory
+          </span>
+
+          <span
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              width: '100%',
+              borderRadius: '5px',
+              overflow: 'hidden',
+              background: 'color-mix(in srgb, var(--bg-main) 55%, transparent)',
+              border: '1px solid color-mix(in srgb, var(--accent-bright) 18%, var(--border-secondary))',
+            }}
+          >
+            {(
+              [
+                ['Execution', boardConfig.cpuFreq || DEFAULT_ESP32_TOOL_OPTIONS.cpuFreq],
+                [
+                  'Flash',
+                  `${boardConfig.flashSize || DEFAULT_ESP32_TOOL_OPTIONS.flashSize} · ${boardConfig.flashMode || DEFAULT_ESP32_TOOL_OPTIONS.flashMode}/${boardConfig.flashFreq || DEFAULT_ESP32_TOOL_OPTIONS.flashFreq}`,
+                ],
+                ['Memory', `PSRAM ${boardConfig.psram || DEFAULT_ESP32_TOOL_OPTIONS.psram}`],
+              ] as const
+            ).map(([label, value], index) => (
+              <span
+                key={label}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: '8px',
+                  padding: '4px 7px',
+                  borderTop: index === 0 ? 'none' : '1px solid color-mix(in srgb, var(--accent-bright) 12%, var(--border-secondary))',
+                }}
+              >
+                <span style={{ fontSize: '9px', fontWeight: 700, letterSpacing: '0.07em', textTransform: 'uppercase', color: 'var(--accent-bright)', flexShrink: 0 }}>
+                  {label}
+                </span>
+                <span
+                  title={value}
+                  style={{
+                    fontSize: '10.5px',
+                    fontWeight: 500,
+                    color: 'var(--text-primary)',
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  {value}
+                </span>
+              </span>
+            ))}
+          </span>
         </button>
 
         {esp32OptionsOpen && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', marginTop: '10px' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', paddingTop: '8px', borderTop: '1px solid color-mix(in srgb, var(--accent-bright) 16%, var(--border-secondary))' }}>
             {(
               [
                 ['CPU Frequency', 'cpuFreq', CPU_FREQ_OPTIONS],
@@ -296,6 +404,7 @@ export const BoardManager: React.FC = () => {
           </div>
         )}
       </div>
+      )}
       </div>
     </div>
   );

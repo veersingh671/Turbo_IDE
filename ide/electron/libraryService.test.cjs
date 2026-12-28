@@ -340,3 +340,124 @@ test('LibraryService.installOnline downloads the exact requested version before 
   assert.match(updatedIni, /keep\/Existing @ \^1\.0\.0/);
   assert.match(updatedIni, /owner\/FooLib @ \^1\.5\.0/);
 });
+
+test('LibraryService.getVersions strips @ constraint before querying PlatformIO package URL', async (t) => {
+  const originalFetch = LibraryService._fetchBuffer;
+  const originalArd = LibraryService._loadArduinoRegistry;
+  const fetchedUrls = [];
+  LibraryService._loadArduinoRegistry = async () => [];
+  LibraryService._fetchBuffer = async (url) => {
+    fetchedUrls.push(url);
+    return Buffer.from(
+      JSON.stringify({
+        versions: [
+          { name: '6.21.5', files: [{ download_url: 'https://example.invalid/ArduinoJson-6.21.5.tar.gz' }] },
+        ],
+      })
+    );
+  };
+  t.after(() => {
+    LibraryService._fetchBuffer = originalFetch;
+    LibraryService._loadArduinoRegistry = originalArd;
+  });
+
+  const res = await LibraryService.getVersions({
+    packageSpec: 'bblanchon/ArduinoJson @ ^6.21.4',
+    name: 'ArduinoJson',
+  });
+  assert.equal(res.success, true);
+  assert.deepEqual(res.versions, ['6.21.5']);
+  assert.equal(
+    fetchedUrls[0],
+    'https://api.registry.platformio.org/v3/packages/bblanchon/library/ArduinoJson'
+  );
+});
+
+test('LibraryService.resolveAndInstallSketchDependencies installs registry, unknown, and transitive deps into project lib/ and clears resolved lib_deps', async (t) => {
+  const root = createTempDir();
+  const projectDir = path.join(root, 'proj');
+  const managedLibDir = path.join(root, 'managed');
+  fs.mkdirSync(path.join(projectDir, 'lib'), { recursive: true });
+  fs.mkdirSync(managedLibDir, { recursive: true });
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+
+  // Pre-seed a managed transitive dependency ("Adafruit Unified Sensor")
+  const sensorDir = path.join(managedLibDir, 'Adafruit Unified Sensor');
+  fs.mkdirSync(path.join(sensorDir, 'src'), { recursive: true });
+  fs.writeFileSync(path.join(sensorDir, 'library.properties'), 'name=Adafruit Unified Sensor\nversion=1.1.14\n', 'utf8');
+  fs.writeFileSync(path.join(sensorDir, 'src', 'Adafruit_Sensor.h'), '#pragma once\n', 'utf8');
+
+  const iniPath = path.join(projectDir, 'platformio.ini');
+  fs.writeFileSync(
+    iniPath,
+    [
+      '[env:esp32dev]',
+      'platform = espressif32',
+      'board = esp32dev',
+      'lib_deps =',
+      '    adafruit/DHT sensor library @ ^1.4.6',
+      '',
+    ].join('\n'),
+    'utf8'
+  );
+
+  const originalInstallOnline = LibraryService.installOnline;
+  const originalSearchOnline = LibraryService.searchOnline;
+  LibraryService.searchOnline = async ({ query }) => {
+    if (/onebutton/i.test(query)) {
+      return {
+        success: true,
+        libraries: [
+          {
+            name: 'OneButton',
+            packageSpec: 'mathertel/OneButton',
+            version: '2.5.0',
+            headers: ['OneButton.h'],
+            downloadUrl: 'https://example.invalid/OneButton.zip',
+            registrySource: 'arduino_registry',
+            stars: 100,
+          },
+        ],
+      };
+    }
+    return { success: true, libraries: [] };
+  };
+  LibraryService.installOnline = async ({ packageSpec, name }) => {
+    const label = String(name || packageSpec).split('/').pop().trim();
+    const dest = path.join(projectDir, 'lib', label);
+    fs.mkdirSync(path.join(dest, 'src'), { recursive: true });
+    if (/dht/i.test(label)) {
+      fs.writeFileSync(
+        path.join(dest, 'library.properties'),
+        'name=DHT sensor library\nversion=1.4.6\ndepends=Adafruit Unified Sensor (>=1.1.0)\n',
+        'utf8'
+      );
+      fs.writeFileSync(path.join(dest, 'src', 'DHT.h'), '#pragma once\n', 'utf8');
+    } else {
+      fs.writeFileSync(path.join(dest, 'library.properties'), `name=${label}\nversion=2.5.0\n`, 'utf8');
+      fs.writeFileSync(path.join(dest, 'src', `${label}.h`), '#pragma once\n', 'utf8');
+    }
+    return { success: true, installedPath: dest, installedName: label };
+  };
+  t.after(() => {
+    LibraryService.installOnline = originalInstallOnline;
+    LibraryService.searchOnline = originalSearchOnline;
+  });
+
+  const res = await LibraryService.resolveAndInstallSketchDependencies({
+    projectDir,
+    managedLibDir,
+    packageSpecs: ['adafruit/DHT sensor library @ ^1.4.6'],
+    unknownHeaders: ['OneButton.h'],
+  });
+
+  assert.deepEqual(res.installed.sort(), ['DHT sensor library', 'OneButton']);
+  assert.deepEqual(res.copied, ['Adafruit_Unified_Sensor']);
+  assert.equal(res.failed.length, 0);
+  assert.equal(fs.existsSync(path.join(projectDir, 'lib', 'DHT sensor library', 'src', 'DHT.h')), true);
+  assert.equal(fs.existsSync(path.join(projectDir, 'lib', 'OneButton', 'src', 'OneButton.h')), true);
+  assert.equal(fs.existsSync(path.join(projectDir, 'lib', 'Adafruit_Unified_Sensor', 'src', 'Adafruit_Sensor.h')), true);
+
+  const cleanedIni = fs.readFileSync(iniPath, 'utf8');
+  assert.doesNotMatch(cleanedIni, /DHT sensor library/);
+});

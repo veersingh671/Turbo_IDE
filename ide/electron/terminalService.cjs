@@ -127,7 +127,8 @@ function buildEnvironment(cwd) {
   const pioHome = ToolchainService.getPioHomeDir();
   const pioScripts = path.join(pioHome, 'penv', 'Scripts');
   const pioPackages = path.join(pioHome, 'packages');
-  const esptoolDir = path.join(pioPackages, 'tool-esptoolpy');
+  const esptoolDir = path.join(pioPackages, 'tool-esptool');
+  const esptoolPyDir = path.join(pioPackages, 'tool-esptoolpy');
   const ninjaDir = path.join(pioPackages, 'tool-ninja');
   const binDir = path.join(cwd || process.cwd(), 'bin');
   const rawWorkspaceBinDir = path.resolve(__dirname, '../../bin');
@@ -170,6 +171,7 @@ function buildEnvironment(cwd) {
     pioScripts,
     ninjaDir,
     esptoolDir,
+    esptoolPyDir,
     gitCmd,
     gitBin,
   ];

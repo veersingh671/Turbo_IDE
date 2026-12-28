@@ -15,6 +15,7 @@ contextBridge.exposeInMainWorld('ideBackend', {
   getWorkspaceInfo: () => ipcRenderer.invoke('project:getWorkspaceInfo'),
   closeWorkspace: () => ipcRenderer.invoke('project:closeWorkspace'),
   setProjectPath: (path) => ipcRenderer.invoke('project:setPath', path),
+  getBoardConfig: (options) => ipcRenderer.invoke('project:getBoardConfig', options || {}),
   setBoardConfig: (config) => ipcRenderer.invoke('project:setBoard', config),
   onCliOpenTarget: (callback) => {
     const listener = (event, target) => callback(target);

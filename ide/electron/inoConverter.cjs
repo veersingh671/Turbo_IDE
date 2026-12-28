@@ -12,7 +12,7 @@ class InoConverter {
       platform: 'espressif32',
       board: 'esp32dev',
       framework: 'arduino',
-      uploadSpeed: 921600,
+      uploadSpeed: 460800,
       monitorSpeed: 115200,
       keywords: ['esp32', 'wroom', 'wifi', 'bluetooth', 'freertos', 'esp_now', 'espnow'],
     },
@@ -21,7 +21,7 @@ class InoConverter {
       platform: 'espressif32',
       board: 'esp32-s3-devkitc-1',
       framework: 'arduino',
-      uploadSpeed: 921600,
+      uploadSpeed: 460800,
       monitorSpeed: 115200,
       keywords: ['esp32s3', 'esp32-s3', 'usb cdc', 'tinyml'],
     },
@@ -57,7 +57,7 @@ class InoConverter {
       platform: 'espressif32',
       board: 'nodemcu-32s',
       framework: 'arduino',
-      uploadSpeed: 921600,
+      uploadSpeed: 460800,
       monitorSpeed: 115200,
       keywords: ['nodemcu', '32s', 'esp32'],
     },
@@ -140,6 +140,20 @@ class InoConverter {
     'esp_wifi.h',
     'esp_system.h',
     'esp_timer.h',
+    'esp_sleep.h',
+    'esp_task_wdt.h',
+    'esp_err.h',
+    'esp_log.h',
+    'esp_adc_cal.h',
+    'esp_http_client.h',
+    'esp_ota_ops.h',
+    'esp_camera.h',
+    'esp_bt.h',
+    'esp_bt_main.h',
+    'esp_gap_ble_api.h',
+    'esp_gatts_api.h',
+    'nvs_flash.h',
+    'nvs.h',
     'driver/i2s.h',
     'driver/gpio.h',
     'driver/adc.h',
@@ -147,6 +161,10 @@ class InoConverter {
     'driver/uart.h',
     'driver/spi_master.h',
     'driver/i2c.h',
+    'driver/rmt.h',
+    'driver/pcnt.h',
+    'driver/mcpwm.h',
+    'driver/twai.h',
     'freertos/freertos.h',
     'freertos/task.h',
     'freertos/queue.h',
@@ -154,11 +172,40 @@ class InoConverter {
     'freertos/timers.h',
     'freertos/event_groups.h',
     'hardwareserial.h',
+    'pgmspace.h',
+    'avr/pgmspace.h',
+    'avr/io.h',
+    'avr/interrupt.h',
+    'avr/sleep.h',
+    'avr/wdt.h',
     'math.h',
     'stdio.h',
     'stdlib.h',
     'string.h',
     'stdint.h',
+    'stdbool.h',
+    'stddef.h',
+    'inttypes.h',
+    'limits.h',
+    'float.h',
+    'ctype.h',
+    'errno.h',
+    'assert.h',
+    'vector',
+    'string',
+    'map',
+    'set',
+    'unordered_map',
+    'algorithm',
+    'functional',
+    'memory',
+    'sstream',
+    'iostream',
+    'cmath',
+    'cstdio',
+    'cstdlib',
+    'cstring',
+    'cstdint',
     'project_config.h',
   ]);
 
@@ -181,9 +228,9 @@ class InoConverter {
     'fastled.h': { name: 'FastLED', packageSpec: 'fastled/FastLED @ ^3.6.0' },
     'liquidcrystal_i2c.h': { name: 'LiquidCrystal I2C', packageSpec: 'marcoschwartz/LiquidCrystal_I2C @ ^1.1.4' },
     'liquidcrystal.h': { name: 'LiquidCrystal', packageSpec: 'arduino-libraries/LiquidCrystal @ ^1.0.7' },
-    'espasyncwebserver.h': { name: 'ESP Async WebServer', packageSpec: 'me-no-dev/ESP Async WebServer @ ^1.2.3' },
-    'asynctcp.h': { name: 'AsyncTCP', packageSpec: 'me-no-dev/AsyncTCP @ ^1.1.1' },
-    'espasynctcp.h': { name: 'ESPAsyncTCP', packageSpec: 'me-no-dev/ESPAsyncTCP @ ^1.2.2' },
+    'espasyncwebserver.h': { name: 'ESPAsyncWebServer', packageSpec: 'ESP32Async/ESPAsyncWebServer @ ^3.7.7' },
+    'asynctcp.h': { name: 'AsyncTCP', packageSpec: 'ESP32Async/AsyncTCP @ ^3.3.8' },
+    'espasynctcp.h': { name: 'ESPAsyncTCP', packageSpec: 'ESP32Async/ESPAsyncTCP @ ^2.0.0' },
     'tft_espi.h': { name: 'TFT_eSPI', packageSpec: 'bodmer/TFT_eSPI @ ^2.5.43' },
     'bounce2.h': { name: 'Bounce2', packageSpec: 'thomasfredericks/Bounce2 @ ^2.71.0' },
     'wifimanager.h': { name: 'WiFiManager', packageSpec: 'tzapu/WiFiManager @ ^2.0.17' },
@@ -195,7 +242,7 @@ class InoConverter {
     'adafruit_mpu6050.h': { name: 'Adafruit MPU6050', packageSpec: 'adafruit/Adafruit MPU6050 @ ^2.2.6' },
     'mpu6050.h': { name: 'MPU6050', packageSpec: 'electroniccats/MPU6050 @ ^1.3.1' },
     'mpu6050_6axis_motionapps20.h': { name: 'MPU6050', packageSpec: 'electroniccats/MPU6050 @ ^1.3.1' },
-    'i2cdev.h': { name: 'I2Cdevlib-Core', packageSpec: 'jrowberg/I2Cdevlib-Core @ 0.0.0-alpha+sha.460d810002' },
+    'i2cdev.h': { name: 'I2Cdevlib-Core', packageSpec: 'jrowberg/I2Cdevlib-Core' },
     'u8g2lib.h': { name: 'U8g2', packageSpec: 'olikraus/U8g2 @ ^2.35.15' },
     'irremote.h': { name: 'IRremote', packageSpec: 'z3t0/IRremote @ ^4.3.1' },
     'irremoteesp8266.h': { name: 'IRremoteESP8266', packageSpec: 'crankyoldgit/IRremoteESP8266 @ ^2.8.6' },
@@ -211,7 +258,7 @@ class InoConverter {
     'espsoftwareserial.h': { name: 'EspSoftwareSerial', packageSpec: 'plerup/EspSoftwareSerial @ ^8.2.0' },
     'softwareserial.h': { name: 'EspSoftwareSerial', packageSpec: 'plerup/EspSoftwareSerial @ ^8.2.0' },
     'taskscheduler.h': { name: 'TaskScheduler', packageSpec: 'arkhipenko/TaskScheduler @ ^3.7.0' },
-    'simpletimer.h': { name: 'SimpleTimer', packageSpec: 'jfturcot/SimpleTimer @ 0.0.0-alpha+sha.b30890b8f7' },
+    'simpletimer.h': { name: 'SimpleTimer', packageSpec: 'jfturcot/SimpleTimer' },
     'ntpclient.h': { name: 'NTPClient', packageSpec: 'arduino-libraries/NTPClient @ ^3.2.1' },
     'timelib.h': { name: 'Time', packageSpec: 'paulstoffregen/Time @ ^1.6.1' },
     'time.h': { name: 'Time', packageSpec: 'paulstoffregen/Time @ ^1.6.1' },
@@ -612,34 +659,7 @@ class InoConverter {
         continue;
       }
 
-      // Check known library catalog
-      const known = this.KNOWN_LIBRARIES[headerLower];
-      if (known) {
-        const specName = known.packageSpec.split('@')[0].trim().toLowerCase();
-        const alreadyInIni = Array.from(existingLibDeps).some(
-          (dep) => dep.includes(specName) || dep.includes(known.name.toLowerCase())
-        );
-        const alreadyInLib = existingLibDirs.has(known.name.toLowerCase());
-
-        detectedLibraries.push({
-          header: rawHeader,
-          name: known.name,
-          category: 'registry',
-          categoryLabel: 'PlatformIO Registry',
-          packageSpec: known.packageSpec,
-          status: alreadyInIni || alreadyInLib ? 'already_installed' : 'ready_to_install',
-          statusText: alreadyInIni
-            ? 'Already configured in platformio.ini'
-            : alreadyInLib
-            ? 'Already present in project lib/'
-            : 'Will be added to platformio.ini (lib_deps)',
-          selected: !alreadyInIni && !alreadyInLib,
-          description: `Official registry package: ${known.packageSpec}`,
-        });
-        continue;
-      }
-
-      // Check Turbo IDE managed libraries or the sketch's owning local library
+      // Check Turbo IDE managed libraries or the sketch's owning local library first (offline & instant)
       const localArduino = librariesMap.get(headerLower) || folderMap.get(headerLower.replace(/\.h$/i, ''));
       if (localArduino) {
         const isOwningLibrary = Boolean(localArduino.isOwningLibrary);
@@ -664,17 +684,44 @@ class InoConverter {
         continue;
       }
 
-      // Unknown or custom library
+      // Check known library catalog
+      const known = this.KNOWN_LIBRARIES[headerLower];
+      if (known) {
+        const specName = known.packageSpec.split('@')[0].trim().toLowerCase();
+        const alreadyInIni = Array.from(existingLibDeps).some(
+          (dep) => dep.includes(specName) || dep.includes(known.name.toLowerCase())
+        );
+        const alreadyInLib = existingLibDirs.has(known.name.toLowerCase());
+
+        detectedLibraries.push({
+          header: rawHeader,
+          name: known.name,
+          category: 'registry',
+          categoryLabel: 'PlatformIO Registry',
+          packageSpec: known.packageSpec,
+          status: alreadyInIni || alreadyInLib ? 'already_installed' : 'ready_to_install',
+          statusText: alreadyInIni
+            ? 'Already configured in platformio.ini'
+            : alreadyInLib
+            ? 'Already present in project lib/'
+            : 'Will be auto-installed into project lib/',
+          selected: !alreadyInIni && !alreadyInLib,
+          description: `Auto-installs package: ${known.packageSpec}`,
+        });
+        continue;
+      }
+
+      // Unknown or custom library (can still be auto-searched and installed during conversion)
       detectedLibraries.push({
         header: rawHeader,
         name: rawHeader.replace(/\.h$/i, ''),
         category: 'unknown',
-        categoryLabel: 'Custom / Third-party',
+        categoryLabel: 'Auto-Search Registry',
         packageSpec: null,
-        status: 'manual_check',
-        statusText: 'Custom header - verify if local or search library catalog',
-        selected: false,
-        description: 'Third-party header not found in default catalog',
+        status: 'auto_search',
+        statusText: 'Will search Arduino & PlatformIO registries and install into project lib/',
+        selected: true,
+        description: `Header not in built-in catalog; will auto-search online registries for "${rawHeader}"`,
       });
     }
 
@@ -1224,17 +1271,23 @@ class InoConverter {
       this.copyRecursiveSync(sketchDataDir, targetDataDir);
     }
 
-    // 10. Auto-detect library dependencies from managed and owning local libraries
+    // 10. Auto-detect library dependencies from managed, owning local, registry, and unknown headers
     const { librariesMap, folderMap } = this.resolveSketchLibraries(mainInoFile, managedLibDir);
     const libsForIni = [];
     const localLibsToCopy = [];
+    const unknownHeaders = [];
     const detectedAll = [];
+    const localAccompanyingHeaders = new Set(
+      accompanyingFiles.filter((f) => f.type === 'header').map((f) => f.name.toLowerCase())
+    );
 
     // If explicit list of libraries passed from frontend modal, use that!
     if (selectedLibraries && Array.isArray(selectedLibraries)) {
       for (const item of selectedLibraries) {
         if (typeof item === 'string') {
           libsForIni.push(item);
+        } else if (item.autoResolveHeader) {
+          unknownHeaders.push(item.autoResolveHeader);
         } else if (item.packageSpec) {
           libsForIni.push(item.packageSpec);
         } else if (item.localPath || item.folderPath) {
@@ -1246,34 +1299,38 @@ class InoConverter {
         }
       }
     } else {
-      // Auto-detect from includeLines
-      for (const inc of includeLines) {
-        const match = inc.match(/#include\s+[<"]([^>"]+)[>"]/);
-        if (match) {
-          const header = match[1];
-          const headerLower = header.toLowerCase();
+      // Auto-detect from all #include lines across the sketch (including #ifdef blocks)
+      const allIncludeMatches = inoContent.matchAll(/^[ \t]*#include[ \t]+[<"]([^>"]+)[>"]/gm);
+      const seenConvHeaders = new Set();
+      for (const match of allIncludeMatches) {
+        const header = match[1].trim();
+        const headerLower = header.toLowerCase();
+        if (seenConvHeaders.has(headerLower)) continue;
+        seenConvHeaders.add(headerLower);
 
-          if (this.BUILTIN_HEADERS.has(headerLower)) continue;
+        if (this.BUILTIN_HEADERS.has(headerLower) || localAccompanyingHeaders.has(headerLower)) continue;
 
-          // Check known registry
-          if (this.KNOWN_LIBRARIES[headerLower]) {
-            const spec = this.KNOWN_LIBRARIES[headerLower].packageSpec;
-            if (!libsForIni.includes(spec)) {
-              libsForIni.push(spec);
-              detectedAll.push(this.KNOWN_LIBRARIES[headerLower].name);
-            }
+        // Check Turbo IDE managed & owning local libraries first
+        if (autoCopyArduinoLibs) {
+          const local = librariesMap.get(headerLower) || folderMap.get(headerLower.replace(/\.h$/i, ''));
+          if (local && !localLibsToCopy.some((l) => l.libName === local.libName)) {
+            localLibsToCopy.push(local);
+            detectedAll.push(local.libName);
             continue;
           }
-
-          // Check Turbo IDE managed libraries
-          if (autoCopyArduinoLibs) {
-            const local = librariesMap.get(headerLower) || folderMap.get(headerLower.replace(/\.h$/i, ''));
-            if (local && !localLibsToCopy.some((l) => l.libName === local.libName)) {
-              localLibsToCopy.push(local);
-              detectedAll.push(local.libName);
-            }
-          }
         }
+
+        // Check known registry
+        if (this.KNOWN_LIBRARIES[headerLower]) {
+          const spec = this.KNOWN_LIBRARIES[headerLower].packageSpec;
+          if (!libsForIni.includes(spec)) {
+            libsForIni.push(spec);
+            detectedAll.push(this.KNOWN_LIBRARIES[headerLower].name);
+          }
+          continue;
+        }
+
+        unknownHeaders.push(header);
       }
     }
 
@@ -1320,6 +1377,7 @@ class InoConverter {
       detectedLibraries: detectedAll,
       librariesAddedToIni: iniResult.added,
       librariesCopiedToLib: copiedLocalLibs,
+      unknownHeaders,
       accompanyingFilesImported: importedAccompanying,
       siblingInosCount: siblingInos.length,
       backupPath: originalBackup,
