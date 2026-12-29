@@ -108,6 +108,13 @@ contextBridge.exposeInMainWorld('ideBackend', {
   windowResize: (widthDelta, heightDelta) => ipcRenderer.send('window:resize', { widthDelta, heightDelta }),
   windowResetSize: () => ipcRenderer.send('window:reset-size'),
   windowClose: () => ipcRenderer.send('window:close'),
+  windowCloseAck: () => ipcRenderer.send('window:close-ack'),
+  confirmWindowClose: () => ipcRenderer.send('window:confirm-close'),
+  onWindowCloseRequested: (callback) => {
+    const listener = () => callback();
+    ipcRenderer.on('window:close-requested', listener);
+    return () => ipcRenderer.removeListener('window:close-requested', listener);
+  },
 
   github: {
     status: () => ipcRenderer.invoke('github:status'),

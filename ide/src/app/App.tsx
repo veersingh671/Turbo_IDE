@@ -265,6 +265,22 @@ export const App: React.FC = () => {
     return unsubscribe;
   }, []);
 
+  React.useEffect(() => {
+    const ide = (window as any).ideBackend;
+    if (!ide?.onWindowCloseRequested) return;
+    return ide.onWindowCloseRequested(() => {
+      const editor = useEditorStore.getState();
+      const dirtyFiles = editor.openFiles.filter((f) => f.isDirty);
+      if (dirtyFiles.length === 0) {
+        ide.confirmWindowClose?.();
+        return;
+      }
+      ide.windowCloseAck?.();
+      editor.clearAllAutoSaveTimers();
+      useAppStore.getState().setCloseConfirmModalOpen(true);
+    });
+  }, []);
+
   return (
     <>
       {isStarting ? (

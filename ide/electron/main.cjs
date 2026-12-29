@@ -34,6 +34,8 @@ try {
 }
 
 let mainWindow = null;
+let allowWindowClose = false;
+let closeAckTimer = null;
 
 function isPackagedRuntime() {
   return Boolean(app.isPackaged || __dirname.includes('app.asar'));
@@ -304,6 +306,11 @@ function resolveWindowIcon() {
 }
 
 function createWindow() {
+  allowWindowClose = false;
+  if (closeAckTimer) {
+    clearTimeout(closeAckTimer);
+    closeAckTimer = null;
+  }
   mainWindow = new BrowserWindow({
     width: 1280,
     height: 800,
@@ -429,10 +436,36 @@ function createWindow() {
 
   mainWindow.webContents.on('render-process-gone', (_event, details) => {
     console.error('[Turbo IDE] Renderer process exited:', details);
+    allowWindowClose = true;
+  });
+
+  mainWindow.on('close', (event) => {
+    if (allowWindowClose) return;
+    if (!mainWindow || mainWindow.isDestroyed() || mainWindow.webContents.isDestroyed()) return;
+    if (mainWindow.webContents.isLoading()) return;
+
+    event.preventDefault();
+    if (closeAckTimer) {
+      clearTimeout(closeAckTimer);
+      closeAckTimer = null;
+    }
+    closeAckTimer = setTimeout(() => {
+      closeAckTimer = null;
+      allowWindowClose = true;
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.close();
+      }
+    }, 1500);
+
+    mainWindow.webContents.send('window:close-requested');
   });
 
   mainWindow.on('closed', () => {
     clearTimeout(showFallbackTimer);
+    if (closeAckTimer) {
+      clearTimeout(closeAckTimer);
+      closeAckTimer = null;
+    }
     mainWindow = null;
   });
 }
@@ -485,7 +518,27 @@ ipcMain.on('window:reset-size', () => {
 });
 
 ipcMain.on('window:close', () => {
-  if (mainWindow) mainWindow.close();
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.close();
+  }
+});
+
+ipcMain.on('window:close-ack', () => {
+  if (closeAckTimer) {
+    clearTimeout(closeAckTimer);
+    closeAckTimer = null;
+  }
+});
+
+ipcMain.on('window:confirm-close', () => {
+  if (closeAckTimer) {
+    clearTimeout(closeAckTimer);
+    closeAckTimer = null;
+  }
+  allowWindowClose = true;
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.close();
+  }
 });
 
 // Helper: Directory Tree Walker for Workspace Explorer

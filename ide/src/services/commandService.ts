@@ -171,6 +171,20 @@ export const getCommandRegistry = (): CommandItem[] => {
         );
       },
     },
+    {
+      id: 'editor.toggle_auto_save',
+      title: `Auto Save Mode: ${settings.autoSave ? 'Deactivate (Turn Off)' : 'Activate (Turn On)'}`,
+      category: 'Preferences',
+      action: () => {
+        const next = !useSettingsStore.getState().autoSave;
+        settings.setAutoSave(next);
+        notificationService.info(
+          next
+            ? `Auto Save Mode activated (${useSettingsStore.getState().autoSaveDelayMs} ms delay)`
+            : 'Auto Save Mode deactivated'
+        );
+      },
+    },
     ...THEME_DEFINITIONS.map((def) => ({
       id: `theme.set.${def.id}`,
       title: `Theme: ${def.name} (${def.tone})`,

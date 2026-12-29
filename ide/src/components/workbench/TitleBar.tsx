@@ -24,6 +24,7 @@ import { useGitStore } from '../../stores/gitStore';
 import { useDeviceStore } from '../../stores/deviceStore';
 import { useDebugStore } from '../../stores/debugStore';
 import { useToolchainStore } from '../../stores/toolchainStore';
+import { useSettingsStore } from '../../stores/settingsStore';
 import { notificationService } from '../../services/notificationService';
 import { platformioService } from '../../services/platformioService';
 import {
@@ -165,6 +166,14 @@ export const TitleBar: React.FC = () => {
       activeTab: s.activeTab,
       setActiveTab: s.setActiveTab,
       addOutputLog: s.addOutputLog,
+    }))
+  );
+  const { autoSave, autoSaveDelayMs, setAutoSave, setAutoSaveDelayMs } = useSettingsStore(
+    useShallow((s) => ({
+      autoSave: s.autoSave,
+      autoSaveDelayMs: s.autoSaveDelayMs,
+      setAutoSave: s.setAutoSave,
+      setAutoSaveDelayMs: s.setAutoSaveDelayMs,
     }))
   );
 
@@ -589,6 +598,49 @@ export const TitleBar: React.FC = () => {
 
   const toolsMenuItems: MenuItemConfig[] = [
     { label: 'Auto Format', shortcut: 'Ctrl+T', action: handleAutoFormat },
+    {
+      label: 'Auto Save Mode',
+      checked: autoSave,
+      hint: autoSave ? `Active (${autoSaveDelayMs} ms)` : 'Inactive',
+      children: [
+        {
+          label: 'Activate (On — Default)',
+          checked: autoSave,
+          action: () => {
+            setAutoSave(true);
+            notificationService.success(`Auto Save Mode activated (${autoSaveDelayMs} ms delay)`);
+          },
+        },
+        {
+          label: 'Deactivate (Off)',
+          checked: !autoSave,
+          action: () => {
+            setAutoSave(false);
+            notificationService.info('Auto Save Mode deactivated (manual save with Ctrl+S)');
+          },
+        },
+        { isSeparator: true },
+        ...[
+          { label: 'Delay: 500 ms (Immediate)', value: 500 },
+          { label: 'Delay: 1200 ms (Default)', value: 1200 },
+          { label: 'Delay: 2500 ms (Balanced)', value: 2500 },
+          { label: 'Delay: 5000 ms (Low disk writes)', value: 5000 },
+        ].map((preset) => ({
+          label: preset.label,
+          checked: autoSaveDelayMs === preset.value,
+          disabled: !autoSave,
+          action: () => {
+            setAutoSaveDelayMs(preset.value);
+            notificationService.info(`Auto Save delay set to ${preset.value} ms`);
+          },
+        })),
+        { isSeparator: true },
+        {
+          label: 'Configure in Settings...',
+          action: () => setSettingsModalOpen(true),
+        },
+      ],
+    },
     { label: 'Archive Sketch...', action: () => void handleArchiveSketch() },
     {
       label: 'Manage Libraries...',
