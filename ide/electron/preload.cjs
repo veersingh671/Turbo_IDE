@@ -25,7 +25,7 @@ contextBridge.exposeInMainWorld('ideBackend', {
   buildProject: (env) => ipcRenderer.invoke('project:build', env),
   uploadFirmware: (env, port, uploadSpeed, options) =>
     ipcRenderer.invoke('project:upload', { env, port, uploadSpeed, ...(options || {}) }),
-  cleanProject: () => ipcRenderer.invoke('project:clean'),
+  cleanProject: (options) => ipcRenderer.invoke('project:clean', options || {}),
   archiveSketch: () => ipcRenderer.invoke('project:archiveSketch'),
   getBoardInfo: (port) => ipcRenderer.invoke('serial:boardInfo', port),
   uploadSslCert: () => ipcRenderer.invoke('project:uploadSslCert'),

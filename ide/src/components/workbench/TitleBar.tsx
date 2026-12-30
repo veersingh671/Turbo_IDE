@@ -13,6 +13,7 @@ import {
   Loader2,
   Radio,
   Terminal,
+  Trash2,
 } from 'lucide-react';
 import { DropdownMenu, MenuItemConfig } from '../menus/DropdownMenu';
 import { TurboIdeLogo } from '../common/BrandLogo';
@@ -235,7 +236,11 @@ export const TitleBar: React.FC = () => {
     { isSeparator: true },
     {
       label: 'Import & Convert Arduino Sketch (.ino)...',
-      action: () => setInoConverterModalOpen(true),
+      action: () =>
+        setInoConverterModalOpen(
+          true,
+          activeFilePath && /\.ino$/i.test(activeFilePath) ? activeFilePath : undefined
+        ),
     },
     {
       label: 'Restore Original Multi-File Firmware',
@@ -516,10 +521,16 @@ export const TitleBar: React.FC = () => {
       action: () => void startUpload({ useProgrammer: true }),
     },
     {
-      label: 'Clean Build Cache',
+      label: 'Clear Project Cache Memory',
       action: async () => {
-        await cleanBuild();
-        notificationService.info('Build cache cleaned');
+        const res = await cleanBuild();
+        if (res.success) {
+          notificationService.success(
+            `Cleared project cache memory (${(res.freedBytes || 0) > 0 ? `${res.formattedSize} freed` : 'already clean'})`
+          );
+        } else {
+          notificationService.error(res.error || 'Failed to clear project cache memory');
+        }
       },
     },
     { isSeparator: true },
@@ -897,6 +908,27 @@ export const TitleBar: React.FC = () => {
           >
             <Bug size={13.5} style={{ color: isDebugRunning ? 'var(--warning)' : 'var(--warning)' }} />
             <span>Debug</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={async () => {
+              const res = await cleanBuild();
+              if (res.success) {
+                notificationService.success(
+                  `Cleared project cache (${(res.freedBytes || 0) > 0 ? `${res.formattedSize} freed` : 'already clean'})`
+                );
+              } else {
+                notificationService.error(res.error || 'Open a project first to clear cache memory');
+              }
+            }}
+            disabled={isBuilding || isUploading || !projectPath}
+            title="Clear Project Cache Memory (.pio build, ninja & metadata cache)"
+            aria-label="Clear Cache"
+            className="titlebar-secondary-btn"
+          >
+            <Trash2 size={13.5} style={{ color: 'var(--text-secondary)' }} />
+            <span>Clear Cache</span>
           </button>
         </div>
 

@@ -345,11 +345,31 @@ class TurboEngine {
 
   /**
    * Scans a library folder for source/header files while skipping examples,
-   * tests, hidden/tool folders, and nested generated PlatformIO projects.
+   * tests, extras, docs, CI/tooling folders, hidden folders, and nested
+   * generated PlatformIO projects. Following Arduino Library Spec 1.5, when
+   * a library root contains a `src/` directory, only `src/` (plus root/include
+   * headers when scanning headers) is searched rather than `extras/` or `tools/`.
    */
   scanLibrarySources(dir, ext = ['.cpp', '.c']) {
     const results = [];
-    const ignoredDirs = new Set(['examples', 'example', 'test', 'tests', 'node_modules']);
+    const ignoredDirs = new Set([
+      'examples',
+      'example',
+      'test',
+      'tests',
+      'extras',
+      'extra',
+      'doc',
+      'docs',
+      'ci',
+      'scripts',
+      'tools',
+      'bench',
+      'benchmarks',
+      'fuzz',
+      'fuzzing',
+      'node_modules',
+    ]);
 
     const visit = (current, isRoot) => {
       if (!current || !fs.existsSync(current)) return;
@@ -376,6 +396,26 @@ class TurboEngine {
         }
       }
     };
+
+    const srcSubDir = path.join(dir, 'src');
+    if (fs.existsSync(srcSubDir) && fs.statSync(srcSubDir).isDirectory()) {
+      const wantsHeaders = ext.some((e) => e === '.h' || e === '.hpp');
+      if (wantsHeaders) {
+        try {
+          for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+            if (entry.isFile() && ext.includes(path.extname(entry.name).toLowerCase())) {
+              results.push(path.join(dir, entry.name));
+            }
+          }
+        } catch {}
+        const incSubDir = path.join(dir, 'include');
+        if (fs.existsSync(incSubDir) && fs.statSync(incSubDir).isDirectory()) {
+          visit(incSubDir, false);
+        }
+      }
+      visit(srcSubDir, false);
+      return results;
+    }
 
     visit(dir, true);
     return results;
@@ -661,25 +701,63 @@ class TurboEngine {
     }
   }
 
+  _readLibraryManifestName(folderPath) {
+    try {
+      const propsFile = path.join(folderPath, 'library.properties');
+      if (fs.existsSync(propsFile)) {
+        const m = fs.readFileSync(propsFile, 'utf8').match(/^name=(.*)$/m);
+        if (m && m[1].trim()) return m[1].trim();
+      }
+    } catch {}
+    try {
+      const jsonFile = path.join(folderPath, 'library.json');
+      if (fs.existsSync(jsonFile)) {
+        const manifest = JSON.parse(fs.readFileSync(jsonFile, 'utf8'));
+        if (manifest?.name) return String(manifest.name).trim();
+      }
+    } catch {}
+    return '';
+  }
+
+  _collectLibraryMatchKeys(folderPath, folderName) {
+    const keys = new Set();
+    const addKey = (val) => {
+      const norm = String(val || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+      if (norm.length >= 2) keys.add(norm);
+    };
+    addKey(folderName);
+    const manifestName = this._readLibraryManifestName(folderPath);
+    if (manifestName) addKey(manifestName);
+    return keys;
+  }
+
   _isLibDepSatisfiedLocally(depSpec) {
-    const cleaned = String(depSpec || '')
-      .replace(/@.*$/, '')
+    const raw = String(depSpec || '')
+      .split('@')[0]
       .trim()
       .split('/')
-      .pop()
-      ?.toLowerCase();
+      .pop();
+    const cleaned = String(raw || '').toLowerCase().replace(/[^a-z0-9]/g, '');
     if (!cleaned) return false;
 
     const libdepsDir = path.join(this.projectDir, '.pio', 'libdeps', this.env);
-    if (fs.existsSync(libdepsDir)) return false;
+    const checkDirs = [
+      path.join(this.projectDir, 'lib'),
+      libdepsDir,
+      this.managedLibDir,
+    ].filter(Boolean);
 
-    const checkDirs = [path.join(this.projectDir, 'lib'), this.managedLibDir].filter(Boolean);
     for (const root of checkDirs) {
       if (!fs.existsSync(root)) continue;
       try {
         const entries = fs.readdirSync(root, { withFileTypes: true });
-        if (entries.some((e) => e.isDirectory() && e.name.toLowerCase().replace(/[^a-z0-9]/g, '') === cleaned.replace(/[^a-z0-9]/g, ''))) {
-          return true;
+        for (const e of entries) {
+          if (!e.isDirectory() || e.name.startsWith('.') || e.name.startsWith('_temp_')) continue;
+          const folderPath = path.join(root, e.name);
+          const keys = this._collectLibraryMatchKeys(folderPath, e.name);
+          if (keys.has(cleaned)) return true;
+          const dirNorm = e.name.toLowerCase().replace(/[^a-z0-9]/g, '');
+          if (new RegExp(`^${cleaned}v?\\d+$`).test(dirNorm)) return true;
         }
       } catch {}
     }
@@ -795,8 +873,68 @@ class TurboEngine {
     }
 
     onLog('[TurboEngine] Initializing toolchain configuration cache (one-time setup)...');
+    let tempIniPath = '';
+    if (fs.existsSync(iniPath)) {
+      try {
+        const rawIni = fs.readFileSync(iniPath, 'utf8');
+        if (/^\s*lib_deps\s*=/im.test(rawIni)) {
+          // Strip locally-satisfied lib_deps on a temporary project-conf so `pio -t idedata`
+          // never fails with UnknownPackageError when the library is already installed locally.
+          const lines = rawIni.split(/\r?\n/);
+          const filtered = [];
+          let inLibDeps = false;
+          let removedAny = false;
+          for (const line of lines) {
+            const trimmed = line.trim();
+            if (/^\s*lib_deps\s*=/i.test(line) && !/^[ \t]/.test(line)) {
+              inLibDeps = true;
+              const inlineVal = trimmed.slice(trimmed.indexOf('=') + 1).trim();
+              if (inlineVal) {
+                const kept = inlineVal
+                  .split(',')
+                  .map((s) => s.trim())
+                  .filter((s) => s && !this._isLibDepSatisfiedLocally(s));
+                if (kept.length !== inlineVal.split(',').filter((s) => s.trim()).length) {
+                  removedAny = true;
+                }
+                filtered.push(kept.length > 0 ? `lib_deps = ${kept.join(', ')}` : 'lib_deps =');
+              } else {
+                filtered.push(line);
+              }
+              continue;
+            }
+            if (inLibDeps) {
+              if (trimmed.startsWith('[') || (line.length > 0 && !/^[ \t]/.test(line) && trimmed.includes('='))) {
+                inLibDeps = false;
+                filtered.push(line);
+              } else if (trimmed && !trimmed.startsWith(';') && !trimmed.startsWith('#')) {
+                if (this._isLibDepSatisfiedLocally(trimmed)) {
+                  removedAny = true;
+                } else {
+                  filtered.push(line);
+                }
+              } else {
+                filtered.push(line);
+              }
+              continue;
+            }
+            filtered.push(line);
+          }
+          if (removedAny) {
+            tempIniPath = path.join(this.turboDir, `_idedata_${Date.now()}.ini`);
+            fs.mkdirSync(this.turboDir, { recursive: true });
+            fs.writeFileSync(tempIniPath, filtered.join('\n'), 'utf8');
+          }
+        }
+      } catch {}
+    }
+
     return new Promise((resolve, reject) => {
-      const proc = spawn(this.pioExe, ['run', '-e', this.env, '-t', 'idedata'], {
+      const pioArgs = ['run', '-e', this.env, '-t', 'idedata'];
+      if (tempIniPath) {
+        pioArgs.push('--project-conf', tempIniPath);
+      }
+      const proc = spawn(this.pioExe, pioArgs, {
         cwd: this.projectDir,
         windowsHide: true,
         env: ToolchainService.buildPioChildEnv(),
@@ -807,8 +945,18 @@ class TurboEngine {
       proc.stdout.on('data', (d) => { stdout += d.toString(); });
       proc.stderr.on('data', (d) => { stderr += d.toString(); });
 
-      proc.on('error', (err) => reject(err));
+      const cleanupTempIni = () => {
+        if (tempIniPath) {
+          try { fs.rmSync(tempIniPath, { force: true }); } catch {}
+        }
+      };
+
+      proc.on('error', (err) => {
+        cleanupTempIni();
+        reject(err);
+      });
       proc.on('close', (code) => {
+        cleanupTempIni();
         const match = stdout.match(/\{"build_type"[\s\S]*?\}(?=\r?\n|$)/);
         if (match) {
           try {
@@ -952,10 +1100,11 @@ class TurboEngine {
       }
     };
 
-    const localLibNames = new Set();
+    const localLibKeys = new Set();
     const managedLibCompileDirs = [];
     const managedHeaderProbeDirs = [];
     const libDirToIncludeRoot = new Map();
+    const compileDirToLibRoot = new Map();
     const appendLibTree = (rootDir, { trackManaged = false } = {}) => {
       if (!rootDir || !fs.existsSync(rootDir)) return;
       if (!trackManaged) addProjectInc(rootDir);
@@ -963,11 +1112,13 @@ class TurboEngine {
         const libEntries = fs.readdirSync(rootDir, { withFileTypes: true });
         for (const entry of libEntries) {
           if (!entry.isDirectory() || entry.name.startsWith('.') || entry.name.startsWith('_temp_')) continue;
-          const normName = entry.name.toLowerCase();
-          if (trackManaged && localLibNames.has(normName)) continue;
-          if (!trackManaged) localLibNames.add(normName);
-
           const subDir = path.join(rootDir, entry.name);
+          const keys = this._collectLibraryMatchKeys(subDir, entry.name);
+          if (trackManaged && Array.from(keys).some((k) => localLibKeys.has(k))) continue;
+          if (!trackManaged) {
+            for (const k of keys) localLibKeys.add(k);
+          }
+
           const srcSubDir = path.join(subDir, 'src');
           const incSubDir = path.join(subDir, 'include');
           const hasSrc = fs.existsSync(srcSubDir);
@@ -975,6 +1126,7 @@ class TurboEngine {
           if (trackManaged) {
             const compileDir = hasSrc ? srcSubDir : subDir;
             managedLibCompileDirs.push(compileDir);
+            compileDirToLibRoot.set(compileDir, subDir);
             const includeRoots = [subDir];
             if (hasSrc) includeRoots.push(srcSubDir);
             if (hasInc) includeRoots.push(incSubDir);
@@ -1032,10 +1184,11 @@ class TurboEngine {
     // 2. Scan user source files (src/ and project lib/)
     const srcDir = path.join(this.projectDir, 'src');
     const incDir = path.join(this.projectDir, 'include');
-    const sources = this.scanSources(srcDir);
+    const sourceExts = ['.cpp', '.cc', '.cxx', '.c', '.s'];
+    const sources = this.scanSources(srcDir, sourceExts);
 
     if (fs.existsSync(projectLibDir)) {
-      const localLibSources = this.scanProjectLibrarySources(projectLibDir, ['.cpp', '.c']);
+      const localLibSources = this.scanProjectLibrarySources(projectLibDir, sourceExts);
       for (const ls of localLibSources) {
         if (!sources.includes(ls)) sources.push(ls);
       }
@@ -1102,7 +1255,8 @@ class TurboEngine {
           if (libHasHeader(probeDir, header)) {
             if (!usedLibDirs.has(compileDir)) {
               usedLibDirs.add(compileDir);
-              for (const libFile of this.scanLibrarySources(compileDir, ['.h', '.hpp', '.cpp', '.c'])) {
+              const scanRoot = compileDirToLibRoot.get(compileDir) || compileDir;
+              for (const libFile of this.scanLibrarySources(scanRoot, ['.h', '.hpp', '.hh', '.cpp', '.cc', '.cxx', '.c', '.s'])) {
                 scanFileIncludes(libFile);
               }
             }
@@ -1111,10 +1265,10 @@ class TurboEngine {
       }
     }
 
-    // Collect all .cpp and .c files from the used framework/compatlib/managed libraries
+    // Collect all C/C++/asm source files from the used framework/compatlib/managed libraries
     const normSources = new Set(sources.map((s) => path.normalize(s).toLowerCase()));
     for (const libDir of usedLibDirs) {
-      const libFiles = this.scanLibrarySources(libDir, ['.cpp', '.c']);
+      const libFiles = this.scanLibrarySources(libDir, ['.cpp', '.cc', '.cxx', '.c', '.s']);
       for (const lf of libFiles) {
         const normLf = path.normalize(lf).toLowerCase();
         if (!librarySources.some((item) => item.file === lf) && !normSources.has(normLf)) {
@@ -1225,7 +1379,7 @@ class TurboEngine {
     // 1. Build targets for project sources (src/ and project lib/)
     for (const src of sources) {
       const relPath = path.relative(this.projectDir, src);
-      const isCpp = src.toLowerCase().endsWith('.cpp');
+      const isCpp = /\.(cpp|cc|cxx)$/i.test(src);
       const rule = isCpp ? 'cxx' : 'cc';
       const objRel = path.join('.pio', 'turbo', 'obj', relPath + '.o');
       const objFull = path.join(this.projectDir, objRel);
@@ -1259,7 +1413,7 @@ class TurboEngine {
 
     // 2. Build or reuse globally cached targets for framework & managed libraries
     for (const { file: libFile, libDir } of librarySources) {
-      const isCpp = libFile.toLowerCase().endsWith('.cpp');
+      const isCpp = /\.(cpp|cc|cxx)$/i.test(libFile);
       const baseLibName = path.basename(libDir) === 'src'
         ? path.basename(path.dirname(libDir))
         : path.basename(libDir);
@@ -2243,18 +2397,64 @@ class TurboEngine {
     }
   }
 
-  async clean() {
-    const turboObj = path.join(this.turboDir, 'obj');
-    if (fs.existsSync(turboObj)) {
-      fs.rmSync(turboObj, { recursive: true, force: true });
-    }
-    for (const fileName of ['build.ninja', 'firmware.elf', 'firmware.bin', 'firmware.hex', 'firmware.map', 'link_objects.rsp']) {
-      const target = path.join(this.turboDir, fileName);
-      if (fs.existsSync(target)) {
-        fs.unlinkSync(target);
+  _getPathSizeBytes(targetPath) {
+    try {
+      if (!targetPath || !fs.existsSync(targetPath)) return 0;
+      const st = fs.lstatSync(targetPath);
+      if (st.isSymbolicLink()) return 0;
+      if (st.isFile()) return st.size;
+      if (st.isDirectory()) {
+        let total = 0;
+        for (const entry of fs.readdirSync(targetPath)) {
+          total += this._getPathSizeBytes(path.join(targetPath, entry));
+        }
+        return total;
+      }
+    } catch {}
+    return 0;
+  }
+
+  _removeCacheTarget(targetPath, stats) {
+    if (!targetPath || !fs.existsSync(targetPath)) return;
+    const size = this._getPathSizeBytes(targetPath);
+    fs.rmSync(targetPath, { recursive: true, force: true });
+    stats.freedBytes += size;
+    stats.clearedPaths.push(targetPath);
+  }
+
+  async clean({ includeSharedCache = false } = {}) {
+    const stats = { freedBytes: 0, clearedPaths: [] };
+
+    // 1. Clear everything inside .pio/turbo/ (obj, ninja logs/deps, rsp flags, firmware binaries)
+    if (fs.existsSync(this.turboDir)) {
+      for (const entry of fs.readdirSync(this.turboDir)) {
+        this._removeCacheTarget(path.join(this.turboDir, entry), stats);
       }
     }
-    return { success: true };
+
+    // 2. Clear project-level PlatformIO/Turbo metadata and build artifact caches while preserving lib/ & .pio/libdeps/
+    const pioRoot = path.join(this.projectDir, '.pio');
+    for (const candidate of [
+      path.join(pioRoot, 'build'),
+      path.join(pioRoot, '.cache'),
+      path.join(pioRoot, 'turbo_metadata.json'),
+      path.join(this.projectDir, '.turbo-build'),
+    ]) {
+      this._removeCacheTarget(candidate, stats);
+    }
+
+    // 3. Optionally clear shared global object/metadata cache for this env+framework profile
+    if (includeSharedCache && this.globalCacheDir && fs.existsSync(this.globalCacheDir)) {
+      this._removeCacheTarget(this.globalCacheDir, stats);
+    }
+
+    return {
+      success: true,
+      projectDir: this.projectDir,
+      env: this.env,
+      freedBytes: stats.freedBytes,
+      clearedPaths: stats.clearedPaths,
+    };
   }
 }
 

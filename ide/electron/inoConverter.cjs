@@ -52,7 +52,7 @@ class InoConverter {
       monitorSpeed: 9600,
       keywords: ['mega', 'atmega2560', 'arduino mega'],
     },
-    nodemcu32s: {
+    'nodemcu-32s': {
       name: 'NodeMCU-32S',
       platform: 'espressif32',
       board: 'nodemcu-32s',
@@ -61,7 +61,7 @@ class InoConverter {
       monitorSpeed: 115200,
       keywords: ['nodemcu', '32s', 'esp32'],
     },
-    esp32c3: {
+    'esp32-c3-devkitm-1': {
       name: 'ESP32-C3 DevKitM-1',
       platform: 'espressif32',
       board: 'esp32-c3-devkitm-1',
@@ -69,6 +69,15 @@ class InoConverter {
       uploadSpeed: 460800,
       monitorSpeed: 115200,
       keywords: ['esp32-c3', 'c3', 'risc-v'],
+    },
+    nodemcuv2: {
+      name: 'NodeMCU ESP8266 (ESP-12E)',
+      platform: 'espressif8266',
+      board: 'nodemcuv2',
+      framework: 'arduino',
+      uploadSpeed: 115200,
+      monitorSpeed: 115200,
+      keywords: ['esp8266', 'nodemcu', 'd1_mini', 'esp8266wifi'],
     },
     nanorp2040connect: {
       name: 'Arduino Nano RP2040 Connect',
@@ -104,10 +113,12 @@ class InoConverter {
    */
   static BUILTIN_HEADERS = new Set([
     'arduino.h',
+    'wprogram.h',
     'wire.h',
     'spi.h',
     'wifi.h',
     'wificlient.h',
+    'wificlientsecure.h',
     'wifiserver.h',
     'wifiudp.h',
     'wifigeneric.h',
@@ -115,9 +126,34 @@ class InoConverter {
     'wifiap.h',
     'wifista.h',
     'wifiscan.h',
+    'network.h',
+    'networkclientsecure.h',
+    'dnsserver.h',
+    'arduinoota.h',
+    'asyncudp.h',
     'httpclient.h',
     'webserver.h',
     'esp8266webserver.h',
+    'esp8266wifi.h',
+    'esp8266httpclient.h',
+    'esp8266httpupdate.h',
+    'esp8266mdns.h',
+    'user_interface.h',
+    'ets_sys.h',
+    'osapi.h',
+    'esp_sntp.h',
+    'esp_crt_bundle.h',
+    'esp_mac.h',
+    'esp_random.h',
+    'esp_heap_caps.h',
+    'esp_partition.h',
+    'esp_flash.h',
+    'esp_vfs.h',
+    'esp_vfs_fat.h',
+    'usb.h',
+    'usbhid.h',
+    'usbcdc.h',
+    'time.h',
     'preferences.h',
     'eeprom.h',
     'fs.h',
@@ -261,7 +297,6 @@ class InoConverter {
     'simpletimer.h': { name: 'SimpleTimer', packageSpec: 'jfturcot/SimpleTimer' },
     'ntpclient.h': { name: 'NTPClient', packageSpec: 'arduino-libraries/NTPClient @ ^3.2.1' },
     'timelib.h': { name: 'Time', packageSpec: 'paulstoffregen/Time @ ^1.6.1' },
-    'time.h': { name: 'Time', packageSpec: 'paulstoffregen/Time @ ^1.6.1' },
     'websocketsserver.h': { name: 'WebSockets', packageSpec: 'links2004/WebSockets @ ^2.4.1' },
     'websocketsclient.h': { name: 'WebSockets', packageSpec: 'links2004/WebSockets @ ^2.4.1' },
     'blynksimpleesp32.h': { name: 'Blynk', packageSpec: 'blynkkk/Blynk @ ^1.3.2' },
@@ -343,27 +378,90 @@ class InoConverter {
     };
   }
 
+  static BOARD_ALIASES = {
+    nodemcu32s: 'nodemcu-32s',
+    esp32c3: 'esp32-c3-devkitm-1',
+  };
+
+  static resolveBoardProfileKey(envKey) {
+    const raw = String(envKey || '').trim();
+    if (!raw) return '';
+    if (this.BOARD_PROFILES[raw]) return raw;
+    const aliased = this.BOARD_ALIASES[raw.toLowerCase()];
+    if (aliased && this.BOARD_PROFILES[aliased]) return aliased;
+    const byBoard = Object.entries(this.BOARD_PROFILES).find(
+      ([, prof]) => prof.board.toLowerCase() === raw.toLowerCase()
+    );
+    return byBoard ? byBoard[0] : '';
+  }
+
+  static _normalizeLibLookupKey(value) {
+    return String(value || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  }
+
   static indexLibraryHeaders(info, librariesMap, folderMap) {
     if (!info?.folderPath) return;
     folderMap.set(info.folderName.toLowerCase(), info);
     folderMap.set(info.libName.toLowerCase(), info);
+    const normFolder = this._normalizeLibLookupKey(info.folderName);
+    const normLib = this._normalizeLibLookupKey(info.libName);
+    if (normFolder.length >= 2) folderMap.set(normFolder, info);
+    if (normLib.length >= 2) folderMap.set(normLib, info);
 
-    // Find headers in root and src/
-    const scanDirs = [info.folderPath, path.join(info.folderPath, 'src')];
-    for (const d of scanDirs) {
-      if (!fs.existsSync(d)) continue;
+    // Find headers recursively in root, src/, and include/ (skipping examples/tests/docs/extras)
+    const ignoredDirs = new Set(['examples', 'example', 'test', 'tests', 'extras', 'extra', 'doc', 'docs', '.git', '.pio']);
+    const scanHeaderTree = (baseDir, currentDir, depth) => {
+      if (!fs.existsSync(currentDir) || depth > 3) return;
+      let entries;
       try {
-        const files = fs.readdirSync(d);
-        for (const f of files) {
-          if (/\.(h|hpp)$/i.test(f)) {
-            librariesMap.set(f.toLowerCase(), info);
+        entries = fs.readdirSync(currentDir, { withFileTypes: true });
+      } catch {
+        return;
+      }
+      for (const entry of entries) {
+        const full = path.join(currentDir, entry.name);
+        if (entry.isDirectory()) {
+          if (entry.name.startsWith('.') || ignoredDirs.has(entry.name.toLowerCase())) continue;
+          scanHeaderTree(baseDir, full, depth + 1);
+        } else if (entry.isFile() && /\.(h|hpp)$/i.test(entry.name)) {
+          librariesMap.set(entry.name.toLowerCase(), info);
+          const rel = path.relative(baseDir, full).replace(/\\/g, '/').toLowerCase();
+          if (rel && rel !== entry.name.toLowerCase()) {
+            librariesMap.set(rel, info);
           }
         }
-      } catch {}
+      }
+    };
+
+    try {
+      for (const entry of fs.readdirSync(info.folderPath, { withFileTypes: true })) {
+        if (entry.isFile() && /\.(h|hpp)$/i.test(entry.name)) {
+          librariesMap.set(entry.name.toLowerCase(), info);
+        }
+      }
+    } catch {}
+    for (const sub of ['src', 'include']) {
+      const subPath = path.join(info.folderPath, sub);
+      scanHeaderTree(subPath, subPath, 0);
     }
     for (const declared of info.declaredIncludes || []) {
       librariesMap.set(declared.toLowerCase(), info);
     }
+  }
+
+  static _findLocalLibraryForHeader(rawHeader, librariesMap, folderMap) {
+    const headerLower = String(rawHeader || '').trim().toLowerCase();
+    if (!headerLower) return null;
+    const baseHeaderLower = path.basename(headerLower);
+    const stemRaw = baseHeaderLower.replace(/\.(h|hpp)$/i, '');
+    const stemNorm = this._normalizeLibLookupKey(stemRaw);
+    return (
+      librariesMap.get(headerLower) ||
+      librariesMap.get(baseHeaderLower) ||
+      folderMap.get(stemRaw) ||
+      (stemNorm.length >= 3 ? folderMap.get(stemNorm) : null) ||
+      null
+    );
   }
 
   /**
@@ -442,6 +540,16 @@ class InoConverter {
     return { librariesMap, folderMap, owningLibrary };
   }
 
+  static _hasExplicitBoardMatch(code) {
+    const lower = String(code || '').toLowerCase();
+    for (const profile of Object.values(this.BOARD_PROFILES)) {
+      for (const kw of profile.keywords) {
+        if (lower.includes(kw.toLowerCase())) return true;
+      }
+    }
+    return false;
+  }
+
   /**
    * Detects target microcontroller board from source code comments and includes
    */
@@ -460,6 +568,55 @@ class InoConverter {
     return 'esp32dev'; // Default modern embedded target
   }
 
+  static _stripCommentsForIncludeScan(code) {
+    return String(code || '')
+      .replace(/\/\*[\s\S]*?\*\//g, (block) => block.replace(/[^\r\n]/g, ' '))
+      .replace(/\/\/.*$/gm, '');
+  }
+
+  static _stripDefaultParamValues(params) {
+    const trimmed = String(params || '').trim();
+    if (!trimmed || !trimmed.includes('=')) return trimmed;
+    let out = '';
+    let depthParen = 0;
+    let depthAngle = 0;
+    let inQuote = null;
+    let skippingDefault = false;
+    for (let i = 0; i < trimmed.length; i += 1) {
+      const ch = trimmed[i];
+      const prev = i > 0 ? trimmed[i - 1] : '';
+      if (inQuote) {
+        if (!skippingDefault) out += ch;
+        if (ch === inQuote && prev !== '\\') inQuote = null;
+        continue;
+      }
+      if (ch === '"' || ch === "'") {
+        inQuote = ch;
+        if (!skippingDefault) out += ch;
+        continue;
+      }
+      if (ch === '(' || ch === '{') depthParen += 1;
+      else if ((ch === ')' || ch === '}') && depthParen > 0) depthParen -= 1;
+      else if (ch === '<') depthAngle += 1;
+      else if (ch === '>' && depthAngle > 0) depthAngle -= 1;
+
+      if (skippingDefault) {
+        if (ch === ',' && depthParen === 0 && depthAngle === 0) {
+          skippingDefault = false;
+          out += ch;
+        }
+        continue;
+      }
+      if (ch === '=' && depthParen === 0 && depthAngle === 0) {
+        skippingDefault = true;
+        out = out.replace(/[ \t]+$/, '');
+        continue;
+      }
+      out += ch;
+    }
+    return out.trim();
+  }
+
   /**
    * Extracts function signatures and generates C++ forward declarations
    */
@@ -475,15 +632,24 @@ class InoConverter {
     const lines = cleanCode.split(/\r?\n/);
     let braceDepth = 0;
 
-    for (const line of lines) {
+    for (let idx = 0; idx < lines.length; idx += 1) {
+      const line = lines[idx];
       if (braceDepth === 0) {
-        const match = line.match(
+        let match = line.match(
           /^[ \t]*([a-zA-Z_][a-zA-Z0-9_:*&<> ]*?\*?)[ \t]+([a-zA-Z_][a-zA-Z0-9_]*)[ \t]*\(([^)]*)\)[ \t]*(?:const)?[ \t]*\{/
         );
+        if (!match && /^[ \t]*[a-zA-Z_].*\)[ \t]*(?:const)?[ \t]*$/.test(line)) {
+          const nextNonEmpty = lines.slice(idx + 1).find((l) => l.trim().length > 0);
+          if (nextNonEmpty && /^[ \t]*\{/.test(nextNonEmpty)) {
+            match = line.match(
+              /^[ \t]*([a-zA-Z_][a-zA-Z0-9_:*&<> ]*?\*?)[ \t]+([a-zA-Z_][a-zA-Z0-9_]*)[ \t]*\(([^)]*)\)[ \t]*(?:const)?[ \t]*$/
+            );
+          }
+        }
         if (match) {
           const returnTypePart = match[1].trim();
           const funcName = match[2].trim();
-          const params = match[3].trim();
+          const params = this._stripDefaultParamValues(match[3]);
 
           if (
             !reserved.has(funcName) &&
@@ -534,38 +700,53 @@ class InoConverter {
     const sketchName = path.basename(mainInoFile, '.ino');
     const parentDir = path.dirname(mainInoFile);
 
-    // Discover sibling .ino files and accompanying files in sketch folder
-    let siblingInos = [];
-    let accompanyingFiles = [];
-
-    try {
-      const allFiles = fs.readdirSync(parentDir, { withFileTypes: true });
-      for (const entry of allFiles) {
-        if (entry.isFile()) {
-          const fullPath = path.join(parentDir, entry.name);
-          if (entry.name.endsWith('.ino') && path.resolve(fullPath) !== path.resolve(mainInoFile)) {
-            siblingInos.push({ name: entry.name, path: fullPath });
-          } else if (/\.(h|hpp|cpp|c)$/i.test(entry.name)) {
-            accompanyingFiles.push({
-              name: entry.name,
-              path: fullPath,
-              type: /\.(h|hpp)$/i.test(entry.name) ? 'header' : 'source',
-            });
+    // Discover sibling .ino files and accompanying files in sketch folder (including src/ & include/ if present)
+    const siblingInos = [];
+    const accompanyingFiles = [];
+    const collectAccompanying = (dir, relPrefix = '') => {
+      if (!fs.existsSync(dir)) return;
+      try {
+        const entries = fs.readdirSync(dir, { withFileTypes: true });
+        for (const entry of entries) {
+          const fullPath = path.join(dir, entry.name);
+          if (entry.isFile()) {
+            if (!relPrefix && entry.name.endsWith('.ino') && path.resolve(fullPath) !== path.resolve(mainInoFile)) {
+              siblingInos.push({ name: entry.name, path: fullPath });
+            } else if (/\.(h|hpp|cpp|c)$/i.test(entry.name)) {
+              const relName = relPrefix ? `${relPrefix}/${entry.name}` : entry.name;
+              accompanyingFiles.push({
+                name: entry.name,
+                relName,
+                path: fullPath,
+                type: /\.(h|hpp)$/i.test(entry.name) ? 'header' : 'source',
+              });
+            }
           }
         }
-      }
-    } catch {}
+      } catch {}
+    };
+    collectAccompanying(parentDir);
+    collectAccompanying(path.join(parentDir, 'src'), 'src');
+    collectAccompanying(path.join(parentDir, 'include'), 'include');
 
-    // Read full sketch text across all .ino files
+    // Read full sketch text across all .ino files AND accompanying .h/.hpp/.cpp/.c files
+    // so libraries included only in companion headers/sources are detected too.
     let fullContent = fs.readFileSync(mainInoFile, 'utf8');
     for (const sib of siblingInos) {
       try {
         fullContent += '\n\n' + fs.readFileSync(sib.path, 'utf8');
       } catch {}
     }
+    let scanContent = fullContent;
+    for (const acc of accompanyingFiles) {
+      try {
+        scanContent += '\n\n' + fs.readFileSync(acc.path, 'utf8');
+      } catch {}
+    }
 
     // Auto-detect board
-    const detectedBoardKey = this.detectBoardFromCode(fullContent);
+    const detectedBoardKey = this.detectBoardFromCode(scanContent);
+    const detectedBoardMatched = this._hasExplicitBoardMatch(scanContent);
     const detectedBoard = this.BOARD_PROFILES[detectedBoardKey] || this.BOARD_PROFILES.esp32dev;
 
     // Scan Turbo IDE managed libraries and the owning library of an example sketch
@@ -610,13 +791,14 @@ class InoConverter {
       }
     }
 
-    // Extract all #include statements
+    // Extract all active (uncommented) #include statements across .ino AND accompanying .h/.cpp files
     const includeRegex = /^[ \t]*#include[ \t]+[<"]([^>"]+)[>"]/gm;
+    const uncommentedContent = this._stripCommentsForIncludeScan(scanContent);
     const detectedLibraries = [];
     const seenHeaders = new Set();
     let match;
 
-    while ((match = includeRegex.exec(fullContent)) !== null) {
+    while ((match = includeRegex.exec(uncommentedContent)) !== null) {
       const rawHeader = match[1].trim();
       const headerLower = rawHeader.toLowerCase();
 
@@ -624,8 +806,13 @@ class InoConverter {
       seenHeaders.add(headerLower);
 
       // Check if it's a local header in the sketch folder
+      const baseHeaderLower = path.basename(headerLower);
       const isLocalSketchHeader = accompanyingFiles.some(
-        (f) => f.name.toLowerCase() === headerLower
+        (f) =>
+          f.type === 'header' &&
+          (f.name.toLowerCase() === headerLower ||
+            f.name.toLowerCase() === baseHeaderLower ||
+            (f.relName && f.relName.toLowerCase() === headerLower))
       );
 
       if (isLocalSketchHeader) {
@@ -660,7 +847,7 @@ class InoConverter {
       }
 
       // Check Turbo IDE managed libraries or the sketch's owning local library first (offline & instant)
-      const localArduino = librariesMap.get(headerLower) || folderMap.get(headerLower.replace(/\.h$/i, ''));
+      const localArduino = this._findLocalLibraryForHeader(rawHeader, librariesMap, folderMap);
       if (localArduino) {
         const isOwningLibrary = Boolean(localArduino.isOwningLibrary);
         const alreadyInLib = existingLibDirs.has(localArduino.libName.toLowerCase()) || existingLibDirs.has(localArduino.folderName.toLowerCase());
@@ -733,6 +920,7 @@ class InoConverter {
       siblingInos,
       accompanyingFiles,
       detectedBoard: detectedBoardKey,
+      detectedBoardMatched,
       boardProfile: detectedBoard,
       boardProfiles: this.BOARD_PROFILES,
       detectedLibraries,
@@ -1049,7 +1237,13 @@ class InoConverter {
     let targetDir;
     if (asNewProject) {
       if (destinationDir) {
-        targetDir = path.join(destinationDir, sketchBaseName);
+        const resolvedDest = path.resolve(destinationDir);
+        const destEmpty = !fs.existsSync(resolvedDest) || fs.readdirSync(resolvedDest).length === 0;
+        if (destEmpty && path.basename(resolvedDest).toLowerCase() === sketchBaseName.toLowerCase()) {
+          targetDir = resolvedDest;
+        } else {
+          targetDir = path.join(resolvedDest, sketchBaseName);
+        }
       } else {
         targetDir = path.join(sketchDir, `${sketchBaseName}_project`);
       }
@@ -1066,24 +1260,30 @@ class InoConverter {
     // 2. Discover sibling .ino and accompanying .h/.cpp files
     const siblingInos = [];
     const accompanyingFiles = [];
-
-    try {
-      const allFiles = fs.readdirSync(parentDir, { withFileTypes: true });
-      for (const entry of allFiles) {
-        if (entry.isFile()) {
-          const fullPath = path.join(parentDir, entry.name);
-          if (entry.name.endsWith('.ino') && path.resolve(fullPath) !== path.resolve(mainInoFile)) {
-            siblingInos.push({ name: entry.name, path: fullPath });
-          } else if (/\.(h|hpp|cpp|c)$/i.test(entry.name)) {
-            accompanyingFiles.push({
-              name: entry.name,
-              path: fullPath,
-              type: /\.(h|hpp)$/i.test(entry.name) ? 'header' : 'source',
-            });
+    const collectConvertAccompanying = (dir, relPrefix = '') => {
+      if (!fs.existsSync(dir)) return;
+      try {
+        const allFiles = fs.readdirSync(dir, { withFileTypes: true });
+        for (const entry of allFiles) {
+          const fullPath = path.join(dir, entry.name);
+          if (entry.isFile()) {
+            if (!relPrefix && entry.name.endsWith('.ino') && path.resolve(fullPath) !== path.resolve(mainInoFile)) {
+              siblingInos.push({ name: entry.name, path: fullPath });
+            } else if (/\.(h|hpp|cpp|c)$/i.test(entry.name)) {
+              accompanyingFiles.push({
+                name: entry.name,
+                relName: relPrefix ? `${relPrefix}/${entry.name}` : entry.name,
+                path: fullPath,
+                type: /\.(h|hpp)$/i.test(entry.name) ? 'header' : 'source',
+              });
+            }
           }
         }
-      }
-    } catch {}
+      } catch {}
+    };
+    collectConvertAccompanying(parentDir);
+    collectConvertAccompanying(path.join(parentDir, 'src'), 'src');
+    collectConvertAccompanying(path.join(parentDir, 'include'), 'include');
 
     // Read sketch content. Concatenate sibling .ino files with clear section markers
     let inoContent = fs.readFileSync(mainInoFile, 'utf8');
@@ -1096,11 +1296,16 @@ class InoConverter {
       } catch {}
     }
 
+    let fullScanContent = inoContent;
+    for (const acc of accompanyingFiles) {
+      try {
+        fullScanContent += '\n\n' + fs.readFileSync(acc.path, 'utf8');
+      } catch {}
+    }
+
     // 3. Auto-detect board
-    const envKey =
-      targetEnv && this.BOARD_PROFILES[targetEnv]
-        ? targetEnv
-        : this.detectBoardFromCode(inoContent);
+    const resolvedEnvKey = this.resolveBoardProfileKey(targetEnv);
+    const envKey = resolvedEnvKey || this.detectBoardFromCode(fullScanContent);
     const profile = this.BOARD_PROFILES[envKey] || this.BOARD_PROFILES.esp32dev;
 
     // 4. Extract function prototypes, structs, and includes
@@ -1113,8 +1318,27 @@ class InoConverter {
     let insideStructOrEnum = false;
     let structBuffer = '';
     let ppDepth = 0;
+    let inBlockComment = false;
 
     for (const line of lines) {
+      const trimmedLine = line.trim();
+      if (inBlockComment) {
+        otherLines.push(line);
+        if (trimmedLine.includes('*/')) {
+          inBlockComment = false;
+        }
+        continue;
+      }
+      if (trimmedLine.startsWith('/*') && !trimmedLine.includes('*/')) {
+        inBlockComment = true;
+        otherLines.push(line);
+        continue;
+      }
+      if (trimmedLine.startsWith('//')) {
+        otherLines.push(line);
+        continue;
+      }
+
       if (/^[ \t]*#[ \t]*if(?:def|ndef)?\b/.test(line)) {
         ppDepth += 1;
         otherLines.push(line);
@@ -1299,20 +1523,29 @@ class InoConverter {
         }
       }
     } else {
-      // Auto-detect from all #include lines across the sketch (including #ifdef blocks)
-      const allIncludeMatches = inoContent.matchAll(/^[ \t]*#include[ \t]+[<"]([^>"]+)[>"]/gm);
+      // Auto-detect from all active (uncommented) #include lines across .ino and accompanying files
+      const allIncludeMatches = this._stripCommentsForIncludeScan(fullScanContent).matchAll(
+        /^[ \t]*#include[ \t]+[<"]([^>"]+)[>"]/gm
+      );
       const seenConvHeaders = new Set();
       for (const match of allIncludeMatches) {
         const header = match[1].trim();
         const headerLower = header.toLowerCase();
+        const baseHeaderLower = path.basename(headerLower);
         if (seenConvHeaders.has(headerLower)) continue;
         seenConvHeaders.add(headerLower);
 
-        if (this.BUILTIN_HEADERS.has(headerLower) || localAccompanyingHeaders.has(headerLower)) continue;
+        if (
+          this.BUILTIN_HEADERS.has(headerLower) ||
+          localAccompanyingHeaders.has(headerLower) ||
+          localAccompanyingHeaders.has(baseHeaderLower)
+        ) {
+          continue;
+        }
 
         // Check Turbo IDE managed & owning local libraries first
         if (autoCopyArduinoLibs) {
-          const local = librariesMap.get(headerLower) || folderMap.get(headerLower.replace(/\.h$/i, ''));
+          const local = this._findLocalLibraryForHeader(header, librariesMap, folderMap);
           if (local && !localLibsToCopy.some((l) => l.libName === local.libName)) {
             localLibsToCopy.push(local);
             detectedAll.push(local.libName);

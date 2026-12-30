@@ -62,12 +62,18 @@ export const getCommandRegistry = (): CommandItem[] => {
     },
     {
       id: 'build.clean',
-      title: 'Clean Build Cache & Artifacts',
+      title: 'Clear Project Cache Memory',
       category: 'Build',
       action: async () => {
         panel.setActiveTab('output');
-        await project.cleanBuild();
-        notificationService.info('Turbo IDE build cache and artifacts cleaned.');
+        const res = await project.cleanBuild();
+        if (res.success) {
+          notificationService.info(
+            `Cleared project cache memory (${(res.freedBytes || 0) > 0 ? `${res.formattedSize} freed` : 'already clean'}).`
+          );
+        } else {
+          notificationService.error(res.error || 'Open a project folder before clearing cache memory.');
+        }
       },
     },
     {

@@ -16,6 +16,7 @@ const UsbDriverService = require('./usbDriverService.cjs');
 const GitRemoteService = require('./gitRemoteService.cjs');
 const BoardConfigService = require('./boardConfig.cjs');
 const AppPaths = require('./appPaths.cjs');
+const WorkspacePathUtils = require('./workspacePathUtils.cjs');
 const { buildContextMenuTemplate } = require('./contextMenu.cjs');
 
 const execAsync = util.promisify(exec);
@@ -158,18 +159,159 @@ function sendBuildLog(message) {
 
 let activeUploadProc = null;
 
+function preparePlatformIOProjectConf(projectDir, managedLibDir) {
+  if (!projectDir || !fs.existsSync(projectDir)) return { tempIniPath: '' };
+  const iniPath = path.join(projectDir, 'platformio.ini');
+  if (!fs.existsSync(iniPath)) return { tempIniPath: '' };
+
+  const projectLibRoot = path.join(projectDir, 'lib');
+  if (managedLibDir && fs.existsSync(managedLibDir)) {
+    try {
+      const managedIndex = LibraryService._indexLibraryFoldersForResolution(managedLibDir);
+      const projIndex = LibraryService._indexLibraryFoldersForResolution(projectLibRoot);
+
+      // Copy any managed libraries matching lib_deps entries into project lib/
+      const rawIni = fs.readFileSync(iniPath, 'utf8');
+      const depLines = [];
+      let inDeps = false;
+      for (const line of rawIni.split(/\r?\n/)) {
+        const trimmed = line.trim();
+        if (LibraryService._isLibDepsHeaderLine(line) && !/^[ \t]/.test(line)) {
+          inDeps = true;
+          const inlineVal = trimmed.slice(trimmed.indexOf('=') + 1).trim();
+          if (inlineVal) depLines.push(...inlineVal.split(',').map((s) => s.trim()).filter(Boolean));
+          continue;
+        }
+        if (inDeps) {
+          if (trimmed.startsWith('[') || (line.length > 0 && !/^[ \t]/.test(line) && trimmed.includes('='))) {
+            inDeps = false;
+          } else if (trimmed && !trimmed.startsWith(';') && !trimmed.startsWith('#')) {
+            depLines.push(trimmed);
+          }
+        }
+      }
+      for (const dep of depLines) {
+        const cleanLeaf = dep.split('@')[0].trim().split('/').pop();
+        const key = LibraryService._normalizeLibraryKey(cleanLeaf);
+        if (!key || projIndex.byNormName.has(key)) continue;
+        const match = managedIndex.byNormName.get(key);
+        if (match) {
+          fs.mkdirSync(projectLibRoot, { recursive: true });
+          LibraryService._copyLocalLibraryToProject(match.folderPath, projectLibRoot, match.libName);
+        }
+      }
+
+      // Also copy any managed libraries directly #included in src/ or include/
+      for (const scanRoot of [path.join(projectDir, 'src'), path.join(projectDir, 'include')]) {
+        if (!fs.existsSync(scanRoot)) continue;
+        const stack = [scanRoot];
+        while (stack.length > 0) {
+          const dir = stack.pop();
+          for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+            const full = path.join(dir, entry.name);
+            if (entry.isDirectory()) {
+              stack.push(full);
+            } else if (/\.(cpp|c|h|hpp|ino)$/i.test(entry.name)) {
+              const code = fs.readFileSync(full, 'utf8');
+              for (const m of code.matchAll(/^[ \t]*#include[ \t]+[<"]([^>"]+)[>"]/gm)) {
+                const hdr = m[1].trim().toLowerCase();
+                const updatedProjIndex = LibraryService._indexLibraryFoldersForResolution(projectLibRoot);
+                if (updatedProjIndex.byHeader.has(hdr)) continue;
+                const managedMatch =
+                  managedIndex.byHeader.get(hdr) ||
+                  managedIndex.byHeader.get(path.basename(hdr));
+                if (managedMatch) {
+                  fs.mkdirSync(projectLibRoot, { recursive: true });
+                  LibraryService._copyLocalLibraryToProject(managedMatch.folderPath, projectLibRoot, managedMatch.libName);
+                }
+              }
+            }
+          }
+        }
+      }
+    } catch {}
+  }
+
+  // Strip lib_deps entries already satisfied in project lib/ on a temp conf so
+  // PlatformIO builds offline/cleanly without hitting UnknownPackageError.
+  try {
+    const projIndex = LibraryService._indexLibraryFoldersForResolution(projectLibRoot);
+    if (projIndex.byNormName.size === 0) return { tempIniPath: '' };
+    const isSatisfiedInProject = (spec) => {
+      const cleanLeaf = String(spec || '').split('@')[0].trim().split('/').pop();
+      const key = LibraryService._normalizeLibraryKey(cleanLeaf);
+      return Boolean(key && projIndex.byNormName.has(key));
+    };
+
+    const rawIni = fs.readFileSync(iniPath, 'utf8');
+    const lines = rawIni.split(/\r?\n/);
+    const filtered = [];
+    let inLibDeps = false;
+    let removedAny = false;
+    for (const line of lines) {
+      const trimmed = line.trim();
+      if (LibraryService._isLibDepsHeaderLine(line) && !/^[ \t]/.test(line)) {
+        inLibDeps = true;
+        const inlineVal = trimmed.slice(trimmed.indexOf('=') + 1).trim();
+        if (inlineVal) {
+          const parts = inlineVal.split(',').map((s) => s.trim()).filter(Boolean);
+          const kept = parts.filter((s) => !isSatisfiedInProject(s));
+          if (kept.length !== parts.length) removedAny = true;
+          filtered.push(kept.length > 0 ? `lib_deps = ${kept.join(', ')}` : 'lib_deps =');
+        } else {
+          filtered.push(line);
+        }
+        continue;
+      }
+      if (inLibDeps) {
+        if (trimmed.startsWith('[') || (line.length > 0 && !/^[ \t]/.test(line) && trimmed.includes('='))) {
+          inLibDeps = false;
+          filtered.push(line);
+        } else if (trimmed && !trimmed.startsWith(';') && !trimmed.startsWith('#')) {
+          if (isSatisfiedInProject(trimmed)) removedAny = true;
+          else filtered.push(line);
+        } else {
+          filtered.push(line);
+        }
+        continue;
+      }
+      filtered.push(line);
+    }
+    if (!removedAny) return { tempIniPath: '' };
+    const turboTmpDir = path.join(projectDir, '.pio', 'turbo');
+    fs.mkdirSync(turboTmpDir, { recursive: true });
+    const tempIniPath = path.join(turboTmpDir, `_pio_conf_${Date.now()}.ini`);
+    fs.writeFileSync(tempIniPath, filtered.join('\n'), 'utf8');
+    return { tempIniPath };
+  } catch {
+    return { tempIniPath: '' };
+  }
+}
+
 function runPlatformIO(args, { onComplete, onProgress, inactivityTimeoutMs = 0, trackUpload = false } = {}) {
   const pioExe = resolvePlatformIOExecutable();
+  const hasExplicitConf = args.includes('-c') || args.includes('--project-conf');
+  const { tempIniPath } = hasExplicitConf
+    ? { tempIniPath: '' }
+    : preparePlatformIOProjectConf(currentWorkspacePath, getManagedLibraryDir());
+  const finalArgs = tempIniPath ? [...args, '--project-conf', tempIniPath] : args;
+
   return new Promise((resolve, reject) => {
     let output = '';
     let stalledOut = false;
-    const proc = spawn(pioExe, args, {
+    const proc = spawn(pioExe, finalArgs, {
       cwd: currentWorkspacePath,
       windowsHide: true,
       stdio: ['ignore', 'pipe', 'pipe'],
       env: ToolchainService.buildPioChildEnv(),
     });
     if (trackUpload) activeUploadProc = proc;
+
+    const cleanupTempIni = () => {
+      if (tempIniPath) {
+        try { fs.rmSync(tempIniPath, { force: true }); } catch {}
+      }
+    };
 
     let watchdog = null;
     const resetWatchdog = () => {
@@ -218,11 +360,13 @@ function runPlatformIO(args, { onComplete, onProgress, inactivityTimeoutMs = 0, 
     proc.stdout.on('data', handleStream);
     proc.stderr.on('data', handleStream);
     proc.on('error', (error) => {
+      cleanupTempIni();
       if (watchdog) clearTimeout(watchdog);
       if (trackUpload && activeUploadProc === proc) activeUploadProc = null;
       reject(new Error(`${error.message}${output ? `\n${output}` : ''}`));
     });
     proc.on('close', (code) => {
+      cleanupTempIni();
       if (watchdog) clearTimeout(watchdog);
       if (trackUpload && activeUploadProc === proc) activeUploadProc = null;
       if (stalledOut) {
@@ -666,11 +810,15 @@ ipcMain.handle('project:openFile', async () => {
 ipcMain.handle('project:create', async (event, { name, board, framework, template = 'blank', location } = {}) => {
   try {
     const projName = (name || 'My_Embedded_Project').trim().replace(/[^a-zA-Z0-9_-]/g, '_');
-    const isCurrentWorkspaceAProject = fs.existsSync(path.join(currentWorkspacePath, 'platformio.ini'));
-    const baseDir = location || (isCurrentWorkspaceAProject ? path.dirname(currentWorkspacePath) : currentWorkspacePath);
-    const targetDir = path.join(baseDir, projName);
+    const targetDir = WorkspacePathUtils.resolveNewProjectDir({
+      currentWorkspacePath,
+      hasActiveWorkspace,
+      projName,
+      location,
+    });
 
-    const profile = InoConverter.BOARD_PROFILES[board] || InoConverter.BOARD_PROFILES.esp32dev;
+    const resolvedBoardKey = InoConverter.resolveBoardProfileKey(board);
+    const profile = InoConverter.BOARD_PROFILES[resolvedBoardKey] || InoConverter.BOARD_PROFILES.esp32dev;
 
     fs.mkdirSync(path.join(targetDir, 'src'), { recursive: true });
     fs.mkdirSync(path.join(targetDir, 'include'), { recursive: true });
@@ -742,9 +890,7 @@ ipcMain.handle('fs:readDirectory', async (event, dirPath) => {
 
 ipcMain.handle('fs:readFile', async (event, relativeOrAbsPath) => {
   try {
-    const fullPath = path.isAbsolute(relativeOrAbsPath)
-      ? relativeOrAbsPath
-      : path.join(currentWorkspacePath, relativeOrAbsPath);
+    const fullPath = WorkspacePathUtils.resolveFileOperationPath(currentWorkspacePath, relativeOrAbsPath);
     if (!fs.existsSync(fullPath)) {
       return { success: false, error: 'File does not exist: ' + relativeOrAbsPath };
     }
@@ -757,9 +903,7 @@ ipcMain.handle('fs:readFile', async (event, relativeOrAbsPath) => {
 
 ipcMain.handle('fs:writeFile', async (event, { path: filePath, content }) => {
   try {
-    const fullPath = path.isAbsolute(filePath)
-      ? filePath
-      : path.join(currentWorkspacePath, filePath);
+    const fullPath = WorkspacePathUtils.resolveFileOperationPath(currentWorkspacePath, filePath);
     fs.mkdirSync(path.dirname(fullPath), { recursive: true });
     fs.writeFileSync(fullPath, content, 'utf8');
     return { success: true, path: filePath };
@@ -770,35 +914,34 @@ ipcMain.handle('fs:writeFile', async (event, { path: filePath, content }) => {
 
 ipcMain.handle('fs:createFile', async (event, { path: filePath, initialContent = '' }) => {
   try {
-    const fullPath = path.isAbsolute(filePath)
-      ? filePath
-      : path.join(currentWorkspacePath, filePath);
+    if (!hasActiveWorkspace) {
+      return { success: false, error: 'Open or create a project folder first.' };
+    }
+    const fullPath = resolveWorkspaceEntry(filePath);
     if (fs.existsSync(fullPath)) {
       return { success: false, error: 'File already exists: ' + filePath };
     }
     fs.mkdirSync(path.dirname(fullPath), { recursive: true });
     fs.writeFileSync(fullPath, initialContent, 'utf8');
-    return { success: true, path: filePath };
+    return { success: true, path: path.relative(currentWorkspacePath, fullPath).replace(/\\/g, '/') };
   } catch (err) {
     return { success: false, error: err.message };
   }
 });
 
 function resolveWorkspaceEntry(entryPath) {
-  const root = path.resolve(currentWorkspacePath);
-  const fullPath = path.resolve(root, entryPath || '');
-  if (fullPath !== root && !fullPath.startsWith(`${root}${path.sep}`)) {
-    throw new Error('Path must stay inside the active workspace');
-  }
-  return fullPath;
+  return WorkspacePathUtils.resolveWorkspaceEntry(currentWorkspacePath, entryPath);
 }
 
 ipcMain.handle('fs:createDirectory', async (event, dirPath) => {
   try {
+    if (!hasActiveWorkspace) {
+      return { success: false, error: 'Open or create a project folder first.' };
+    }
     const fullPath = resolveWorkspaceEntry(dirPath);
     if (fs.existsSync(fullPath)) return { success: false, error: 'Folder already exists' };
     fs.mkdirSync(fullPath, { recursive: true });
-    return { success: true, path: dirPath };
+    return { success: true, path: path.relative(currentWorkspacePath, fullPath).replace(/\\/g, '/') };
   } catch (err) { return { success: false, error: err.message }; }
 });
 
@@ -910,7 +1053,9 @@ ipcMain.handle('project:setBoard', async (event, boardConfig) => {
       return { success: false, error: 'A target environment is required' };
     }
 
+    const resolvedBoardKey = InoConverter.resolveBoardProfileKey(targetEnv);
     const profile =
+      InoConverter.BOARD_PROFILES[resolvedBoardKey] ||
       InoConverter.BOARD_PROFILES[targetEnv] ||
       Object.values(InoConverter.BOARD_PROFILES).find((p) => p.board === targetEnv);
     if (!profile) {
@@ -1313,25 +1458,21 @@ ipcMain.handle('project:upload', async (event, {
   }
 });
 
-ipcMain.handle('project:clean', async () => {
+ipcMain.handle('project:clean', async (event, { env, includeSharedCache } = {}) => {
   try {
-    const iniPath = path.join(currentWorkspacePath, 'platformio.ini');
-    let cleanedEnv = null;
-    if (fs.existsSync(iniPath)) {
-      const ini = fs.readFileSync(iniPath, 'utf8');
-      const defaultMatch = ini.match(/^\s*default_envs\s*=\s*([^\r\n,]+)/m);
-      const envMatch = ini.match(/\[env:([^\]]+)\]/);
-      const env = (defaultMatch ? defaultMatch[1] : envMatch?.[1])?.trim() || null;
-      if (env) {
-        cleanedEnv = env;
-        sendBuildLog(`[Turbo IDE] Cleaning PlatformIO environment: ${env}`);
-        await runPlatformIO(['run', '-e', env, '-t', 'clean']);
-      }
+    if (!hasActiveWorkspace || !currentWorkspacePath || !fs.existsSync(currentWorkspacePath)) {
+      return { success: false, error: 'Open a project folder before clearing cache memory.' };
     }
 
-    const engine = new TurboEngine(currentWorkspacePath);
-    const turboResult = await engine.clean();
-    return { ...turboResult, env: cleanedEnv };
+    const selectedEnv = resolveWorkspaceEnvironment(env);
+    sendBuildLog(`[Turbo IDE] Clearing cache memory for project "${path.basename(currentWorkspacePath)}" (${selectedEnv})...`);
+    const engine = new TurboEngine(currentWorkspacePath, selectedEnv || 'esp32dev', {
+      managedLibDir: getManagedLibraryDir(),
+    });
+    const turboResult = await engine.clean({ includeSharedCache: Boolean(includeSharedCache) });
+    const mb = (turboResult.freedBytes / (1024 * 1024)).toFixed(2);
+    sendBuildLog(`[Turbo IDE] Cleared ${mb} MB (${turboResult.freedBytes} bytes) of project cache memory.`);
+    return { ...turboResult, env: selectedEnv };
   } catch (err) {
     return { success: false, error: err.message };
   }
@@ -1768,23 +1909,28 @@ ipcMain.handle('project:convertIno', async (event, {
     }
 
     const managedLibDir = getManagedLibraryDir();
+    const shouldCreateNewProject = Boolean(asNewProject || !hasActiveWorkspace);
+    const effectiveDestDir =
+      shouldCreateNewProject && !destinationDir && !hasActiveWorkspace
+        ? getDefaultWorkspaceRoot()
+        : destinationDir || null;
     const conversionResult = InoConverter.convert({
       inoPath: targetIno,
-      projectDir: asNewProject ? null : currentWorkspacePath,
+      projectDir: shouldCreateNewProject ? null : currentWorkspacePath,
       targetEnv,
       overwrite: false,
-      asNewProject,
-      destinationDir: destinationDir || null,
+      asNewProject: shouldCreateNewProject,
+      destinationDir: effectiveDestDir,
       projectName: projectName || null,
       selectedLibraries: selectedLibraries || null,
       managedLibDir,
       autoAddLibraries,
       autoCopyArduinoLibs,
       importAccompanyingFiles,
-      isolateSketch: !asNewProject && isolateSketch,
+      isolateSketch: !shouldCreateNewProject && isolateSketch,
     });
 
-    if (asNewProject && conversionResult.projectDir) {
+    if ((shouldCreateNewProject || !hasActiveWorkspace) && conversionResult.projectDir) {
       currentWorkspacePath = conversionResult.projectDir;
       hasActiveWorkspace = true;
       saveLastWorkspacePath(currentWorkspacePath);
@@ -1800,6 +1946,7 @@ ipcMain.handle('project:convertIno', async (event, {
           packageSpecs: conversionResult.librariesAddedToIni || [],
           unknownHeaders: conversionResult.unknownHeaders || [],
           builtinHeaders: InoConverter.BUILTIN_HEADERS,
+          targetPlatform: conversionResult.boardProfile?.platform || '',
           onLog: sendBuildLog,
         });
       } catch (depErr) {
@@ -2020,6 +2167,20 @@ ipcMain.handle('library:uninstall', async (event, { libId, packageSpec, name, in
   }
 });
 
+async function resolveInstalledLibraryDependenciesNonFatal() {
+  if (!hasActiveWorkspace || !currentWorkspacePath) return;
+  if (!fs.existsSync(path.join(currentWorkspacePath, 'platformio.ini'))) return;
+  try {
+    await LibraryService.resolveAndInstallSketchDependencies({
+      projectDir: currentWorkspacePath,
+      managedLibDir: getManagedLibraryDir(),
+      cacheDir: app.getPath('userData'),
+    });
+  } catch (err) {
+    console.warn('[LibraryService] Non-fatal transitive dependency resolution warning:', err?.message || err);
+  }
+}
+
 ipcMain.handle('library:installZip', async (event, { zipFilePath } = {}) => {
   try {
     let targetZip = zipFilePath;
@@ -2040,6 +2201,7 @@ ipcMain.handle('library:installZip', async (event, { zipFilePath } = {}) => {
       managedLibDir: getManagedLibraryDir(),
       zipFilePath: targetZip,
     });
+    await resolveInstalledLibraryDependenciesNonFatal();
     return { success: true, ...res };
   } catch (err) {
     return { success: false, error: err.message };
@@ -2048,12 +2210,13 @@ ipcMain.handle('library:installZip', async (event, { zipFilePath } = {}) => {
 
 ipcMain.handle('library:installGit', async (event, { repoUrl, branch } = {}) => {
   try {
-    const res = LibraryService.installGit({
+    const res = await LibraryService.installGit({
       projectDir: hasActiveWorkspace ? currentWorkspacePath : '',
       managedLibDir: getManagedLibraryDir(),
       repoUrl,
       branch,
     });
+    await resolveInstalledLibraryDependenciesNonFatal();
     return { success: true, ...res };
   } catch (err) {
     return { success: false, error: err.message };

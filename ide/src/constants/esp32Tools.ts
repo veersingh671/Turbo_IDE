@@ -281,7 +281,10 @@ export const LIBRARY_HEADER_MAP: Record<string, string> = {
   wifi: 'WiFi.h',
 };
 
-export function resolveLibraryHeader(lib: { id: string; name: string; packageSpec?: string }): string {
+export function resolveLibraryHeader(lib: { id: string; name: string; packageSpec?: string; headers?: string[] }): string {
+  if (Array.isArray(lib.headers) && lib.headers.length > 0 && lib.headers[0]?.trim()) {
+    return lib.headers[0].trim();
+  }
   if (LIBRARY_HEADER_MAP[lib.id]) return LIBRARY_HEADER_MAP[lib.id];
   const base = (lib.packageSpec?.split('/').pop() || lib.name)
     .trim()

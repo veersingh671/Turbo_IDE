@@ -53,7 +53,13 @@ export interface IDEBackend {
     uploadSpeed?: number,
     options?: Record<string, unknown>
   ): Promise<void>;
-  cleanProject(): Promise<void>;
+  cleanProject(options?: { env?: string; includeSharedCache?: boolean }): Promise<{
+    success?: boolean;
+    env?: string;
+    freedBytes?: number;
+    clearedPaths?: string[];
+    error?: string;
+  } | void>;
   archiveSketch?(): Promise<{ success: boolean; path?: string; canceled?: boolean; error?: string }>;
   getBoardInfo?(port?: string): Promise<{
     success: boolean;
@@ -243,8 +249,8 @@ export interface IDEBackend {
     readDirectory?(dirPath: string): Promise<{ success: boolean; children?: any[]; error?: string }>;
     readFile(path: string): Promise<{ success: boolean; content?: string; error?: string }>;
     writeFile(path: string, content: string): Promise<{ success: boolean; path?: string; error?: string }>;
-    createFile(path: string, initialContent?: string): Promise<{ success: boolean; error?: string }>;
-    createDirectory?(path: string): Promise<{ success: boolean; error?: string }>;
+    createFile(path: string, initialContent?: string): Promise<{ success: boolean; path?: string; error?: string }>;
+    createDirectory?(path: string): Promise<{ success: boolean; path?: string; error?: string }>;
     rename?(from: string, to: string): Promise<{ success: boolean; error?: string }>;
     delete?(path: string): Promise<{ success: boolean; error?: string }>;
     reveal?(path: string): Promise<{ success: boolean; error?: string }>;
@@ -333,9 +339,10 @@ class PlatformIOService implements IDEBackend {
     return { success: false, error: 'Add file backend unavailable' };
   }
 
-  async cleanProject(): Promise<void> {
-    if (this.isElectron) return window.ideBackend!.cleanProject();
+  async cleanProject(options?: { env?: string; includeSharedCache?: boolean }) {
+    if (this.isElectron) return window.ideBackend!.cleanProject(options);
     console.log('[MockPlatformIO] Project cleaned');
+    return { success: true, freedBytes: 0, clearedPaths: [] };
   }
 
   async listSerialPorts(): Promise<SerialPortInfo[]> {

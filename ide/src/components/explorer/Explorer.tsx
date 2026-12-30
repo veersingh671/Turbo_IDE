@@ -167,6 +167,11 @@ export const Explorer: React.FC = () => {
   const treeContainerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    setSelectedPath(null);
+    setCreatingEntry(null);
+    setRenamingPath(null);
+    setPendingDelete(null);
+    setFilterQuery('');
     void loadFileTree();
   }, [projectPath, loadFileTree]);
 
@@ -310,21 +315,55 @@ export const Explorer: React.FC = () => {
       : '';
   }, [fileTree, selectedPath]);
 
+  const normalizeRelativeInput = useCallback(
+    (rawValue: string) => {
+      let cleaned = rawValue.trim().replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
+      if (projectPath) {
+        const normRoot = projectPath.trim().replace(/\\/g, '/').replace(/\/+$/, '');
+        const lowerClean = cleaned.toLowerCase();
+        const lowerRoot = normRoot.toLowerCase();
+        if (lowerRoot && (lowerClean === lowerRoot || lowerClean.startsWith(`${lowerRoot}/`))) {
+          cleaned = cleaned.slice(normRoot.length).replace(/^\/+/, '');
+        }
+      }
+      return cleaned;
+    },
+    [projectPath]
+  );
+
   const handleStartCreate = useCallback(
     (parentPath: string, isDirectory: boolean) => {
-      setWorkspaceExpanded(true);
-      if (parentPath) {
-        setExpandedPaths((prev) => new Set(prev).add(parentPath));
+      if (!projectPath) {
+        notificationService.warning('Open or create a project folder before creating files or folders.');
+        return;
       }
-      setCreatingEntry({ parentPath, isDirectory });
+      const cleanParent = normalizeRelativeInput(parentPath);
+      setWorkspaceExpanded(true);
+      if (cleanParent) {
+        setExpandedPaths((prev) => new Set(prev).add(cleanParent));
+      }
+      setCreatingEntry({ parentPath: cleanParent, isDirectory });
     },
-    []
+    [normalizeRelativeInput, projectPath]
   );
 
   const handleConfirmCreate = useCallback(
     async (parentPath: string, name: string, isDirectory: boolean) => {
       setCreatingEntry(null);
-      const targetPath = parentPath ? `${parentPath}/${name}` : name;
+      if (!projectPath) {
+        notificationService.warning('Open or create a project folder first.');
+        return;
+      }
+      const cleanParent = normalizeRelativeInput(parentPath);
+      const cleanName = normalizeRelativeInput(name);
+      if (!cleanName || /^[a-zA-Z]:/.test(cleanName)) {
+        notificationService.error('Enter a valid relative file or folder name inside the workspace.');
+        return;
+      }
+      const targetPath =
+        cleanParent && !cleanName.toLowerCase().startsWith(`${cleanParent.toLowerCase()}/`)
+          ? `${cleanParent}/${cleanName}`
+          : cleanName;
       const fsApi = window.ideBackend?.fs;
       if (!fsApi) {
         notificationService.error('Filesystem backend is unavailable');
@@ -336,42 +375,44 @@ export const Explorer: React.FC = () => {
         : await fsApi.createFile(targetPath, '');
 
       if (result?.success !== false) {
+        const finalPath = result?.path || targetPath;
         await loadFileTree();
-        if (parentPath) {
-          await loadDirectoryChildren(parentPath);
+        if (cleanParent) {
+          await loadDirectoryChildren(cleanParent);
         }
-        setSelectedPath(targetPath);
+        setSelectedPath(finalPath);
         if (!isDirectory) {
-          await openFileFromDisk(targetPath);
+          await openFileFromDisk(finalPath);
         }
-        notificationService.success(`Created ${name}`);
+        notificationService.success(`Created ${cleanName}`);
       } else {
         notificationService.error(result?.error || `Could not create ${name}`);
       }
     },
-    [loadDirectoryChildren, loadFileTree, openFileFromDisk]
+    [loadDirectoryChildren, loadFileTree, normalizeRelativeInput, openFileFromDisk, projectPath]
   );
 
   const handleConfirmRename = useCallback(
     async (item: FileTreeItemData, newName: string) => {
       setRenamingPath(null);
-      if (!newName || newName === item.name) return;
+      const cleanName = normalizeRelativeInput(newName);
+      if (!cleanName || cleanName === item.name) return;
       const fsApi = window.ideBackend?.fs;
       if (!fsApi?.rename) return;
       const parent = item.path.includes('/')
         ? `${item.path.slice(0, item.path.lastIndexOf('/'))}/`
         : '';
-      const nextPath = `${parent}${newName}`;
+      const nextPath = `${parent}${cleanName}`;
       const result = await fsApi.rename(item.path, nextPath);
       if (result.success) {
         await loadFileTree();
         setSelectedPath(nextPath);
-        notificationService.success(`Renamed to ${newName}`);
+        notificationService.success(`Renamed to ${cleanName}`);
       } else {
         notificationService.error(result.error || 'Unable to rename entry');
       }
     },
-    [loadFileTree]
+    [loadFileTree, normalizeRelativeInput]
   );
 
   const handleConfirmDelete = useCallback(async () => {

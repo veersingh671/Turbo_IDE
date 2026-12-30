@@ -33,7 +33,13 @@ interface ProjectStore {
   clearBoardSelection: () => void;
   startBuild: () => Promise<void>;
   startUpload: (options?: { useProgrammer?: boolean }) => Promise<void>;
-  cleanBuild: () => Promise<void>;
+  cleanBuild: (options?: { includeSharedCache?: boolean }) => Promise<{
+    success: boolean;
+    freedBytes?: number;
+    formattedSize?: string;
+    clearedPaths?: string[];
+    error?: string;
+  }>;
   openProjectFolder: () => Promise<any>;
   createNewProject: (params: { name: string; board: string; framework: string; template?: string; location?: string }) => Promise<any>;
   convertInoSketch: (options?: {
@@ -284,13 +290,20 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
     const projectName = name || projectPath.split(/[/\\]/).pop() || 'Project';
     set({ projectPath, projectName });
     const ide = (window as any).ideBackend;
-    if (ide?.setProjectPath && projectPath) {
-      void ide.setProjectPath(projectPath).catch?.(() => {});
-    }
-    void get().loadFileTree();
-    void get().loadLibraries();
-    void get().hydrateBoardConfigFromProject(projectPath);
-    void useEditorStore.getState().hydrateWorkspaceFiles();
+    const syncAfterBackend = async () => {
+      if (ide?.setProjectPath && projectPath) {
+        try {
+          await ide.setProjectPath(projectPath);
+        } catch {}
+      }
+      await Promise.all([
+        get().loadFileTree(),
+        get().loadLibraries(),
+        get().hydrateBoardConfigFromProject(projectPath),
+        useEditorStore.getState().hydrateWorkspaceFiles(),
+      ]);
+    };
+    void syncAfterBackend();
   },
 
   hydrateBoardConfigFromProject: async (explicitPath?: string) => {
@@ -898,22 +911,54 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
     }
   },
 
-  cleanBuild: async () => {
+  cleanBuild: async (options?: { includeSharedCache?: boolean }) => {
     const ide = (window as any).ideBackend;
-    if (ide && ide.cleanProject) {
-      await ide.cleanProject();
+    const { projectPath, projectName, boardConfig, loadFileTree, loadLibraries } = get();
+    if (!projectPath) {
+      return { success: false, error: 'Open a project folder before clearing cache memory.' };
     }
+
+    let result: { success?: boolean; freedBytes?: number; clearedPaths?: string[]; error?: string } = {
+      success: true,
+      freedBytes: 0,
+      clearedPaths: [],
+    };
+    if (ide && ide.cleanProject) {
+      result = (await ide.cleanProject({
+        env: boardConfig.environment || undefined,
+        ...(options || {}),
+      })) || { success: false, error: 'No response from cache cleaner' };
+    }
+
+    if (result.success === false) {
+      return { success: false, error: result.error || 'Failed to clear project cache memory' };
+    }
+
+    const freedBytes = Number(result.freedBytes || 0);
+    const formattedSize =
+      freedBytes >= 1024 * 1024
+        ? `${(freedBytes / (1024 * 1024)).toFixed(2)} MB`
+        : freedBytes >= 1024
+          ? `${(freedBytes / 1024).toFixed(1)} KB`
+          : `${freedBytes} B`;
+
     useEditorStore.getState().clearProblems();
     set(() => ({
       buildProgress: {
         status: 'idle',
-        stage: 'Cleaned build cache',
+        stage: `Cleared ${formattedSize} cache (${projectName || 'project'})`,
         percentage: 0,
         totalTimeSeconds: 0,
         failureExplanation: undefined,
-        logs: ['[TurboEngine] Cleaned build cache.'],
+        logs: [
+          `[TurboEngine] Cleared ${formattedSize} of project cache memory${
+            result.clearedPaths?.length ? ` (${result.clearedPaths.length} entries)` : ''
+          }.`,
+        ],
       },
     }));
+    await Promise.all([loadFileTree(), loadLibraries()]);
+    return { success: true, freedBytes, formattedSize, clearedPaths: result.clearedPaths || [] };
   },
 
   analyzeInoSketch: async (inoPath?: string) => {

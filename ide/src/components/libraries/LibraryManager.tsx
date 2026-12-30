@@ -195,12 +195,17 @@ export const LibraryManager: React.FC = () => {
     return () => window.clearTimeout(timer);
   }, [searchQuery, sourceFilter, registryProvider, onlineSearchQuery, searchOnlineLibraries]);
 
+  const isLocalZipLibrary = (lib: LibraryItem) => {
+    const sources = lib.installSources || (lib.installSource ? [lib.installSource] : []);
+    return sources.includes('local_zip');
+  };
+
   const counts = useMemo(
     () => ({
       all: libraries.length,
       installed: libraries.filter((l) => isLibraryInstalled(l)).length,
       online: onlineLibraries.length,
-      zip: libraries.filter((l) => l.installSource === 'local_zip').length,
+      zip: libraries.filter((l) => isLocalZipLibrary(l)).length,
       builtin: libraries.filter((l) => l.installSource === 'builtin').length,
     }),
     [libraries, onlineLibraries.length]
@@ -236,7 +241,7 @@ export const LibraryManager: React.FC = () => {
       } else if (sourceFilter === 'installed') {
         if (!isLibraryInstalled(lib)) return false;
       } else if (sourceFilter === 'zip') {
-        if (lib.installSource !== 'local_zip') return false;
+        if (!isLocalZipLibrary(lib)) return false;
       } else if (sourceFilter === 'builtin') {
         if (lib.installSource !== 'builtin') return false;
       }

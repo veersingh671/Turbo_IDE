@@ -344,3 +344,98 @@ test('prefers managed library over registry spec and collects unknown + #ifdef h
   assert.deepEqual(conv.librariesAddedToIni, []);
   assert.deepEqual(conv.unknownHeaders, ['MyThirdPartySensor.h']);
 });
+
+test('ignores commented-out #includes, treats time.h as builtin, and strips default args in Allman prototypes', (t) => {
+  const root = createTempDir();
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+
+  const sketchDir = path.join(root, 'CommentSketch');
+  fs.mkdirSync(sketchDir, { recursive: true });
+  const sketchFile = path.join(sketchDir, 'CommentSketch.ino');
+  fs.writeFileSync(
+    sketchFile,
+    [
+      '/*',
+      '  #include <GhostLibInBlockComment.h>',
+      '*/',
+      '// #include <GhostLibInLineComment.h>',
+      '#include <time.h>',
+      'void printBanner(String msg, int count = 2)',
+      '{',
+      '  (void)msg; (void)count;',
+      '}',
+      'void setup() { printBanner("ok"); }',
+      'void loop() {}',
+    ].join('\n'),
+    'utf8'
+  );
+
+  const analysis = InoConverter.analyzeSketch(sketchFile);
+  assert.equal(
+    analysis.detectedLibraries.some((d) => /GhostLib/i.test(d.header)),
+    false
+  );
+  assert.equal(analysis.detectedLibraries.find((d) => d.header === 'time.h')?.category, 'builtin');
+
+  const conv = InoConverter.convert({ inoPath: sketchFile, asNewProject: true, targetEnv: 'esp32dev' });
+  assert.deepEqual(conv.unknownHeaders, []);
+  assert.deepEqual(conv.librariesAddedToIni, []);
+  assert.ok(conv.prototypesList.includes('void printBanner(String msg, int count);'));
+});
+
+test('analyzeSketch and convert detect libraries included inside accompanying .h and .cpp files and support ESP8266', (t) => {
+  const root = createTempDir();
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+
+  const managedRoot = path.join(root, 'managed');
+  const dhtDir = path.join(managedRoot, 'DHT_sensor_library');
+  fs.mkdirSync(path.join(dhtDir, 'src'), { recursive: true });
+  fs.writeFileSync(
+    path.join(dhtDir, 'library.properties'),
+    'name=DHT sensor library\nversion=1.4.6\nincludes=DHT.h\n',
+    'utf8'
+  );
+  fs.writeFileSync(path.join(dhtDir, 'src', 'DHT.h'), '#pragma once\n', 'utf8');
+
+  const sketchDir = path.join(root, 'MultiFileSketch');
+  fs.mkdirSync(sketchDir, { recursive: true });
+  const inoFile = path.join(sketchDir, 'MultiFileSketch.ino');
+  fs.writeFileSync(
+    inoFile,
+    '#include "sensors.h"\nvoid setup() { initSensors(); }\nvoid loop() {}\n',
+    'utf8'
+  );
+  fs.writeFileSync(
+    path.join(sketchDir, 'sensors.h'),
+    '#pragma once\n#include <ESP8266WiFi.h>\nvoid initSensors();\n',
+    'utf8'
+  );
+  fs.writeFileSync(
+    path.join(sketchDir, 'sensors.cpp'),
+    '#include "sensors.h"\n#include <DHT.h>\n#include <ArduinoJson.h>\nvoid initSensors() {}\n',
+    'utf8'
+  );
+
+  const analysis = InoConverter.analyzeSketch(inoFile, null, { managedLibDir: managedRoot });
+  const dhtEntry = analysis.detectedLibraries.find((l) => l.header === 'DHT.h');
+  const jsonEntry = analysis.detectedLibraries.find((l) => l.header === 'ArduinoJson.h');
+  const wifiEntry = analysis.detectedLibraries.find((l) => l.header === 'ESP8266WiFi.h');
+  assert.equal(dhtEntry?.category, 'managed_library');
+  assert.equal(jsonEntry?.category, 'registry');
+  assert.equal(wifiEntry?.category, 'builtin');
+
+  const destDir = path.join(root, 'MultiFileSketch_out');
+  fs.mkdirSync(destDir, { recursive: true });
+  const conv = InoConverter.convert({
+    inoPath: inoFile,
+    asNewProject: true,
+    destinationDir: destDir,
+    projectName: 'MultiFileSketch_out',
+    targetEnv: 'nodemcuv2',
+    managedLibDir: managedRoot,
+  });
+  assert.equal(conv.projectDir, destDir);
+  assert.equal(conv.boardProfile.board, 'nodemcuv2');
+  assert.deepEqual(conv.librariesCopiedToLib, ['DHT sensor library']);
+  assert.deepEqual(conv.librariesAddedToIni, ['bblanchon/ArduinoJson @ ^6.21.4']);
+});

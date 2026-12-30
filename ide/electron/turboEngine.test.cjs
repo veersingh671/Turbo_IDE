@@ -33,6 +33,9 @@ test('scanLibrarySources skips examples, tests, hidden folders, and nested Platf
   write('tools/Generated/src/main.cpp', 'void setup() {}\nvoid loop() {}\n');
   write('src/NestedGenerated/platformio.ini', '[env:esp32dev]\n');
   write('src/NestedGenerated/src/main.cpp', 'void setup() {}\nvoid loop() {}\n');
+  write('extras/conf_test/x64.cpp', 'static_assert(false, "never compile extras");\n');
+  write('extras/fuzzing/reproducer.cpp', 'int fuzz() { return 0; }\n');
+  write('root_unused.cpp', 'void shouldNotCompileWhenSrcExists() {}\n');
 
   const files = engine.scanLibrarySources(libraryDir, ['.cpp', '.c']);
   const relatives = files.map((f) => path.relative(libraryDir, f).replace(/\\/g, '/'));
@@ -437,4 +440,106 @@ test('ToolchainService.getToolchainStatus skips pyserial subprocess probe when c
 
   assert.equal(probeCalls, 0);
   assert.equal(status.pyserialInstalled, false);
+});
+
+test('TurboEngine._isLibDepSatisfiedLocally handles .pio/libdeps and manifest names and deduplicates managed vs project libs', (t) => {
+  const root = createTempDir();
+  const prevPioDir = process.env.PLATFORMIO_CORE_DIR;
+  t.after(() => {
+    if (prevPioDir === undefined) delete process.env.PLATFORMIO_CORE_DIR;
+    else process.env.PLATFORMIO_CORE_DIR = prevPioDir;
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+
+  const pioHome = path.join(root, 'pio_home');
+  process.env.PLATFORMIO_CORE_DIR = pioHome;
+  const projectDir = path.join(root, 'proj');
+  const managedDir = path.join(root, 'managed');
+  fs.mkdirSync(path.join(projectDir, 'src'), { recursive: true });
+  fs.mkdirSync(path.join(projectDir, '.pio', 'libdeps', 'esp32dev'), { recursive: true });
+
+  // Project lib uses underscores; managed lib uses spaces + manifest name
+  const projLib = path.join(projectDir, 'lib', 'Adafruit_NeoPixel');
+  fs.mkdirSync(path.join(projLib, 'src'), { recursive: true });
+  fs.writeFileSync(path.join(projLib, 'library.properties'), 'name=Adafruit NeoPixel\nversion=1.12.0\n', 'utf8');
+  fs.writeFileSync(path.join(projLib, 'src', 'Adafruit_NeoPixel.h'), '#pragma once\n', 'utf8');
+  fs.writeFileSync(path.join(projLib, 'src', 'Adafruit_NeoPixel.cpp'), '#include "Adafruit_NeoPixel.h"\n', 'utf8');
+
+  const managedNeo = path.join(managedDir, 'Adafruit NeoPixel');
+  fs.mkdirSync(path.join(managedNeo, 'src'), { recursive: true });
+  fs.writeFileSync(path.join(managedNeo, 'library.properties'), 'name=Adafruit NeoPixel\nversion=1.12.0\n', 'utf8');
+  fs.writeFileSync(path.join(managedNeo, 'src', 'Adafruit_NeoPixel.h'), '#pragma once\n', 'utf8');
+  fs.writeFileSync(path.join(managedNeo, 'src', 'Adafruit_NeoPixel.cpp'), '#include "Adafruit_NeoPixel.h"\n', 'utf8');
+
+  fs.writeFileSync(
+    path.join(projectDir, 'platformio.ini'),
+    '[env:esp32dev]\nplatform = espressif32\nboard = esp32dev\nframework = arduino\nlib_deps = adafruit/Adafruit NeoPixel @ ^1.12.0\n',
+    'utf8'
+  );
+  fs.writeFileSync(path.join(projectDir, 'src', 'main.cpp'), '#include <Adafruit_NeoPixel.h>\nvoid setup(){}\nvoid loop(){}\n', 'utf8');
+
+  const engine = new TurboEngine(projectDir, 'esp32dev', { managedLibDir: managedDir });
+  fs.mkdirSync(engine.buildDir, { recursive: true });
+  fs.writeFileSync(path.join(engine.buildDir, 'bootloader.bin'), '', 'utf8');
+  fs.writeFileSync(path.join(engine.buildDir, 'partitions.bin'), '', 'utf8');
+  fs.writeFileSync(path.join(engine.buildDir, 'libFrameworkArduino.a'), '', 'utf8');
+  assert.equal(engine._isLibDepSatisfiedLocally('adafruit/Adafruit NeoPixel @ ^1.12.0'), true);
+  assert.equal(engine._hasStandardIni({ allowLocalLibDeps: true }), true);
+
+  const meta = {
+    defines: ['ARDUINO=10812'],
+    includes: { build: [path.join(projectDir, 'src')], compatlib: [] },
+    cxx_flags: ['-std=gnu++17'],
+    cc_flags: ['-std=gnu11'],
+    cxx_path: 'g++',
+    cc_path: 'gcc',
+    env_name: 'esp32dev',
+  };
+  const plan = engine.generateNinja(meta);
+  const neoTasks = plan.compileTasks.filter((task) => /Adafruit_NeoPixel\.cpp$/i.test(task.src));
+  assert.equal(neoTasks.length, 1);
+  assert.ok(neoTasks[0].src.startsWith(projLib));
+});
+
+test('TurboEngine.clean clears all project build/metadata caches while preserving installed libraries', async (t) => {
+  const root = createTempDir();
+  const prevPioDir = process.env.PLATFORMIO_CORE_DIR;
+  t.after(() => {
+    if (prevPioDir === undefined) delete process.env.PLATFORMIO_CORE_DIR;
+    else process.env.PLATFORMIO_CORE_DIR = prevPioDir;
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+
+  process.env.PLATFORMIO_CORE_DIR = path.join(root, 'pio_home');
+  const projectDir = path.join(root, 'proj');
+  fs.mkdirSync(path.join(projectDir, '.pio', 'turbo', 'obj'), { recursive: true });
+  fs.mkdirSync(path.join(projectDir, '.pio', 'build', 'esp32dev'), { recursive: true });
+  fs.mkdirSync(path.join(projectDir, '.pio', '.cache'), { recursive: true });
+  fs.mkdirSync(path.join(projectDir, '.pio', 'libdeps', 'esp32dev', 'DepLib'), { recursive: true });
+  fs.mkdirSync(path.join(projectDir, '.turbo-build'), { recursive: true });
+  fs.mkdirSync(path.join(projectDir, 'lib', 'MyLib'), { recursive: true });
+
+  fs.writeFileSync(path.join(projectDir, '.pio', 'turbo', 'obj', 'main.cpp.o'), 'object-bytes', 'utf8');
+  fs.writeFileSync(path.join(projectDir, '.pio', 'turbo', 'cxx_flags.rsp'), '-Os', 'utf8');
+  fs.writeFileSync(path.join(projectDir, '.pio', 'turbo', '.ninja_deps'), 'deps', 'utf8');
+  fs.writeFileSync(path.join(projectDir, '.pio', 'turbo', 'firmware.bin'), 'bin', 'utf8');
+  fs.writeFileSync(path.join(projectDir, '.pio', 'build', 'esp32dev', 'libFrameworkArduino.a'), 'archive', 'utf8');
+  fs.writeFileSync(path.join(projectDir, '.pio', '.cache', 'resolver.json'), '{}', 'utf8');
+  fs.writeFileSync(path.join(projectDir, '.pio', 'turbo_metadata.json'), '{}', 'utf8');
+  fs.writeFileSync(path.join(projectDir, '.turbo-build', 'stale.bin'), 'stale', 'utf8');
+  fs.writeFileSync(path.join(projectDir, '.pio', 'libdeps', 'esp32dev', 'DepLib', 'DepLib.h'), '#pragma once\n', 'utf8');
+  fs.writeFileSync(path.join(projectDir, 'lib', 'MyLib', 'MyLib.h'), '#pragma once\n', 'utf8');
+
+  const engine = new TurboEngine(projectDir, 'esp32dev');
+  const res = await engine.clean();
+  assert.equal(res.success, true);
+  assert.ok(res.freedBytes > 0);
+  assert.equal(fs.readdirSync(engine.turboDir).length, 0);
+  assert.equal(fs.existsSync(path.join(projectDir, '.pio', 'build')), false);
+  assert.equal(fs.existsSync(path.join(projectDir, '.pio', '.cache')), false);
+  assert.equal(fs.existsSync(path.join(projectDir, '.pio', 'turbo_metadata.json')), false);
+  assert.equal(fs.existsSync(path.join(projectDir, '.turbo-build')), false);
+  // Installed libraries must remain intact
+  assert.equal(fs.existsSync(path.join(projectDir, 'lib', 'MyLib', 'MyLib.h')), true);
+  assert.equal(fs.existsSync(path.join(projectDir, '.pio', 'libdeps', 'esp32dev', 'DepLib', 'DepLib.h')), true);
 });
