@@ -2,21 +2,21 @@
 [data-theme="dark"] {
   color-scheme: dark;
 
-  /* Void Amethyst — Balanced OLED Obsidian, Electric Amethyst & Champagne Gold */
-  --bg-main: #09090f;
-  --bg-sidebar: #06060a;
-  --bg-activity: #030306;
-  --bg-panel: #07070c;
-  --bg-titlebar: #050508;
-  --bg-editor-tab: #050508;
-  --bg-editor-active: #09090f;
-  --bg-hover: #141422;
-  --bg-selected: #1f1635;
-  --bg-input: #0e0e17;
+  /* Void Amethyst — True-Black OLED Obsidian, Electric Amethyst & Champagne Gold */
+  --bg-main: #000000;
+  --bg-sidebar: #050507;
+  --bg-activity: #000000;
+  --bg-panel: #060609;
+  --bg-titlebar: #030305;
+  --bg-editor-tab: #030305;
+  --bg-editor-active: #000000;
+  --bg-hover: #12121d;
+  --bg-selected: #1c1430;
+  --bg-input: #0a0a11;
 
   /* Balanced hairline borders */
-  --border-primary: #222234;
-  --border-secondary: #161624;
+  --border-primary: #202030;
+  --border-secondary: #141420;
   --border-focus: #a78bfa;
 
   /* Typography */

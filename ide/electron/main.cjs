@@ -462,7 +462,7 @@ function createWindow() {
     minWidth: 1000,
     minHeight: 650,
     icon: resolveWindowIcon(),
-    backgroundColor: '#0b0f17',
+    backgroundColor: '#000000',
     frame: false,
     autoHideMenuBar: true,
     show: false, // Show once ready-to-show (with a short fallback so dev startup never hangs invisibly)

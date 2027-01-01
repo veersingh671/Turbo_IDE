@@ -1,18 +1,18 @@
 /* Extended & balanced theme palettes. All tokens follow the Workbench + Monaco + Terminal contract. */
 [data-theme="abyss"] {
   color-scheme: dark;
-  --bg-main: #0b1220;
-  --bg-sidebar: #07101b;
-  --bg-activity: #050b13;
-  --bg-panel: #0a1726;
-  --bg-titlebar: #07101b;
-  --bg-editor-tab: #07101b;
-  --bg-editor-active: #0b1220;
-  --bg-hover: #12263c;
-  --bg-selected: #173a59;
-  --bg-input: #0e1e33;
-  --border-primary: #23415c;
-  --border-secondary: #162d44;
+  --bg-main: #000000;
+  --bg-sidebar: #04070c;
+  --bg-activity: #000000;
+  --bg-panel: #050a11;
+  --bg-titlebar: #030509;
+  --bg-editor-tab: #030509;
+  --bg-editor-active: #000000;
+  --bg-hover: #0d1a29;
+  --bg-selected: #132c45;
+  --bg-input: #070e17;
+  --border-primary: #1a3147;
+  --border-secondary: #102030;
   --border-focus: #4cc9f0;
   --text-primary: #e5f5ff;
   --text-secondary: #a4c0d1;
@@ -81,18 +81,18 @@
 
 [data-theme="forest"] {
   color-scheme: dark;
-  --bg-main: #151f19;
-  --bg-sidebar: #101813;
-  --bg-activity: #0b120e;
-  --bg-panel: #131e17;
-  --bg-titlebar: #101813;
-  --bg-editor-tab: #101813;
-  --bg-editor-active: #151f19;
-  --bg-hover: #213629;
-  --bg-selected: #294a35;
-  --bg-input: #1b2c22;
-  --border-primary: #34563f;
-  --border-secondary: #243d2d;
+  --bg-main: #000000;
+  --bg-sidebar: #040705;
+  --bg-activity: #000000;
+  --bg-panel: #050a07;
+  --bg-titlebar: #030504;
+  --bg-editor-tab: #030504;
+  --bg-editor-active: #000000;
+  --bg-hover: #0e1b13;
+  --bg-selected: #163020;
+  --bg-input: #080e0a;
+  --border-primary: #1e3526;
+  --border-secondary: #122117;
   --border-focus: #7bd88f;
   --text-primary: #e5f4e7;
   --text-secondary: #b4cbb8;
@@ -123,18 +123,18 @@
 /* New Themes */
 [data-theme="dracula"] {
   color-scheme: dark;
-  --bg-main: #282a36;
-  --bg-sidebar: #21222c;
-  --bg-activity: #191a21;
-  --bg-panel: #242632;
-  --bg-titlebar: #1e1f29;
-  --bg-editor-tab: #1e1f29;
-  --bg-editor-active: #282a36;
-  --bg-hover: #343746;
-  --bg-selected: #44475a;
-  --bg-input: #1d1e28;
-  --border-primary: #44475a;
-  --border-secondary: #343746;
+  --bg-main: #000000;
+  --bg-sidebar: #050507;
+  --bg-activity: #000000;
+  --bg-panel: #07070a;
+  --bg-titlebar: #030305;
+  --bg-editor-tab: #030305;
+  --bg-editor-active: #000000;
+  --bg-hover: #14151e;
+  --bg-selected: #25223d;
+  --bg-input: #0a0a0f;
+  --border-primary: #282a38;
+  --border-secondary: #1a1b24;
   --border-focus: #bd93f9;
   --text-primary: #f8f8f2;
   --text-secondary: #cdd1e0;
@@ -164,18 +164,18 @@
 
 [data-theme="tokyo-night"] {
   color-scheme: dark;
-  --bg-main: #1a1b26;
-  --bg-sidebar: #16161e;
-  --bg-activity: #111218;
-  --bg-panel: #171822;
-  --bg-titlebar: #13141c;
-  --bg-editor-tab: #13141c;
-  --bg-editor-active: #1a1b26;
-  --bg-hover: #24283b;
-  --bg-selected: #283457;
-  --bg-input: #14151f;
-  --border-primary: #292e42;
-  --border-secondary: #1f2335;
+  --bg-main: #000000;
+  --bg-sidebar: #040508;
+  --bg-activity: #000000;
+  --bg-panel: #06070c;
+  --bg-titlebar: #030306;
+  --bg-editor-tab: #030306;
+  --bg-editor-active: #000000;
+  --bg-hover: #111420;
+  --bg-selected: #1b2442;
+  --bg-input: #080a10;
+  --border-primary: #1f2436;
+  --border-secondary: #141724;
   --border-focus: #7aa2f7;
   --text-primary: #c0caf5;
   --text-secondary: #a9b1d6;
@@ -205,18 +205,18 @@
 
 [data-theme="catppuccin"] {
   color-scheme: dark;
-  --bg-main: #1e1e2e;
-  --bg-sidebar: #181825;
-  --bg-activity: #11111b;
-  --bg-panel: #1a1a28;
-  --bg-titlebar: #161622;
-  --bg-editor-tab: #161622;
-  --bg-editor-active: #1e1e2e;
-  --bg-hover: #2a2b3d;
-  --bg-selected: #383652;
-  --bg-input: #171724;
-  --border-primary: #313244;
-  --border-secondary: #252636;
+  --bg-main: #000000;
+  --bg-sidebar: #050508;
+  --bg-activity: #000000;
+  --bg-panel: #07070b;
+  --bg-titlebar: #030306;
+  --bg-editor-tab: #030306;
+  --bg-editor-active: #000000;
+  --bg-hover: #141420;
+  --bg-selected: #27223d;
+  --bg-input: #0a0a10;
+  --border-primary: #232433;
+  --border-secondary: #161722;
   --border-focus: #cba6f7;
   --text-primary: #cdd6f4;
   --text-secondary: #a6adc8;
@@ -246,18 +246,18 @@
 
 [data-theme="gruvbox"] {
   color-scheme: dark;
-  --bg-main: #282828;
-  --bg-sidebar: #1d2021;
-  --bg-activity: #17191a;
-  --bg-panel: #222322;
-  --bg-titlebar: #1d2021;
-  --bg-editor-tab: #1d2021;
-  --bg-editor-active: #282828;
-  --bg-hover: #3c3836;
-  --bg-selected: #4c4338;
-  --bg-input: #1f2121;
-  --border-primary: #504945;
-  --border-secondary: #3c3836;
+  --bg-main: #000000;
+  --bg-sidebar: #050504;
+  --bg-activity: #000000;
+  --bg-panel: #070706;
+  --bg-titlebar: #030303;
+  --bg-editor-tab: #030303;
+  --bg-editor-active: #000000;
+  --bg-hover: #171513;
+  --bg-selected: #2c241b;
+  --bg-input: #0b0a09;
+  --border-primary: #2b2724;
+  --border-secondary: #1c1917;
   --border-focus: #fe8019;
   --text-primary: #ebdbb2;
   --text-secondary: #d5c4a1;
