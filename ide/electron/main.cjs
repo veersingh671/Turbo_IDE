@@ -1340,7 +1340,24 @@ ipcMain.handle('project:build', async (event, env) => {
         if (isUserCodeError || !toolchain.pioInstalled) {
           throw turboErr;
         }
-        sendBuildLog(`[TurboEngine] Falling back to PlatformIO (${msg.split(/\r?\n/)[0]})...`);
+        if (/Prebuilt (?:AVR )?framework cache missing/i.test(msg)) {
+          try {
+            await engine.seedCoreCacheWithPio({
+              onLog: sendBuildLog,
+              onProgress: sendProgress,
+            });
+            const seededResult = await engine.build({
+              onLog: sendBuildLog,
+              onProgress: sendProgress,
+            });
+            return { ...seededResult, env: selectedEnv, engine: 'turbo' };
+          } catch (seedErr) {
+            const seedMsg = seedErr?.message || String(seedErr);
+            sendBuildLog(`[TurboEngine] Falling back to PlatformIO (${seedMsg.split(/\r?\n/)[0]})...`);
+          }
+        } else {
+          sendBuildLog(`[TurboEngine] Falling back to PlatformIO (${msg.split(/\r?\n/)[0]})...`);
+        }
       }
     }
 

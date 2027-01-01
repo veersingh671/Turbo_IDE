@@ -618,10 +618,10 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
     set({
       buildProgress: {
         status: 'building',
-        stage: 'Initializing Turbo Engine...',
+        stage: 'Initializing build engine...',
         percentage: 5,
         totalTimeSeconds: 0,
-        logs: ['[TurboEngine] Starting Flash-Speed Ninja Build...'],
+        logs: ['[Turbo IDE] Initializing build engine...'],
       },
     });
 

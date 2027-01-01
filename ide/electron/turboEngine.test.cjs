@@ -543,3 +543,177 @@ test('TurboEngine.clean clears all project build/metadata caches while preservin
   assert.equal(fs.existsSync(path.join(projectDir, 'lib', 'MyLib', 'MyLib.h')), true);
   assert.equal(fs.existsSync(path.join(projectDir, '.pio', 'libdeps', 'esp32dev', 'DepLib', 'DepLib.h')), true);
 });
+
+test('TurboEngine skips unreferenced project/lib subfolders and prunes SDK -I paths per file', (t) => {
+  const root = createTempDir();
+  const pioHome = path.join(root, 'pio_home');
+  const prevPioDir = process.env.PLATFORMIO_CORE_DIR;
+  process.env.PLATFORMIO_CORE_DIR = pioHome;
+  t.after(() => {
+    if (prevPioDir === undefined) delete process.env.PLATFORMIO_CORE_DIR;
+    else process.env.PLATFORMIO_CORE_DIR = prevPioDir;
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+
+  const projectDir = path.join(root, 'proj');
+  fs.mkdirSync(path.join(projectDir, 'src'), { recursive: true });
+  fs.mkdirSync(path.join(projectDir, 'lib', 'UsedLocal'), { recursive: true });
+  fs.mkdirSync(path.join(projectDir, 'lib', 'UnusedHeavy'), { recursive: true });
+  fs.writeFileSync(path.join(projectDir, 'platformio.ini'), '[env:esp32dev]\nplatform = espressif32\nboard = esp32dev\nframework = arduino\n');
+  fs.writeFileSync(path.join(projectDir, 'lib', 'UsedLocal', 'UsedLocal.h'), '#pragma once\n');
+  fs.writeFileSync(path.join(projectDir, 'lib', 'UsedLocal', 'UsedLocal.cpp'), '#include "UsedLocal.h"\n');
+  fs.writeFileSync(path.join(projectDir, 'lib', 'UnusedHeavy', 'UnusedHeavy.h'), '#pragma once\n');
+  fs.writeFileSync(path.join(projectDir, 'lib', 'UnusedHeavy', 'UnusedHeavy.cpp'), '#include "UnusedHeavy.h"\n');
+  fs.writeFileSync(path.join(projectDir, 'lib', 'DirectHelper.cpp'), 'int directHelper() { return 1; }\n');
+  const mainCpp = path.join(projectDir, 'src', 'main.cpp');
+  fs.writeFileSync(mainCpp, '#include <Arduino.h>\n#include "UsedLocal.h"\nvoid setup() {}\nvoid loop() {}\n');
+
+  const pkgDir = path.join(pioHome, 'packages');
+  const sdkDirs = [];
+  for (let i = 0; i < 35; i += 1) {
+    const incDir = path.join(pkgDir, `comp_${i}`, 'include');
+    fs.mkdirSync(incDir, { recursive: true });
+    sdkDirs.push(incDir);
+  }
+  const usedHeader = path.join(sdkDirs[0], 'Arduino.h');
+  fs.writeFileSync(usedHeader, '#pragma once\n');
+
+  const engine = new TurboEngine(projectDir, 'esp32dev', { managedLibDir: path.join(root, 'managed') });
+  fs.mkdirSync(engine.buildDir, { recursive: true });
+  fs.writeFileSync(path.join(engine.buildDir, 'bootloader.bin'), '');
+  fs.writeFileSync(path.join(engine.buildDir, 'partitions.bin'), '');
+  fs.writeFileSync(path.join(engine.buildDir, 'libFrameworkArduino.a'), '');
+
+  const meta = {
+    defines: ['ESP32=ESP32'],
+    cxx_flags: ['-Os'],
+    cc_flags: ['-Os'],
+    includes: { build: sdkDirs, compatlib: [] },
+  };
+
+  // Initial plan uses full cxx_flags.rsp and skips UnusedHeavy
+  const plan1 = engine.generateNinja(meta);
+  const ninja1 = fs.readFileSync(plan1.ninjaFilePath, 'utf8').replace(/\\/g, '/');
+  assert.match(ninja1, /lib\/UsedLocal\/UsedLocal\.cpp/);
+  assert.match(ninja1, /lib\/DirectHelper\.cpp/);
+  assert.doesNotMatch(ninja1, /UnusedHeavy/);
+  const fullRsp = fs.readFileSync(path.join(engine.turboDir, 'cxx_flags.rsp'), 'utf8');
+  assert.doesNotMatch(fullRsp, /UnusedHeavy/);
+
+  const mainTask1 = plan1.compileTasks.find((task) => task.src === mainCpp);
+  assert.ok(mainTask1?.pendingIncSig);
+
+  // Simulate completed compile producing .o.d + .inc_sig (pin 2 -> pin 22 edit preserves #includes)
+  fs.writeFileSync(`${mainTask1.obj}.d`, `${mainTask1.obj.replace(/\\/g, '/')}: ${usedHeader.replace(/\\/g, '/')}\n`, 'utf8');
+  fs.writeFileSync(mainTask1.pendingIncSig.path, mainTask1.pendingIncSig.sig, 'utf8');
+  fs.writeFileSync(mainCpp, '#include <Arduino.h>\n#include "UsedLocal.h"\nconst int PIN = 22;\nvoid setup() {}\nvoid loop() {}\n');
+
+  const plan2 = engine.generateNinja(meta);
+  const mainTask2 = plan2.compileTasks.find((task) => task.src === mainCpp);
+  assert.notEqual(mainTask2.rspPath, path.join(engine.turboDir, 'cxx_flags.rsp'));
+  const prunedRsp = fs.readFileSync(mainTask2.rspPath, 'utf8');
+  assert.match(prunedRsp, /comp_0/);
+  assert.doesNotMatch(prunedRsp, /comp_34/);
+
+  // Adding a new #include invalidates pruned rsp back to full cxx_flags.rsp
+  fs.writeFileSync(mainCpp, '#include <Arduino.h>\n#include "UsedLocal.h"\n#include <SPI.h>\nvoid setup() {}\nvoid loop() {}\n');
+  const plan3 = engine.generateNinja(meta);
+  const mainTask3 = plan3.compileTasks.find((task) => task.src === mainCpp);
+  assert.equal(mainTask3.rspPath, path.join(engine.turboDir, 'cxx_flags.rsp'));
+});
+
+test('TurboEngine supports Waveshare ESP32-P4, ESP32-S3, and ESP32-C3 with chip-specific toolchains and release stripping', (t) => {
+  const projectDir = createTempDir();
+  const pioHome = createTempDir();
+  const prevPioDir = process.env.PLATFORMIO_CORE_DIR;
+  process.env.PLATFORMIO_CORE_DIR = pioHome;
+  t.after(() => {
+    if (prevPioDir === undefined) delete process.env.PLATFORMIO_CORE_DIR;
+    else process.env.PLATFORMIO_CORE_DIR = prevPioDir;
+    fs.rmSync(projectDir, { recursive: true, force: true });
+    fs.rmSync(pioHome, { recursive: true, force: true });
+  });
+
+  const ext = process.platform === 'win32' ? '.exe' : '';
+  const pkgDir = path.join(pioHome, 'packages');
+
+  // Seed mock RISC-V & Xtensa S3 toolchains + esptool
+  const riscvBin = path.join(pkgDir, 'toolchain-riscv32-esp', 'bin');
+  fs.mkdirSync(riscvBin, { recursive: true });
+  for (const bin of [`riscv32-esp-elf-g++${ext}`, `riscv32-esp-elf-gcc${ext}`, `riscv32-esp-elf-size${ext}`]) {
+    fs.writeFileSync(path.join(riscvBin, bin), '');
+  }
+  const xtensaBin = path.join(pkgDir, 'toolchain-xtensa-esp-elf', 'bin');
+  fs.mkdirSync(xtensaBin, { recursive: true });
+  for (const bin of [`xtensa-esp32s3-elf-g++${ext}`, `xtensa-esp32s3-elf-gcc${ext}`, `xtensa-esp32s3-elf-size${ext}`]) {
+    fs.writeFileSync(path.join(xtensaBin, bin), '');
+  }
+  const p4Libs = path.join(pkgDir, 'framework-arduinoespressif32-esp32p4-libs');
+  fs.mkdirSync(path.join(p4Libs, 'flags'), { recursive: true });
+  fs.writeFileSync(path.join(p4Libs, 'flags', 'ld_flags'), '-Wl,--cref -Wl,--gc-sections\n');
+  fs.writeFileSync(path.join(p4Libs, 'flags', 'ld_scripts'), '-T memory.ld\n');
+  fs.writeFileSync(path.join(p4Libs, 'flags', 'ld_libs'), '-lc -lm\n');
+  const esptoolDir = path.join(pkgDir, 'tool-esptool');
+  fs.mkdirSync(esptoolDir, { recursive: true });
+  fs.writeFileSync(path.join(esptoolDir, `esptool${ext}`), '');
+  fs.writeFileSync(path.join(esptoolDir, 'package.json'), JSON.stringify({ version: '5.1.0' }));
+
+  fs.mkdirSync(path.join(projectDir, 'src'), { recursive: true });
+  fs.writeFileSync(path.join(projectDir, 'src', 'main.cpp'), 'void setup() {}\nvoid loop() {}\n');
+  fs.writeFileSync(
+    path.join(projectDir, 'platformio.ini'),
+    '[env:waveshare-esp32-p4]\nplatform = espressif32\nboard = waveshare-esp32-p4\nframework = arduino\n'
+  );
+
+  assert.equal(TurboEngine.isSupported(projectDir, 'waveshare-esp32-p4'), true);
+  assert.equal(TurboEngine.isSupported(projectDir, 'esp32-c3-devkitm-1'), true);
+  assert.equal(TurboEngine.isSupported(projectDir, 'esp32-s3-devkitc-1'), true);
+
+  const p4Engine = new TurboEngine(projectDir, 'waveshare-esp32-p4');
+  assert.equal(p4Engine.chip, 'esp32p4');
+  assert.equal(p4Engine._resolveBootloaderOffset(), '0x2000');
+  assert.equal(new TurboEngine(projectDir, 'esp32-s3-devkitc-1')._resolveBootloaderOffset(), '0x0');
+  assert.equal(new TurboEngine(projectDir, 'esp32-c3-devkitm-1')._resolveBootloaderOffset(), '0x0');
+
+  fs.mkdirSync(p4Engine.buildDir, { recursive: true });
+  fs.writeFileSync(path.join(p4Engine.buildDir, 'bootloader.bin'), '');
+  fs.writeFileSync(path.join(p4Engine.buildDir, 'partitions.bin'), '');
+  fs.writeFileSync(path.join(p4Engine.buildDir, 'libFrameworkArduino.a'), '');
+
+  p4Engine.generateNinja({
+    defines: ['CONFIG_IDF_TARGET_ESP32P4=1'],
+    cxx_flags: ['-Os'],
+    cc_flags: ['-Os'],
+    includes: { build: [path.join(p4Libs, 'include')], compatlib: [] },
+  });
+  const preLink = fs.readFileSync(path.join(p4Engine.turboDir, 'pre_link.rsp'), 'utf8');
+  const postLink = fs.readFileSync(path.join(p4Engine.turboDir, 'post_link.rsp'), 'utf8');
+  assert.match(preLink, /-Wl,-S/);
+  assert.doesNotMatch(preLink, /--cref/);
+  assert.doesNotMatch(postLink, /--start-group/);
+
+  // Custom environment names (e.g. esp32wrover_da) using espressif32 + arduino must also be TurboEngine-supported
+  fs.mkdirSync(path.join(pioHome, 'platforms', 'espressif32', 'boards'), { recursive: true });
+  fs.writeFileSync(
+    path.join(pioHome, 'platforms', 'espressif32', 'boards', 'esp32-wrover-da.json'),
+    JSON.stringify({
+      build: { mcu: 'esp32', f_flash: '80000000L', flash_mode: 'qio' },
+      upload: { flash_size: '16MB', maximum_size: 6553600, maximum_ram_size: 327680 },
+    }),
+    'utf8'
+  );
+  const wroverBin = path.join(xtensaBin);
+  for (const bin of [`xtensa-esp32-elf-g++${ext}`, `xtensa-esp32-elf-gcc${ext}`, `xtensa-esp32-elf-size${ext}`]) {
+    fs.writeFileSync(path.join(wroverBin, bin), '');
+  }
+  fs.writeFileSync(
+    path.join(projectDir, 'platformio.ini'),
+    '[env:esp32wrover_da]\nplatform = espressif32\nboard = esp32-wrover-da\nframework = arduino\n'
+  );
+  assert.equal(TurboEngine.isSupported(projectDir, 'esp32wrover_da'), true);
+  const wroverEngine = new TurboEngine(projectDir, 'esp32wrover_da');
+  assert.equal(wroverEngine.family, 'esp32');
+  assert.equal(wroverEngine.chip, 'esp32');
+  assert.equal(wroverEngine._resolveFlashImageOptions().flashSize, '16MB');
+  assert.equal(wroverEngine._resolveBoardMemoryLimits().flashMaxBytes, 6553600);
+});
