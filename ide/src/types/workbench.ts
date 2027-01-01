@@ -34,6 +34,7 @@ export type ThemeMode =
   | 'tokyo-night'
   | 'catppuccin'
   | 'gruvbox'
+  | 'signal-bloom'
   | 'github-light'
   | 'catppuccin-latte';
 

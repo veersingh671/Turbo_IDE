@@ -364,3 +364,44 @@
   --syntax-number: #c2410c;
   --syntax-type: #b45309;
 }
+
+[data-theme="signal-bloom"] {
+  color-scheme: dark;
+  --bg-main: #000000;
+  --bg-sidebar: #050505;
+  --bg-activity: #000000;
+  --bg-panel: #080808;
+  --bg-titlebar: #030303;
+  --bg-editor-tab: #030303;
+  --bg-editor-active: #000000;
+  --bg-hover: #111611;
+  --bg-selected: #123b2a;
+  --bg-input: #0b0f0c;
+  --border-primary: #26382c;
+  --border-secondary: #172119;
+  --border-focus: #43d17a;
+  --text-primary: #d7e8dc;
+  --text-secondary: #a8b9ad;
+  --text-muted: #718478;
+  --text-disabled: #4a584d;
+  --text-selected: #f0fff4;
+  --accent-primary: #2da95d;
+  --accent-hover: #278f50;
+  --accent-active: #207740;
+  --accent-bright: #43d17a;
+  --accent-secondary: #70a8e8;
+  --accent-glow: rgba(67, 209, 122, 0.18);
+  --on-accent: #ffffff;
+  --on-error: #000000;
+  --success: #43d17a;
+  --warning: #d9b86c;
+  --error: #d96c75;
+  --info: #70a8e8;
+  --syntax-keyword: #c792ea;
+  --syntax-function: #43d17a;
+  --syntax-string: #e5c07b;
+  --syntax-comment: #607568;
+  --syntax-variable: #d7e8dc;
+  --syntax-number: #b7a7ff;
+  --syntax-type: #70b7ff;
+}
