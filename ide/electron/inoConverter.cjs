@@ -4,6 +4,25 @@ const AppPaths = require('./appPaths.cjs');
 const BoardManifests = require('./boardManifests.cjs');
 
 class InoConverter {
+  static _findMainInoFile(sketchDir) {
+    const files = fs.readdirSync(sketchDir).filter((file) => /\.ino$/i.test(file));
+    if (files.length === 0) {
+      throw new Error(`No .ino files found in directory: ${sketchDir}`);
+    }
+    const dirName = path.basename(sketchDir);
+    const matchDir = files.find((file) => file.replace(/\.ino$/i, '').toLowerCase() === dirName.toLowerCase());
+    return path.join(sketchDir, matchDir || files[0]);
+  }
+
+  static _sanitizeProjectName(value, fallback = 'ArduinoSketch') {
+    const raw = String(value ?? '').trim();
+    const safe = raw
+      .replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_')
+      .replace(/[. ]+$/g, '')
+      .trim();
+    return safe && safe !== '.' && safe !== '..' ? safe : fallback;
+  }
+
   /**
    * Universal Board profiles for automated platformio.ini generation
    */
@@ -746,6 +765,48 @@ class InoConverter {
     return prototypes;
   }
 
+  static _collectSketchFiles(parentDir, mainInoFile) {
+    const siblingInos = [];
+    const accompanyingFiles = [];
+    const ignoredDirs = new Set(['.git', '.pio', 'node_modules']);
+    const collect = (dir, relPrefix = '') => {
+      if (!fs.existsSync(dir)) return;
+      let entries;
+      try {
+        entries = fs.readdirSync(dir, { withFileTypes: true });
+      } catch {
+        return;
+      }
+      for (const entry of entries) {
+        if (entry.name.startsWith('.') || ignoredDirs.has(entry.name.toLowerCase())) continue;
+        const fullPath = path.join(dir, entry.name);
+        const relName = relPrefix ? `${relPrefix}/${entry.name}` : entry.name;
+        if (entry.isDirectory()) {
+          // Arduino sketch tabs are only siblings of the main sketch. Companion
+          // C/C++ files may be nested under src/ and include/.
+          if (relPrefix === '' && entry.name.toLowerCase() !== 'src' && entry.name.toLowerCase() !== 'include') continue;
+          collect(fullPath, relName);
+        } else if (entry.isFile()) {
+          if (!relPrefix && /\.ino$/i.test(entry.name) && path.resolve(fullPath) !== path.resolve(mainInoFile)) {
+            siblingInos.push({ name: entry.name, path: fullPath });
+          } else if (/\.(h|hpp|cpp|c)$/i.test(entry.name)) {
+            const root = relPrefix.toLowerCase().startsWith('include') ? 'include' : relPrefix.toLowerCase().startsWith('src') ? 'src' : '';
+            const relativePath = root ? relName.slice(root.length + 1) : entry.name;
+            accompanyingFiles.push({
+              name: entry.name,
+              relName,
+              relativePath,
+              path: fullPath,
+              type: /\.(h|hpp)$/i.test(entry.name) ? 'header' : 'source',
+            });
+          }
+        }
+      }
+    };
+    collect(parentDir);
+    return { siblingInos, accompanyingFiles };
+  }
+
   /**
    * Analyzes an Arduino sketch without modifying disk yet, providing complete
    * library resolution, board suggestion, and multi-file breakdown for beginners.
@@ -761,46 +822,14 @@ class InoConverter {
 
     if (stats.isDirectory()) {
       sketchDir = inoPath;
-      const files = fs.readdirSync(sketchDir).filter((f) => f.endsWith('.ino'));
-      if (files.length === 0) {
-        throw new Error(`No .ino files found in directory: ${sketchDir}`);
-      }
-      const dirName = path.basename(sketchDir);
-      const matchDir = files.find((f) => f === `${dirName}.ino`);
-      mainInoFile = path.join(sketchDir, matchDir || files[0]);
+      mainInoFile = this._findMainInoFile(sketchDir);
     }
 
-    const sketchName = path.basename(mainInoFile, '.ino');
+    const sketchName = path.basename(mainInoFile).replace(/\.ino$/i, '');
     const parentDir = path.dirname(mainInoFile);
 
-    // Discover sibling .ino files and accompanying files in sketch folder (including src/ & include/ if present)
-    const siblingInos = [];
-    const accompanyingFiles = [];
-    const collectAccompanying = (dir, relPrefix = '') => {
-      if (!fs.existsSync(dir)) return;
-      try {
-        const entries = fs.readdirSync(dir, { withFileTypes: true });
-        for (const entry of entries) {
-          const fullPath = path.join(dir, entry.name);
-          if (entry.isFile()) {
-            if (!relPrefix && entry.name.endsWith('.ino') && path.resolve(fullPath) !== path.resolve(mainInoFile)) {
-              siblingInos.push({ name: entry.name, path: fullPath });
-            } else if (/\.(h|hpp|cpp|c)$/i.test(entry.name)) {
-              const relName = relPrefix ? `${relPrefix}/${entry.name}` : entry.name;
-              accompanyingFiles.push({
-                name: entry.name,
-                relName,
-                path: fullPath,
-                type: /\.(h|hpp)$/i.test(entry.name) ? 'header' : 'source',
-              });
-            }
-          }
-        }
-      } catch {}
-    };
-    collectAccompanying(parentDir);
-    collectAccompanying(path.join(parentDir, 'src'), 'src');
-    collectAccompanying(path.join(parentDir, 'include'), 'include');
+    // Discover sibling .ino files and companion files recursively under src/ and include/.
+    const { siblingInos, accompanyingFiles } = this._collectSketchFiles(parentDir, mainInoFile);
 
     // Read full sketch text across all .ino files AND accompanying .h/.hpp/.cpp/.c files
     // so libraries included only in companion headers/sources are detected too.
@@ -1291,16 +1320,11 @@ class InoConverter {
 
     if (stats.isDirectory()) {
       sketchDir = inoPath;
-      const files = fs.readdirSync(sketchDir).filter((f) => f.endsWith('.ino'));
-      if (files.length === 0) {
-        throw new Error(`No .ino files found in directory: ${sketchDir}`);
-      }
-      const dirName = path.basename(sketchDir);
-      const matchDir = files.find((f) => f === `${dirName}.ino`);
-      mainInoFile = path.join(sketchDir, matchDir || files[0]);
+      mainInoFile = this._findMainInoFile(sketchDir);
     }
 
-    const sketchBaseName = projectName || path.basename(mainInoFile, '.ino');
+    const defaultProjectName = path.basename(mainInoFile).replace(/\.ino$/i, '');
+    const sketchBaseName = this._sanitizeProjectName(projectName || defaultProjectName, 'ArduinoSketch');
     const parentDir = path.dirname(mainInoFile);
 
     // Determine target project directory
@@ -1321,39 +1345,26 @@ class InoConverter {
       targetDir = projectDir || sketchDir;
     }
 
+    if (asNewProject && fs.existsSync(targetDir)) {
+      let hasExistingContent = false;
+      try {
+        hasExistingContent = fs.readdirSync(targetDir).length > 0;
+      } catch {
+        hasExistingContent = true;
+      }
+      if (hasExistingContent && !overwrite) {
+        throw new Error(`Destination project already exists and is not empty: ${targetDir}. Enable overwrite to reuse it.`);
+      }
+    }
+
     // 1. Isolate sketch if requested on existing workspace
     let backupDir = null;
     if (!asNewProject && isolateSketch) {
       backupDir = this.backupExistingFirmware(targetDir);
     }
 
-    // 2. Discover sibling .ino and accompanying .h/.cpp files
-    const siblingInos = [];
-    const accompanyingFiles = [];
-    const collectConvertAccompanying = (dir, relPrefix = '') => {
-      if (!fs.existsSync(dir)) return;
-      try {
-        const allFiles = fs.readdirSync(dir, { withFileTypes: true });
-        for (const entry of allFiles) {
-          const fullPath = path.join(dir, entry.name);
-          if (entry.isFile()) {
-            if (!relPrefix && entry.name.endsWith('.ino') && path.resolve(fullPath) !== path.resolve(mainInoFile)) {
-              siblingInos.push({ name: entry.name, path: fullPath });
-            } else if (/\.(h|hpp|cpp|c)$/i.test(entry.name)) {
-              accompanyingFiles.push({
-                name: entry.name,
-                relName: relPrefix ? `${relPrefix}/${entry.name}` : entry.name,
-                path: fullPath,
-                type: /\.(h|hpp)$/i.test(entry.name) ? 'header' : 'source',
-              });
-            }
-          }
-        }
-      } catch {}
-    };
-    collectConvertAccompanying(parentDir);
-    collectConvertAccompanying(path.join(parentDir, 'src'), 'src');
-    collectConvertAccompanying(path.join(parentDir, 'include'), 'include');
+    // 2. Discover sibling .ino and companion .h/.cpp files recursively.
+    const { siblingInos, accompanyingFiles } = this._collectSketchFiles(parentDir, mainInoFile);
 
     // Read sketch content. Concatenate sibling .ino files with clear section markers
     let inoContent = fs.readFileSync(mainInoFile, 'utf8');
@@ -1550,8 +1561,10 @@ class InoConverter {
     const importedAccompanying = [];
     if (importAccompanyingFiles && accompanyingFiles.length > 0) {
       for (const acc of accompanyingFiles) {
-        const dest = acc.type === 'header' ? path.join(includeDir, acc.name) : path.join(srcDir, acc.name);
+        const relativePath = acc.relativePath || acc.name;
+        const dest = acc.type === 'header' ? path.join(includeDir, relativePath) : path.join(srcDir, relativePath);
         try {
+          fs.mkdirSync(path.dirname(dest), { recursive: true });
           fs.copyFileSync(acc.path, dest);
           importedAccompanying.push({ name: acc.name, dest });
         } catch {}

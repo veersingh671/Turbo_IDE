@@ -504,3 +504,101 @@ test('detects Waveshare ESP32-P4 sketches, writes real environment setup & board
   assert.equal(InoConverter.detectBoardFromCode('// Waveshare ESP32-S3 Touch LCD 1.28'), 'esp32-s3-devkitc-1');
 });
 
+test('accepts uppercase .INO files and selects a directory-matching sketch case-insensitively', (t) => {
+  const root = createTempDir();
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const sketchDir = path.join(root, 'UpperSketch');
+  fs.mkdirSync(sketchDir, { recursive: true });
+  fs.writeFileSync(path.join(sketchDir, 'UpperSketch.INO'), 'void setup() {}\nvoid loop() {}\n', 'utf8');
+  fs.writeFileSync(path.join(sketchDir, 'Tab.INO'), 'void tab() {}\n', 'utf8');
+
+  const analysis = InoConverter.analyzeSketch(sketchDir);
+  assert.equal(path.basename(analysis.mainInoFile), 'UpperSketch.INO');
+  assert.deepEqual(analysis.siblingInos.map((file) => file.name), ['Tab.INO']);
+
+  const result = InoConverter.convert({ inoPath: sketchDir, asNewProject: true });
+  assert.equal(result.projectName, 'UpperSketch');
+  assert.equal(result.siblingInosCount, 1);
+});
+
+test('recognizes nested local headers and preserves src/include subdirectories', (t) => {
+  const root = createTempDir();
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const sketchDir = path.join(root, 'NestedSketch');
+  fs.mkdirSync(path.join(sketchDir, 'include', 'display'), { recursive: true });
+  fs.mkdirSync(path.join(sketchDir, 'src', 'drivers'), { recursive: true });
+  const inoFile = path.join(sketchDir, 'NestedSketch.ino');
+  fs.writeFileSync(inoFile, '#include "display/Display.h"\nvoid setup() {}\nvoid loop() {}\n', 'utf8');
+  fs.writeFileSync(path.join(sketchDir, 'include', 'display', 'Display.h'), '#pragma once\n', 'utf8');
+  fs.writeFileSync(path.join(sketchDir, 'src', 'drivers', 'Display.cpp'), '#include "display/Display.h"\n', 'utf8');
+
+  const analysis = InoConverter.analyzeSketch(inoFile);
+  const localHeader = analysis.detectedLibraries.find((lib) => lib.header === 'display/Display.h');
+  assert.equal(localHeader?.category, 'local_header');
+  assert.deepEqual(
+    analysis.accompanyingFiles.map((file) => file.relName).sort(),
+    ['include/display/Display.h', 'src/drivers/Display.cpp']
+  );
+
+  const result = InoConverter.convert({ inoPath: inoFile, asNewProject: true });
+  assert.equal(result.accompanyingFilesImported.length, 2);
+  assert.equal(fs.existsSync(path.join(result.projectDir, 'include', 'display', 'Display.h')), true);
+  assert.equal(fs.existsSync(path.join(result.projectDir, 'src', 'drivers', 'Display.cpp')), true);
+  assert.equal(result.unknownHeaders.includes('display/Display.h'), false);
+});
+
+test('honors overwrite=false for an existing non-empty new-project destination', (t) => {
+  const root = createTempDir();
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const sketchDir = path.join(root, 'Sketch');
+  const destinationDir = path.join(root, 'dest');
+  fs.mkdirSync(sketchDir, { recursive: true });
+  fs.mkdirSync(destinationDir, { recursive: true });
+  fs.writeFileSync(path.join(sketchDir, 'Sketch.ino'), 'void setup() {}\nvoid loop() {}\n', 'utf8');
+
+  const first = InoConverter.convert({
+    inoPath: path.join(sketchDir, 'Sketch.ino'),
+    asNewProject: true,
+    destinationDir,
+    projectName: 'ExistingProject',
+  });
+  assert.throws(
+    () => InoConverter.convert({
+      inoPath: path.join(sketchDir, 'Sketch.ino'),
+      asNewProject: true,
+      destinationDir,
+      projectName: 'ExistingProject',
+    }),
+    /already exists and is not empty/
+  );
+  const reused = InoConverter.convert({
+    inoPath: path.join(sketchDir, 'Sketch.ino'),
+    asNewProject: true,
+    destinationDir,
+    projectName: 'ExistingProject',
+    overwrite: true,
+  });
+  assert.equal(reused.projectDir, first.projectDir);
+});
+
+test('keeps a malicious project name inside destinationDir', (t) => {
+  const root = createTempDir();
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const sketchDir = path.join(root, 'Sketch');
+  const destinationDir = path.join(root, 'dest');
+  fs.mkdirSync(sketchDir, { recursive: true });
+  fs.mkdirSync(destinationDir, { recursive: true });
+  fs.writeFileSync(path.join(sketchDir, 'Sketch.ino'), 'void setup() {}\nvoid loop() {}\n', 'utf8');
+
+  const result = InoConverter.convert({
+    inoPath: path.join(sketchDir, 'Sketch.ino'),
+    asNewProject: true,
+    destinationDir,
+    projectName: '..\\outside/project',
+  });
+  const relative = path.relative(destinationDir, result.projectDir);
+  assert.equal(relative.includes(path.sep), false);
+  assert.notEqual(path.basename(result.projectDir), '..');
+  assert.equal(path.dirname(result.projectDir), destinationDir);
+});
+

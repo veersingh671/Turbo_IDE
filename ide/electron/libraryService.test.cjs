@@ -464,6 +464,42 @@ test('LibraryService.resolveAndInstallSketchDependencies installs registry, unkn
   assert.doesNotMatch(cleanedIni, /DHT sensor library/);
 });
 
+test('resolver clears a registry lib_deps entry when the matching library is already installed locally', async (t) => {
+  const root = createTempDir();
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const projectDir = path.join(root, 'project');
+  const libraryDir = path.join(projectDir, 'lib', 'ArduinoJson_Local');
+  fs.mkdirSync(path.join(libraryDir, 'src'), { recursive: true });
+  fs.writeFileSync(
+    path.join(libraryDir, 'library.properties'),
+    'name=ArduinoJson\nversion=6.21.4\nincludes=ArduinoJson.h\n',
+    'utf8'
+  );
+  fs.writeFileSync(path.join(libraryDir, 'src', 'ArduinoJson.h'), '#pragma once\n', 'utf8');
+  fs.writeFileSync(
+    path.join(projectDir, 'platformio.ini'),
+    [
+      '[env:esp32dev]',
+      'platform = espressif32',
+      'board = esp32dev',
+      'framework = arduino',
+      'lib_deps =',
+      '    bblanchon/ArduinoJson @ ^6.21.4',
+      '',
+    ].join('\n'),
+    'utf8'
+  );
+
+  const result = await LibraryService.resolveAndInstallSketchDependencies({
+    projectDir,
+    packageSpecs: ['bblanchon/ArduinoJson @ ^6.21.4'],
+  });
+
+  assert.deepEqual(result.failed, []);
+  assert.deepEqual(result.installed, []);
+  assert.doesNotMatch(fs.readFileSync(path.join(projectDir, 'platformio.ini'), 'utf8'), /ArduinoJson/);
+});
+
 test('LibraryService._readDeclaredDependencies filters platform-specific and builtin framework deps', (t) => {
   const root = createTempDir();
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
