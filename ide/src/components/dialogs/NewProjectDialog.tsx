@@ -109,10 +109,13 @@ export const NewProjectDialog: React.FC = () => {
               <option value="esp32-s3-devkitc-1">ESP32-S3 DevKitC-1</option>
               <option value="nodemcu32s">NodeMCU-32S (ESP32)</option>
               <option value="esp32c3">ESP32-C3 DevKitM-1</option>
+              <option value="waveshare-esp32-p4">Waveshare ESP32-P4 (NANO / WIFI6 / PoE-ETH)</option>
+              <option value="nodemcuv2">NodeMCU ESP8266 (ESP-12E)</option>
               <option value="uno">Arduino Uno (ATmega328P)</option>
               <option value="nanoatmega328">Arduino Nano (ATmega328P)</option>
               <option value="megaatmega2560">Arduino Mega 2560</option>
               <option value="pico">Raspberry Pi Pico (RP2040)</option>
+              <option value="nanorp2040connect">Arduino Nano RP2040 Connect</option>
               <option value="bluepill_f103c8">STM32 BluePill (F103C8)</option>
             </select>
           </div>

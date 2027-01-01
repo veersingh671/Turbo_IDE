@@ -97,3 +97,67 @@ test('parseProjectBoardConfig reflects explicit platformio.ini overrides', (t) =
   assert.equal(parsed.psram, 'Enabled');
   assert.equal(parsed.zigbeeMode, 'Zigbee ED (End Device)');
 });
+
+test('Waveshare ESP32-P4 defaults and pioarduino platformio.ini parse accurately', (t) => {
+  const defaults = BoardConfig.getBoardToolDefaults('waveshare-esp32-p4');
+  assert.equal(defaults.cpuFreq, '360MHz (ESP32-P4)');
+  assert.equal(defaults.flashFreq, '80MHz');
+  assert.equal(defaults.flashMode, 'QIO');
+  assert.equal(defaults.flashSize, '16MB (128Mb)');
+  assert.equal(defaults.partitionScheme, '16MB Flash (3MB APP/9.9MB FATFS)');
+  assert.equal(defaults.psram, 'OPI PSRAM');
+  assert.equal(defaults.jtagAdapter, 'Built-in USB JTAG');
+  assert.deepEqual(BoardConfig.getBoardToolDefaults('waveshare_p4_poe_eth'), defaults);
+
+  const projectDir = createTempDir();
+  t.after(() => fs.rmSync(projectDir, { recursive: true, force: true }));
+  fs.writeFileSync(
+    path.join(projectDir, 'platformio.ini'),
+    [
+      '[platformio]',
+      'default_envs = waveshare-esp32-p4',
+      'boards_dir = boards',
+      '',
+      '[env:waveshare-esp32-p4]',
+      'platform = https://github.com/pioarduino/platform-espressif32/releases/download/stable/platform-espressif32.zip',
+      'board = waveshare-esp32-p4',
+      'framework = arduino',
+      'board_build.f_cpu = 400000000L',
+      'board_upload.flash_size = 32MB',
+      'board_build.partitions = default_32MB.csv',
+      'board_build.arduino.memory_type = qio_opi',
+      'build_flags =',
+      '    -DBOARD_HAS_PSRAM',
+      '',
+    ].join('\n'),
+    'utf8'
+  );
+
+  const parsed = BoardConfig.parseProjectBoardConfig(projectDir);
+  assert.equal(parsed.success, true);
+  assert.equal(parsed.environment, 'waveshare-esp32-p4');
+  assert.equal(parsed.cpuFreq, '400MHz (ESP32-P4)');
+  assert.equal(parsed.flashSize, '32MB (256Mb)');
+  assert.equal(parsed.partitionScheme, '32MB Flash (default_32MB.csv)');
+  assert.equal(parsed.psram, 'OPI PSRAM');
+
+  fs.writeFileSync(
+    path.join(projectDir, 'platformio.ini'),
+    [
+      '[platformio]',
+      'default_envs = waveshare-esp32-p4',
+      'boards_dir = boards',
+      '',
+      '[env:waveshare-esp32-p4]',
+      'platform = https://github.com/pioarduino/platform-espressif32/releases/download/stable/platform-espressif32.zip',
+      'board = waveshare-esp32-p4',
+      'framework = arduino',
+      'build_unflags = -DBOARD_HAS_PSRAM',
+      '',
+    ].join('\n'),
+    'utf8'
+  );
+  const parsedNoPsram = BoardConfig.parseProjectBoardConfig(projectDir);
+  assert.equal(parsedNoPsram.psram, 'Disabled');
+});
+

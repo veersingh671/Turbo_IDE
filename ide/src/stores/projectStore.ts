@@ -7,7 +7,7 @@ import { useSettingsStore } from './settingsStore';
 import { useAppStore } from './appStore';
 import { usePanelStore } from './panelStore';
 import { useToolchainStore } from './toolchainStore';
-import { BOARD_DEFINITIONS, DEFAULT_ESP32_TOOL_OPTIONS, getBoardToolDefaults } from '../constants/esp32Tools';
+import { BOARD_DEFINITIONS, DEFAULT_ESP32_TOOL_OPTIONS, getBoardToolDefaults, normalizeBoardId } from '../constants/esp32Tools';
 import { explainBuildFailure, parseBuildProblems } from '../utils/buildFailureExplainer';
 
 interface ProjectStore {
@@ -318,8 +318,16 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
       if (!res?.success) return;
       const boardId = String(res.boardId || res.board || '').trim();
       const env = String(res.environment || boardId || '').trim();
+      const normalizedEnv = normalizeBoardId(env);
+      const normalizedBoardId = normalizeBoardId(boardId);
       const definition = BOARD_DEFINITIONS.find(
-        (b) => b.env === env || b.env === boardId || b.name === boardId || b.name === res.board
+        (b) =>
+          b.env === env ||
+          b.env === boardId ||
+          b.env === normalizedEnv ||
+          b.env === normalizedBoardId ||
+          b.name === boardId ||
+          b.name === res.board
       );
       const defaults = getBoardToolDefaults(env || boardId);
       const frameworkLabel =

@@ -16,8 +16,16 @@ function readIniDefaults(projectDir) {
 
   try {
     const raw = fs.readFileSync(iniPath, 'utf8');
-    const envMatch = raw.match(/^\s*\[env:([^\]]+)\]/m);
-    if (envMatch) defaults.env = envMatch[1].trim();
+    const defaultEnvsMatch = raw.match(/^\s*default_envs\s*=\s*([^\r\n;#]+)/m);
+    const defaultEnv = defaultEnvsMatch
+      ? defaultEnvsMatch[1].split(/[,\s]+/).map((s) => s.trim()).find(Boolean)
+      : '';
+    if (defaultEnv) {
+      defaults.env = defaultEnv;
+    } else {
+      const envMatch = raw.match(/^\s*\[env:([^\]]+)\]/m);
+      if (envMatch) defaults.env = envMatch[1].trim();
+    }
 
     const portMatch = raw.match(/^\s*upload_port\s*=\s*([^\r\n;#]+)/m);
     if (portMatch) defaults.port = portMatch[1].trim();
@@ -185,8 +193,40 @@ function launchIdeApp(targetArg, projectDir) {
   throw new Error(`Could not locate Turbo IDE runtime inside ${ideDir}`);
 }
 
+const CLI_COMMANDS = new Set([
+  'open',
+  'ide',
+  'app',
+  'start',
+  'build',
+  'compile',
+  'verify',
+  'upload',
+  'flash',
+  'run',
+  'deploy',
+  'monitor',
+  'serial',
+  'ports',
+  'port',
+  'devices',
+  'lsports',
+  'convert',
+  'restore',
+  'lib',
+  'library',
+  'clean',
+  'boards',
+  'info',
+  'doctor',
+  'help',
+  '--help',
+  '-h',
+]);
+
 function isAppLaunchTarget(token, projectDir) {
   if (!token) return false;
+  if (CLI_COMMANDS.has(String(token).toLowerCase())) return false;
   if (token === '.' || token === '..' || /[\\/]/.test(token)) return true;
   if (/\.(?:ino|cpp|c|h|hpp|ini|json|md)$/i.test(token)) return true;
   try {
@@ -586,10 +626,23 @@ async function main() {
       printBanner();
       const { env, port, baud } = parseTargetArgs(rest, projectDir);
       const engine = new TurboEngine(projectDir, env);
+      const ext = process.platform === 'win32' ? '.exe' : '';
+      const hasFile = (p) => Boolean(p && fs.existsSync(p));
+      const envLow = String(env || '').toLowerCase();
+      const isP4 = /p4|c3|c5|c6|h2/.test(envLow);
+      const compilerLabel = engine.family === 'avr' ? 'AVR G++' : isP4 ? 'RISC-V G++' : 'Xtensa G++';
+      const compilerPath = isP4
+        ? path.join(engine.pioPackages, 'toolchain-riscv32-esp', 'bin', `riscv32-esp-elf-g++${ext}`)
+        : engine.gxxExe;
+      const flasher = TurboEngine._findFlasher(engine.pioHome, engine.pioPackages, engine.pythonExe);
+      const hasFlasher = engine.family === 'avr'
+        ? Boolean(TurboEngine._findAvrdude(engine.pioHome, engine.pioPackages))
+        : Boolean(flasher);
+      const flasherLabel = engine.family === 'avr' ? 'AVRDUDE' : 'Esptool';
       console.log('ENGINE STATUS:');
-      console.log(`  Ninja Binary:      ${fs.existsSync(engine.ninjaExe) ? '\x1b[32mFOUND\x1b[0m' : '\x1b[31mNOT FOUND\x1b[0m'}`);
-      console.log(`  Xtensa G++:        ${fs.existsSync(engine.gxxExe) ? '\x1b[32mFOUND\x1b[0m' : '\x1b[31mNOT FOUND\x1b[0m'}`);
-      console.log(`  Esptool:           ${fs.existsSync(engine.esptoolPy) ? '\x1b[32mFOUND\x1b[0m' : '\x1b[31mNOT FOUND\x1b[0m'}`);
+      console.log(`  Ninja Binary:      ${hasFile(engine.ninjaExe) ? '\x1b[32mFOUND\x1b[0m' : '\x1b[31mNOT FOUND\x1b[0m'}`);
+      console.log(`  ${(compilerLabel + ':').padEnd(19)}${hasFile(compilerPath) ? '\x1b[32mFOUND\x1b[0m' : '\x1b[31mNOT FOUND\x1b[0m'}`);
+      console.log(`  ${(flasherLabel + ':').padEnd(19)}${hasFlasher ? '\x1b[32mFOUND\x1b[0m' : '\x1b[31mNOT FOUND\x1b[0m'}`);
       console.log(`  Default Env:       ${env}`);
       console.log(`  Configured Port:   ${port || 'Auto'} (${baud} bps)`);
       console.log(`  Project Directory: ${projectDir}`);

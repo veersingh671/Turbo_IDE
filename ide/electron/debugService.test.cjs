@@ -68,3 +68,30 @@ test('parses GDB/MI2 stack frames and variables records cleanly', () => {
   assert.equal(vars[1].name, 'tiltAngle');
   assert.equal(vars[1].scope, 'local');
 });
+
+test('selects RISC-V GDB for Waveshare ESP32-P4 targets', (t) => {
+  const pkgPrefixCalls = [];
+  const origFinder = debugService._findExecutableInPackages;
+  debugService._findExecutableInPackages = (prefix) => {
+    pkgPrefixCalls.push(prefix);
+    return prefix === 'tool-riscv32-esp-elf-gdb' ? '/fake/riscv32-esp-elf-gdb' : null;
+  };
+  try {
+    const gdb = debugService._resolveGdbExecutable('espressif32', 'waveshare-esp32-p4');
+    assert.equal(gdb, '/fake/riscv32-esp-elf-gdb');
+    assert.ok(pkgPrefixCalls.includes('tool-riscv32-esp-elf-gdb'));
+  } finally {
+    debugService._findExecutableInPackages = origFinder;
+  }
+
+  const projectDir = createTempDir();
+  t.after(() => fs.rmSync(projectDir, { recursive: true, force: true }));
+  fs.writeFileSync(
+    path.join(projectDir, 'platformio.ini'),
+    '[env:waveshare-esp32-p4]\nplatform = https://github.com/pioarduino/platform-espressif32/releases/download/stable/platform-espressif32.zip\nboard = waveshare-esp32-p4\n',
+    'utf8'
+  );
+  const p4Caps = debugService.discoverCapabilities(projectDir, 'waveshare-esp32-p4');
+  assert.equal(p4Caps.debugTool, 'esp-builtin');
+});
+

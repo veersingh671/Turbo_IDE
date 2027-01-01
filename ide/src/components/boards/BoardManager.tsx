@@ -49,8 +49,8 @@ export const BoardManager: React.FC = () => {
   );
   const isEsp32Board =
     selectedBoard?.isEsp32 ??
-    (/esp32/i.test(boardConfig.platform) ||
-      /^(esp32|nodemcu-32s|esp32dev)/i.test(boardConfig.environment));
+    (/esp32|pioarduino/i.test(boardConfig.platform) ||
+      /^(esp32|nodemcu-32s|esp32dev|waveshare[-_]?(?:esp32|p4))/i.test(boardConfig.environment));
   const [envDraft, setEnvDraft] = useState(boardConfig.environment);
   const [esp32OptionsOpen, setEsp32OptionsOpen] = useState(false);
 

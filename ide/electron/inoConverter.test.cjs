@@ -439,3 +439,68 @@ test('analyzeSketch and convert detect libraries included inside accompanying .h
   assert.deepEqual(conv.librariesCopiedToLib, ['DHT sensor library']);
   assert.deepEqual(conv.librariesAddedToIni, ['bblanchon/ArduinoJson @ ^6.21.4']);
 });
+
+test('detects Waveshare ESP32-P4 sketches, writes real environment setup & board manifest, and resolves P4 libraries', (t) => {
+  const root = createTempDir();
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+
+  const sketchDir = path.join(root, 'WaveshareP4Display');
+  const destDir = path.join(root, 'WaveshareP4Display_project');
+  fs.mkdirSync(sketchDir, { recursive: true });
+  fs.mkdirSync(destDir, { recursive: true });
+
+  const inoFile = path.join(sketchDir, 'WaveshareP4Display.ino');
+  fs.writeFileSync(
+    inoFile,
+    [
+      '// Waveshare ESP32-P4 MIPI-DSI Touch LCD Demo',
+      '#include <Arduino.h>',
+      '#include <Arduino_GFX_Library.h>',
+      '#include <lvgl.h>',
+      '#include <esp_display_panel.hpp>',
+      '#include <ESP_Video.h>',
+      '#include <Ethernet.h>',
+      'void setup() {}',
+      'void loop() {}',
+      '',
+    ].join('\n'),
+    'utf8'
+  );
+
+  const analysis = InoConverter.analyzeSketch(inoFile, null, { managedLibDir: path.join(root, 'managed') });
+  assert.equal(analysis.detectedBoard, 'waveshare-esp32-p4');
+  assert.equal(analysis.detectedLibraries.find((l) => l.header === 'ESP_Video.h')?.category, 'builtin');
+  assert.equal(analysis.detectedLibraries.find((l) => l.header === 'Ethernet.h')?.category, 'builtin');
+  assert.equal(analysis.detectedLibraries.find((l) => l.header === 'Arduino_GFX_Library.h')?.category, 'registry');
+  assert.equal(analysis.detectedLibraries.find((l) => l.header === 'lvgl.h')?.category, 'registry');
+  assert.equal(analysis.detectedLibraries.find((l) => l.header === 'esp_display_panel.hpp')?.category, 'registry');
+
+  const conv = InoConverter.convert({
+    inoPath: inoFile,
+    asNewProject: true,
+    destinationDir: destDir,
+    projectName: 'WaveshareP4Display_project',
+    managedLibDir: path.join(root, 'managed'),
+  });
+
+  assert.equal(conv.boardProfile.board, 'waveshare-esp32-p4');
+  const manifestPath = path.join(destDir, 'boards', 'waveshare-esp32-p4.json');
+  assert.equal(fs.existsSync(manifestPath), true);
+  const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+  assert.equal(manifest.build.mcu, 'esp32p4');
+  assert.equal(manifest.build.variant, 'waveshare_p4_poe_eth');
+
+  const ini = fs.readFileSync(path.join(destDir, 'platformio.ini'), 'utf8');
+  assert.match(ini, /boards_dir = boards/);
+  assert.match(ini, /\[env:waveshare-esp32-p4\]/);
+  assert.match(ini, /pioarduino\/platform-espressif32/);
+  assert.match(ini, /board_build\.mcu = esp32p4/);
+  assert.match(ini, /board_build\.variant = waveshare_p4_poe_eth/);
+  assert.match(ini, /moononournation\/GFX Library for Arduino/);
+  assert.match(ini, /lvgl\/lvgl/);
+  assert.match(ini, /lzw655\/ESP32_Display_Panel/);
+
+  // Waveshare ESP32-S3 sketch must not be misclassified as ESP32-P4
+  assert.equal(InoConverter.detectBoardFromCode('// Waveshare ESP32-S3 Touch LCD 1.28'), 'esp32-s3-devkitc-1');
+});
+

@@ -44,7 +44,7 @@ const USB_CHIP_CATALOG = [
   {
     driverId: 'espressif-usb',
     driverName: 'Espressif Native USB JTAG / Serial Driver',
-    chipFamily: 'ESP32-S2 / S3 / C3 / C6 Native USB',
+    chipFamily: 'ESP32-S2 / S3 / C3 / C6 / P4 Native USB',
     suggestedBoard: 'ESP32-S3 DevKitC-1',
     vids: ['303A'],
     pids: ['1001', '0002', '1002', '4001', '80D1'],

@@ -8,6 +8,7 @@ export const BOARD_DEFINITIONS = [
   { name: 'ESP32-S3 DevKitC-1', platform: 'Espressif 32', framework: 'Arduino', env: 'esp32-s3-devkitc-1', isEsp32: true, isEsp8266: false },
   { name: 'NodeMCU-32S', platform: 'Espressif 32', framework: 'Arduino', env: 'nodemcu-32s', isEsp32: true, isEsp8266: false },
   { name: 'ESP32-C3 DevKitM-1', platform: 'Espressif 32', framework: 'Arduino', env: 'esp32-c3-devkitm-1', isEsp32: true, isEsp8266: false },
+  { name: 'Waveshare ESP32-P4', platform: 'Espressif 32', framework: 'Arduino', env: 'waveshare-esp32-p4', isEsp32: true, isEsp8266: false },
   { name: 'NodeMCU ESP8266 (ESP-12E)', platform: 'Espressif 8266', framework: 'Arduino', env: 'nodemcuv2', isEsp32: false, isEsp8266: true },
   { name: 'Arduino Uno (ATmega328P)', platform: 'Atmel AVR', framework: 'Arduino', env: 'uno', isEsp32: false, isEsp8266: false },
   { name: 'Arduino Nano (ATmega328P)', platform: 'Atmel AVR', framework: 'Arduino', env: 'nanoatmega328', isEsp32: false, isEsp8266: false },
@@ -18,6 +19,8 @@ export const BOARD_DEFINITIONS = [
 ] as const;
 
 export const CPU_FREQ_OPTIONS: Esp32ToolsOption[] = [
+  { value: '400MHz (ESP32-P4)', label: '400MHz (ESP32-P4)' },
+  { value: '360MHz (ESP32-P4)', label: '360MHz (ESP32-P4)' },
   { value: '240MHz (WiFi/BT)', label: '240MHz (WiFi/BT)' },
   { value: '160MHz (WiFi/BT)', label: '160MHz (WiFi/BT)' },
   { value: '80MHz (WiFi/BT)', label: '80MHz (WiFi/BT)' },
@@ -57,6 +60,7 @@ export const FLASH_SIZE_OPTIONS: Esp32ToolsOption[] = [
   { value: '2MB (16Mb)', label: '2MB (16Mb)' },
   { value: '8MB (64Mb)', label: '8MB (64Mb)' },
   { value: '16MB (128Mb)', label: '16MB (128Mb)' },
+  { value: '32MB (256Mb)', label: '32MB (256Mb)' },
 ];
 
 export const ERASE_FLASH_OPTIONS: Esp32ToolsOption<'Disabled' | 'Enabled'>[] = [
@@ -88,6 +92,10 @@ export const PARTITION_SCHEME_OPTIONS: Esp32ToolsOption[] = [
   {
     value: '16MB Flash (3MB APP/9.9MB FATFS)',
     label: '16MB Flash (3MB APP/9.9MB FATFS)',
+  },
+  {
+    value: '32MB Flash (default_32MB.csv)',
+    label: '32MB Flash (default_32MB.csv)',
   },
 ];
 
@@ -258,6 +266,12 @@ export const STANDARD_ARDUINO_LIBRARIES: Array<{ name: string; header: string; n
   { name: 'EEPROM', header: 'EEPROM.h', note: 'Non-volatile byte storage' },
   { name: 'ArduinoOTA', header: 'ArduinoOTA.h', note: 'Over-the-air firmware updates' },
   { name: 'FreeRTOS', header: 'freertos/FreeRTOS.h', note: 'Real-time kernel tasks & queues' },
+  { name: 'Ethernet (RMII)', header: 'Ethernet.h', note: 'ESP32-P4 RMII Ethernet PHY (PoE-ETH)' },
+  { name: 'ESP_HostedOTA', header: 'ESP_HostedOTA.h', note: 'ESP32-P4 + ESP32-C6 Wi-Fi 6 co-processor OTA' },
+  { name: 'ESP_Video', header: 'ESP_Video.h', note: 'ESP32-P4 MIPI-CSI camera & H.264/JPEG' },
+  { name: 'ESP_I2S', header: 'ESP_I2S.h', note: 'ESP32-P4 I2S audio & ES8311 codec' },
+  { name: 'SD_MMC', header: 'SD_MMC.h', note: 'High-speed 4-bit SDIO MicroSD card' },
+  { name: 'USB', header: 'USB.h', note: 'USB-OTG / TinyUSB High-Speed port' },
 ];
 
 export const LIBRARY_HEADER_MAP: Record<string, string> = {
@@ -276,6 +290,19 @@ export const LIBRARY_HEADER_MAP: Record<string, string> = {
   bounce2: 'Bounce2.h',
   esp32_ble: 'BLEDevice.h',
   servo: 'Servo.h',
+  arduino_gfx: 'Arduino_GFX_Library.h',
+  lvgl: 'lvgl.h',
+  esp32_display_panel: 'esp_display_panel.hpp',
+  esp32_io_expander: 'esp_io_expander.hpp',
+  esp_lib_utils: 'esp_lib_utils.h',
+  sensorlib: 'SensorLib.h',
+  xpowerslib: 'XPowersLib.h',
+  tamc_gt911: 'TAMC_GT911.h',
+  bb_captouch: 'bb_captouch.h',
+  ethernet_rmii: 'Ethernet.h',
+  esp_hosted_ota: 'ESP_HostedOTA.h',
+  esp_video: 'ESP_Video.h',
+  esp_i2s: 'ESP_I2S.h',
   freertos: 'freertos/FreeRTOS.h',
   wire: 'Wire.h',
   wifi: 'WiFi.h',
@@ -348,6 +375,13 @@ export type BoardToolOptionField =
 const BOARD_ALIASES: Record<string, string> = {
   nodemcu32s: 'nodemcu-32s',
   esp32c3: 'esp32-c3-devkitm-1',
+  waveshare_esp32_p4: 'waveshare-esp32-p4',
+  waveshare_p4_poe_eth: 'waveshare-esp32-p4',
+  'esp32-p4-nano': 'waveshare-esp32-p4',
+  'esp32-p4-wifi6': 'waveshare-esp32-p4',
+  'esp32-p4': 'waveshare-esp32-p4',
+  'esp32-p4-evboard': 'waveshare-esp32-p4',
+  esp32p4: 'waveshare-esp32-p4',
 };
 
 /**
@@ -424,6 +458,23 @@ export const BOARD_TOOL_DEFAULTS: Record<string, BoardToolDefaults> = {
     zigbeeMode: 'Disabled',
     optimizeForDebugging: false,
   },
+  'waveshare-esp32-p4': {
+    uploadSpeed: 921600,
+    uploadProtocol: 'esptool',
+    cpuFreq: '360MHz (ESP32-P4)',
+    coreDebugLevel: 'Info',
+    eventsRunOn: 'Core 1',
+    arduinoRunsOn: 'Core 1',
+    flashFreq: '80MHz',
+    flashMode: 'QIO',
+    flashSize: '16MB (128Mb)',
+    eraseAllFlash: 'Disabled',
+    partitionScheme: '16MB Flash (3MB APP/9.9MB FATFS)',
+    psram: 'OPI PSRAM',
+    jtagAdapter: 'Built-in USB JTAG',
+    zigbeeMode: 'Disabled',
+    optimizeForDebugging: false,
+  },
   uno: { uploadSpeed: 115200, uploadProtocol: 'arduino' },
   nanoatmega328: { uploadSpeed: 115200, uploadProtocol: 'arduino' },
   megaatmega2560: { uploadSpeed: 115200, uploadProtocol: 'arduino' },
@@ -463,16 +514,20 @@ export function isEsp32BoardConfig(config: { platform?: string; environment?: st
   const env = String(config.environment || '').toLowerCase();
   const board = String(config.board || '').toLowerCase();
   return (
-    /espressif\s*32|esp32/i.test(platform) ||
-    /^(esp32|nodemcu-32s|esp32dev)/i.test(env) ||
+    /espressif\s*32|esp32|pioarduino/i.test(platform) ||
+    /^(esp32|nodemcu-32s|esp32dev|waveshare[-_]?(?:esp32|p4))/i.test(env) ||
     board.includes('esp32') ||
     board === 'nodemcu-32s'
   );
 }
 
-export function getBoardToolDefaults(boardOrEnv: string): BoardToolDefaults {
+export function normalizeBoardId(boardOrEnv: string): string {
   const raw = String(boardOrEnv || '').trim().toLowerCase();
-  const key = BOARD_ALIASES[raw] || raw;
+  return BOARD_ALIASES[raw] || raw;
+}
+
+export function getBoardToolDefaults(boardOrEnv: string): BoardToolDefaults {
+  const key = normalizeBoardId(boardOrEnv);
   const defaults = BOARD_TOOL_DEFAULTS[key];
   return defaults ? { ...defaults } : {};
 }

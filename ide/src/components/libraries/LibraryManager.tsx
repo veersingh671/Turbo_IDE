@@ -40,13 +40,13 @@ type SortMode = 'installed' | 'az';
 
 function getTopic(lib: LibraryItem): Exclude<TopicFilter, 'all'> {
   const hay = `${lib.id} ${lib.name} ${lib.description}`.toLowerCase();
-  if (/(wifi|mqtt|pubsub|webserver|asynctcp|ble|bluetooth|http|socket)/.test(hay)) {
+  if (/(wifi|mqtt|pubsub|webserver|asynctcp|ble|bluetooth|http|socket|ethernet|hosted)/.test(hay)) {
     return 'connectivity';
   }
-  if (/(oled|lcd|tft|display|gfx|ssd1306|neopixel|fastled|led)/.test(hay)) {
+  if (/(oled|lcd|tft|display|gfx|ssd1306|neopixel|fastled|led|lvgl|mipi|dsi|touch|gt911|captouch)/.test(hay)) {
     return 'display';
   }
-  if (/(sensor|dht|mpu|i2c|wire|bounce|button)/.test(hay)) {
+  if (/(sensor|dht|mpu|i2c|wire|bounce|button|expander|xpowers|video|camera|i2s|audio)/.test(hay)) {
     return 'sensors';
   }
   return 'core';

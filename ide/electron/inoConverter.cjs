@@ -1,6 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 const AppPaths = require('./appPaths.cjs');
+const BoardManifests = require('./boardManifests.cjs');
 
 class InoConverter {
   /**
@@ -24,6 +25,40 @@ class InoConverter {
       uploadSpeed: 460800,
       monitorSpeed: 115200,
       keywords: ['esp32s3', 'esp32-s3', 'usb cdc', 'tinyml'],
+    },
+    'waveshare-esp32-p4': {
+      name: 'Waveshare ESP32-P4',
+      platform: BoardManifests.PIOARDUINO_ESPRESSIF32_PLATFORM,
+      platformShort: 'espressif32',
+      board: 'waveshare-esp32-p4',
+      mcu: 'esp32p4',
+      variant: 'waveshare_p4_poe_eth',
+      framework: 'arduino',
+      uploadSpeed: 921600,
+      monitorSpeed: 115200,
+      fCpu: '360000000L',
+      fFlash: '80000000L',
+      flashMode: 'qio',
+      flashSize: '16MB',
+      partitions: 'default_16MB.csv',
+      memoryType: 'qio_opi',
+      extraBuildFlags: [
+        '-DBOARD_HAS_PSRAM',
+        '-DARDUINO_WAVESHARE_P4_POE_ETH',
+        '-DARDUINO_USB_MODE=1',
+        '-DARDUINO_USB_CDC_ON_BOOT=1',
+      ],
+      keywords: [
+        'waveshare esp32-p4',
+        'waveshare-esp32-p4',
+        'waveshare_esp32_p4',
+        'waveshare_p4_poe_eth',
+        'esp32-p4',
+        'esp32p4',
+        'p4-nano',
+        'p4-wifi6',
+        'p4-poe',
+      ],
     },
     uno: {
       name: 'Arduino Uno (ATmega328P)',
@@ -150,6 +185,25 @@ class InoConverter {
     'esp_flash.h',
     'esp_vfs.h',
     'esp_vfs_fat.h',
+    'esp_ldo_regulator.h',
+    'esp_hostedota.h',
+    'esp_video.h',
+    'esp_video_init.h',
+    'esp_i2s.h',
+    'esp_sr.h',
+    'ethernet.h',
+    'eth.h',
+    'ffat.h',
+    'esp_lcd_mipi_dsi.h',
+    'esp_lcd_panel_ops.h',
+    'esp_lcd_panel_io.h',
+    'esp_cam_sensor.h',
+    'esp_h264_enc_single.h',
+    'driver/ppa.h',
+    'driver/jpeg_encode.h',
+    'driver/jpeg_decode.h',
+    'driver/i2c_master.h',
+    'driver/spi_common.h',
     'usb.h',
     'usbhid.h',
     'usbcdc.h',
@@ -321,6 +375,18 @@ class InoConverter {
     'esp32encoder.h': { name: 'ESP32Encoder', packageSpec: 'madhephaestus/ESP32Encoder @ ^0.10.2' },
     'hx711.h': { name: 'HX711', packageSpec: 'bogde/HX711 @ ^0.7.5' },
     'mfrc522.h': { name: 'MFRC522', packageSpec: 'miguelbalboa/rfid @ ^1.4.11' },
+    'arduino_gfx_library.h': { name: 'GFX Library for Arduino', packageSpec: 'moononournation/GFX Library for Arduino @ ^1.6.0' },
+    'lvgl.h': { name: 'lvgl', packageSpec: 'lvgl/lvgl @ ^9.3.0' },
+    'esp_display_panel.hpp': { name: 'ESP32_Display_Panel', packageSpec: 'lzw655/ESP32_Display_Panel @ ^1.0.5' },
+    'esp_panel_library.h': { name: 'ESP32_Display_Panel', packageSpec: 'lzw655/ESP32_Display_Panel @ ^1.0.5' },
+    'esp_io_expander.hpp': { name: 'ESP32_IO_Expander', packageSpec: 'lzw655/ESP32_IO_Expander @ ^1.1.0' },
+    'esp_ioexpander_library.h': { name: 'ESP32_IO_Expander', packageSpec: 'lzw655/ESP32_IO_Expander @ ^1.1.0' },
+    'esp_lib_utils.h': { name: 'esp-lib-utils', packageSpec: 'esp-arduino-libs/esp-lib-utils @ ^0.3.0' },
+    'sensorlib.h': { name: 'SensorLib', packageSpec: 'lewisxhe/SensorLib @ ^0.5.2' },
+    'touchdrvgt911.hpp': { name: 'SensorLib', packageSpec: 'lewisxhe/SensorLib @ ^0.5.2' },
+    'xpowerslib.h': { name: 'XPowersLib', packageSpec: 'lewisxhe/XPowersLib @ ^0.3.3' },
+    'tamc_gt911.h': { name: 'TAMC_GT911', packageSpec: 'tamctec/TAMC_GT911 @ ^1.0.2' },
+    'bb_captouch.h': { name: 'bb_captouch', packageSpec: 'bitbank2/bb_captouch @ ^1.3.0' },
   };
 
   static readLibraryInfo(folderPath, defaults = {}) {
@@ -381,6 +447,13 @@ class InoConverter {
   static BOARD_ALIASES = {
     nodemcu32s: 'nodemcu-32s',
     esp32c3: 'esp32-c3-devkitm-1',
+    waveshare_esp32_p4: 'waveshare-esp32-p4',
+    waveshare_p4_poe_eth: 'waveshare-esp32-p4',
+    'esp32-p4-nano': 'waveshare-esp32-p4',
+    'esp32-p4-wifi6': 'waveshare-esp32-p4',
+    'esp32-p4': 'waveshare-esp32-p4',
+    'esp32-p4-evboard': 'waveshare-esp32-p4',
+    esp32p4: 'waveshare-esp32-p4',
   };
 
   static resolveBoardProfileKey(envKey) {
@@ -934,9 +1007,12 @@ class InoConverter {
    * without overwriting custom build flags or environment configs!
    */
   static updatePlatformioIniWithDependencies(iniPath, libSpecsToAdd, profile = null) {
+    const projectDir = path.dirname(iniPath);
+    const targetProfile = profile || this.BOARD_PROFILES.esp32dev;
+    const wroteManifest = BoardManifests.ensureProjectBoardManifest(projectDir, targetProfile.board);
+
     if (!fs.existsSync(iniPath)) {
       // Create new platformio.ini
-      const targetProfile = profile || this.BOARD_PROFILES.esp32dev;
       let iniContent =
         `; ==============================================================================\n` +
         `; PlatformIO Project Configuration (Turbo IDE TurboEngine)\n` +
@@ -945,17 +1021,10 @@ class InoConverter {
         `[platformio]\n` +
         `default_envs = ${targetProfile.board}\n` +
         `src_dir = src\n` +
-        `include_dir = include\n\n` +
-        `[env:${targetProfile.board}]\n` +
-        `platform = ${targetProfile.platform}\n` +
-        `board = ${targetProfile.board}\n` +
-        `framework = ${targetProfile.framework}\n` +
-        `upload_speed = ${targetProfile.uploadSpeed}\n` +
-        `monitor_speed = ${targetProfile.monitorSpeed}\n` +
-        `build_flags = \n` +
-        `    -std=gnu++17\n` +
-        `    -Iinclude\n` +
-        `    -Isrc\n`;
+        `include_dir = include\n` +
+        (wroteManifest ? `boards_dir = boards\n` : '') +
+        `\n` +
+        `${BoardManifests.buildEnvConfigLines(targetProfile).join('\n')}\n`;
 
       const uniqueSpecs = [...new Set(libSpecsToAdd || [])];
       if (uniqueSpecs.length > 0) {
@@ -970,13 +1039,24 @@ class InoConverter {
     const content = fs.readFileSync(iniPath, 'utf8');
     const lines = content.split(/\r?\n/);
     const sectionHeader = /^\s*\[([^\]]+)\]\s*$/;
-    const targetSectionName = `env:${(profile || this.BOARD_PROFILES.esp32dev).board}`.toLowerCase();
+    const targetSectionName = `env:${targetProfile.board}`.toLowerCase();
     const sections = [];
     for (let i = 0; i < lines.length; i++) {
       const match = lines[i].match(sectionHeader);
       if (match) {
         if (sections.length > 0) sections[sections.length - 1].end = i;
         sections.push({ name: match[1].trim().toLowerCase(), start: i, end: lines.length });
+      }
+    }
+
+    if (wroteManifest) {
+      const pioSec = sections.find((s) => s.name === 'platformio');
+      if (pioSec && !lines.slice(pioSec.start, pioSec.end).some((l) => /^\s*boards_dir\s*=/i.test(l))) {
+        lines.splice(pioSec.start + 1, 0, 'boards_dir = boards');
+        for (const s of sections) {
+          if (s.start > pioSec.start) s.start += 1;
+          if (s.end > pioSec.start) s.end += 1;
+        }
       }
     }
 
@@ -988,24 +1068,14 @@ class InoConverter {
     // workspace. Add a real environment section instead of silently placing
     // dependencies in a generic section that PlatformIO may not use.
     if (!targetEnvironmentSection && !commonEnvironmentSection) {
-      const targetProfile = profile || this.BOARD_PROFILES.esp32dev;
       const environmentBlock = [
         '',
-        `[env:${targetProfile.board}]`,
-        `platform = ${targetProfile.platform}`,
-        `board = ${targetProfile.board}`,
-        `framework = ${targetProfile.framework}`,
-        `upload_speed = ${targetProfile.uploadSpeed}`,
-        `monitor_speed = ${targetProfile.monitorSpeed}`,
-        'build_flags =',
-        '    -std=gnu++17',
-        '    -Iinclude',
-        '    -Isrc',
+        ...BoardManifests.buildEnvConfigLines(targetProfile),
         '',
       ];
       lines.push(...environmentBlock);
       fs.writeFileSync(iniPath, lines.join('\n'), 'utf8');
-      return this.updatePlatformioIniWithDependencies(iniPath, libSpecsToAdd, profile);
+      return this.updatePlatformioIniWithDependencies(iniPath, libSpecsToAdd, targetProfile);
     }
     const sectionStart = targetSection ? targetSection.start : -1;
     const sectionEnd = targetSection ? targetSection.end : lines.length;

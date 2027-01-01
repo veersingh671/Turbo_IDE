@@ -15,6 +15,12 @@ const ENV_PLATFORM_MAP = {
   'nodemcu-32s': 'espressif32',
   esp32c3: 'espressif32',
   'esp32-c3-devkitm-1': 'espressif32',
+  'waveshare-esp32-p4': 'espressif32',
+  waveshare_esp32_p4: 'espressif32',
+  waveshare_p4_poe_eth: 'espressif32',
+  'esp32-p4': 'espressif32',
+  'esp32-p4-evboard': 'espressif32',
+  esp32p4: 'espressif32',
   uno: 'atmelavr',
   nanoatmega328: 'atmelavr',
   megaatmega2560: 'atmelavr',
@@ -271,6 +277,17 @@ function hasPyserialInPython(pythonPath) {
   }
 }
 
+function normalizePlatformSpec(rawPlatform) {
+  const lower = String(rawPlatform || '').trim().toLowerCase();
+  if (!lower) return '';
+  if (lower.includes('espressif32') || lower.includes('pioarduino')) return 'espressif32';
+  if (lower.includes('espressif8266')) return 'espressif8266';
+  if (lower.includes('atmelavr')) return 'atmelavr';
+  if (lower.includes('raspberrypi')) return 'raspberrypi';
+  if (lower.includes('ststm32')) return 'ststm32';
+  return lower;
+}
+
 function resolveTargetPlatform({
   projectDir,
   environment,
@@ -287,10 +304,10 @@ function resolveTargetPlatform({
           const escaped = normalizedEnv.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
           const envBlock = iniText.match(new RegExp(`\\[env:${escaped}\\][\\s\\S]*?(?=\\r?\\n\\[|$)`, 'i'));
           const envPlat = envBlock?.[0]?.match(/^\s*platform\s*=\s*([^\r\n;@]+)/im)?.[1]?.trim();
-          if (envPlat) return envPlat.toLowerCase();
+          if (envPlat) return normalizePlatformSpec(envPlat);
         }
         const firstPlat = iniText.match(/^\s*platform\s*=\s*([^\r\n;@]+)/im)?.[1]?.trim();
-        if (firstPlat) return firstPlat.toLowerCase();
+        if (firstPlat) return normalizePlatformSpec(firstPlat);
       }
     } catch {}
   }
@@ -298,7 +315,7 @@ function resolveTargetPlatform({
   if (normalizedEnv && ENV_PLATFORM_MAP[normalizedEnv]) {
     return ENV_PLATFORM_MAP[normalizedEnv];
   }
-  if (normalizedEnv.includes('esp32')) return 'espressif32';
+  if (normalizedEnv.includes('esp32') || normalizedEnv.includes('p4')) return 'espressif32';
   if (normalizedEnv.includes('pico') || normalizedEnv.includes('rp2040')) return 'raspberrypi';
   if (normalizedEnv.includes('stm32') || normalizedEnv.includes('bluepill')) return 'ststm32';
   if (normalizedEnv.includes('uno') || normalizedEnv.includes('nano') || normalizedEnv.includes('mega')) {
@@ -569,28 +586,48 @@ function isTurboCacheEnvWarmed(pioHome, envName, family) {
   }
 }
 
+function prepareBootstrapProject({ bootstrapDir, targetPlatform, useEnv }) {
+  const BoardManifests = require('./boardManifests.cjs');
+  const InoConverter = require('./inoConverter.cjs');
+
+  fs.mkdirSync(path.join(bootstrapDir, 'src'), { recursive: true });
+  fs.mkdirSync(path.join(bootstrapDir, 'include'), { recursive: true });
+  fs.mkdirSync(path.join(bootstrapDir, 'lib'), { recursive: true });
+
+  const resolvedKey = InoConverter.resolveBoardProfileKey(useEnv);
+  const profile = InoConverter.BOARD_PROFILES[resolvedKey];
+  const wroteManifest = BoardManifests.ensureProjectBoardManifest(bootstrapDir, profile?.board || useEnv);
+
+  const iniLines =
+    profile && wroteManifest
+      ? [
+          '[platformio]',
+          `default_envs = ${profile.board}`,
+          'boards_dir = boards',
+          '',
+          ...BoardManifests.buildEnvConfigLines(profile),
+          '',
+        ]
+      : [
+          `[env:${useEnv}]`,
+          `platform = ${targetPlatform}`,
+          `board = ${useEnv}`,
+          'framework = arduino',
+          '',
+        ];
+
+  fs.writeFileSync(path.join(bootstrapDir, 'platformio.ini'), iniLines.join('\n'), 'utf8');
+  fs.writeFileSync(
+    path.join(bootstrapDir, 'src', 'main.cpp'),
+    '#include <Arduino.h>\nvoid setup() {}\nvoid loop() {}\n',
+    'utf8'
+  );
+}
+
 async function seedBootstrapEnv({ pioExe, targetPlatform, useEnv, onProgress }) {
   const bootstrapDir = fs.mkdtempSync(path.join(os.tmpdir(), 'turbo-pio-seed-'));
   try {
-    fs.mkdirSync(path.join(bootstrapDir, 'src'), { recursive: true });
-    fs.mkdirSync(path.join(bootstrapDir, 'include'), { recursive: true });
-    fs.mkdirSync(path.join(bootstrapDir, 'lib'), { recursive: true });
-    fs.writeFileSync(
-      path.join(bootstrapDir, 'platformio.ini'),
-      [
-        `[env:${useEnv}]`,
-        `platform = ${targetPlatform}`,
-        `board = ${useEnv}`,
-        'framework = arduino',
-        '',
-      ].join('\n'),
-      'utf8'
-    );
-    fs.writeFileSync(
-      path.join(bootstrapDir, 'src', 'main.cpp'),
-      '#include <Arduino.h>\nvoid setup() {}\nvoid loop() {}\n',
-      'utf8'
-    );
+    prepareBootstrapProject({ bootstrapDir, targetPlatform, useEnv });
 
     onProgress?.(`[Setup] Downloading and verifying ${targetPlatform} compiler, framework & flash tools (${useEnv})...\n`);
     await spawnLogged(pioExe, ['run', '-e', useEnv], {
@@ -849,6 +886,7 @@ module.exports = {
   hasPyserialInPenv,
   hasPyserialInPython,
   installToolchain,
+  prepareBootstrapProject,
   readWindowsRegistryPath,
   resolveBundledPythonExecutable,
   resolvePioExecutable,

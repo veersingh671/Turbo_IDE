@@ -690,3 +690,38 @@ test('LibraryService.installGit clones using manifest name, strips .git, dedupli
   assert.equal(fallbackRes.source, 'github_zip');
   assert.equal(fallbackRes.name, 'Git Widget Lib');
 });
+
+test('LibraryService includes Waveshare ESP32-P4 display, touch, and builtin P4 libraries', (t) => {
+  const projectDir = createTempDir();
+  t.after(() => fs.rmSync(projectDir, { recursive: true, force: true }));
+
+  fs.writeFileSync(
+    path.join(projectDir, 'platformio.ini'),
+    [
+      '[env:waveshare-esp32-p4]',
+      'platform = https://github.com/pioarduino/platform-espressif32/releases/download/stable/platform-espressif32.zip',
+      'board = waveshare-esp32-p4',
+      'lib_deps =',
+      '    lvgl/lvgl @ ^9.3.0',
+      '',
+    ].join('\n'),
+    'utf8'
+  );
+
+  const libs = LibraryService.getLibraries(projectDir);
+  const gfx = libs.find((l) => l.id === 'arduino_gfx');
+  const lvgl = libs.find((l) => l.id === 'lvgl');
+  const displayPanel = libs.find((l) => l.id === 'esp32_display_panel');
+  const ioExpander = libs.find((l) => l.id === 'esp32_io_expander');
+  const eth = libs.find((l) => l.id === 'ethernet_rmii');
+  const video = libs.find((l) => l.id === 'esp_video');
+
+  assert.equal(gfx?.packageSpec, 'moononournation/GFX Library for Arduino');
+  assert.equal(displayPanel?.packageSpec, 'lzw655/ESP32_Display_Panel');
+  assert.equal(ioExpander?.packageSpec, 'lzw655/ESP32_IO_Expander');
+  assert.equal(lvgl?.isConfigured, true);
+  assert.equal(eth?.installSource, 'builtin');
+  assert.equal(video?.installSource, 'builtin');
+  assert.equal(LibraryService._readProjectTargetPlatform(projectDir), 'espressif32');
+});
+

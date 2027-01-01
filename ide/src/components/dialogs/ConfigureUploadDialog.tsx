@@ -15,6 +15,7 @@ import {
   PARTITION_SCHEME_OPTIONS,
   PROGRAMMER_OPTIONS,
   UPLOAD_SPEED_OPTIONS,
+  getBoardToolDefaults,
 } from '../../constants/esp32Tools';
 
 export const ConfigureUploadDialog: React.FC = () => {
@@ -55,8 +56,23 @@ export const ConfigureUploadDialog: React.FC = () => {
 
   if (!configureUploadModalOpen) return null;
 
+  const handleBoardSelectionChange = (boardName: string) => {
+    setSelectedBoard(boardName);
+    const boardDef = BOARD_DEFINITIONS.find((b) => b.name === boardName);
+    if (!boardDef) return;
+    const defaults = getBoardToolDefaults(boardDef.env);
+    if (defaults.uploadSpeed) setUploadSpeed(defaults.uploadSpeed);
+    if (defaults.uploadProtocol) setUploadProtocol(defaults.uploadProtocol);
+    if (defaults.flashMode) setFlashMode(defaults.flashMode);
+    if (defaults.flashFreq) setFlashFreq(defaults.flashFreq);
+    if (defaults.flashSize) setFlashSize(defaults.flashSize);
+    if (defaults.partitionScheme) setPartitionScheme(defaults.partitionScheme);
+    if (defaults.eraseAllFlash) setEraseAllFlash(defaults.eraseAllFlash);
+  };
+
   const applySelection = () => {
     const boardDef = BOARD_DEFINITIONS.find((b) => b.name === selectedBoard);
+    const defaults = boardDef ? getBoardToolDefaults(boardDef.env) : {};
     if (selectedPort) {
       setPort(selectedPort);
     }
@@ -67,6 +83,7 @@ export const ConfigureUploadDialog: React.FC = () => {
             platform: boardDef.platform,
             framework: boardDef.framework,
             environment: boardDef.env,
+            ...defaults,
           }
         : {}),
       port: selectedPort,
@@ -168,7 +185,7 @@ export const ConfigureUploadDialog: React.FC = () => {
               <select
                 id="cfg-upload-board"
                 value={selectedBoard}
-                onChange={(e) => setSelectedBoard(e.target.value)}
+                onChange={(e) => handleBoardSelectionChange(e.target.value)}
               >
                 <option value="" disabled>
                   Select target board...

@@ -43,6 +43,8 @@ import {
   PROGRAMMER_OPTIONS,
   PSRAM_OPTIONS,
   STANDARD_ARDUINO_LIBRARIES,
+  getBoardToolDefaults,
+  isEsp32BoardConfig,
   UPLOAD_SPEED_OPTIONS,
   ZIGBEE_MODE_OPTIONS,
   Esp32ToolsOption,
@@ -690,11 +692,13 @@ export const TitleBar: React.FC = () => {
           label: b.name,
           checked: boardConfig.board === b.name,
           action: () => {
+            const boardDefaults = getBoardToolDefaults(b.env);
             setBoardConfig({
               board: b.name,
               platform: b.platform,
               framework: b.framework,
               environment: b.env,
+              ...boardDefaults,
             });
             notificationService.success(`Switched target board to ${b.name}`);
           },
@@ -753,24 +757,28 @@ export const TitleBar: React.FC = () => {
     },
     { label: 'Environment & Driver Setup...', action: () => setSetupModalOpen(true) },
     { label: 'Get Board Info', action: () => void handleGetBoardInfo() },
-    { isSeparator: true },
-    makeToolOptionSubmenu('CPU Frequency', 'cpuFreq', CPU_FREQ_OPTIONS, DEFAULT_ESP32_TOOL_OPTIONS.cpuFreq),
-    makeToolOptionSubmenu('Core Debug Level', 'coreDebugLevel', CORE_DEBUG_LEVEL_OPTIONS, DEFAULT_ESP32_TOOL_OPTIONS.coreDebugLevel),
-    makeToolOptionSubmenu('Events Run On', 'eventsRunOn', CORE_AFFINITY_OPTIONS, DEFAULT_ESP32_TOOL_OPTIONS.eventsRunOn),
-    makeToolOptionSubmenu('Arduino Runs On', 'arduinoRunsOn', CORE_AFFINITY_OPTIONS, DEFAULT_ESP32_TOOL_OPTIONS.arduinoRunsOn),
-    makeToolOptionSubmenu('Flash Frequency', 'flashFreq', FLASH_FREQ_OPTIONS, DEFAULT_ESP32_TOOL_OPTIONS.flashFreq),
-    makeToolOptionSubmenu('Flash Mode', 'flashMode', FLASH_MODE_OPTIONS, DEFAULT_ESP32_TOOL_OPTIONS.flashMode),
-    makeToolOptionSubmenu('Flash Size', 'flashSize', FLASH_SIZE_OPTIONS, DEFAULT_ESP32_TOOL_OPTIONS.flashSize),
-    makeToolOptionSubmenu(
-      'Erase All Flash Before Sketch Upload',
-      'eraseAllFlash',
-      ERASE_FLASH_OPTIONS,
-      DEFAULT_ESP32_TOOL_OPTIONS.eraseAllFlash
-    ),
-    makeToolOptionSubmenu('Partition Scheme', 'partitionScheme', PARTITION_SCHEME_OPTIONS, DEFAULT_ESP32_TOOL_OPTIONS.partitionScheme),
-    makeToolOptionSubmenu('PSRAM', 'psram', PSRAM_OPTIONS, DEFAULT_ESP32_TOOL_OPTIONS.psram),
-    makeToolOptionSubmenu('JTAG Adapter', 'jtagAdapter', JTAG_ADAPTER_OPTIONS, DEFAULT_ESP32_TOOL_OPTIONS.jtagAdapter),
-    makeToolOptionSubmenu('Zigbee Mode', 'zigbeeMode', ZIGBEE_MODE_OPTIONS, DEFAULT_ESP32_TOOL_OPTIONS.zigbeeMode),
+    ...(isEsp32BoardConfig(boardConfig)
+      ? [
+          { isSeparator: true } as MenuItemConfig,
+          makeToolOptionSubmenu('CPU Frequency', 'cpuFreq', CPU_FREQ_OPTIONS, DEFAULT_ESP32_TOOL_OPTIONS.cpuFreq),
+          makeToolOptionSubmenu('Core Debug Level', 'coreDebugLevel', CORE_DEBUG_LEVEL_OPTIONS, DEFAULT_ESP32_TOOL_OPTIONS.coreDebugLevel),
+          makeToolOptionSubmenu('Events Run On', 'eventsRunOn', CORE_AFFINITY_OPTIONS, DEFAULT_ESP32_TOOL_OPTIONS.eventsRunOn),
+          makeToolOptionSubmenu('Arduino Runs On', 'arduinoRunsOn', CORE_AFFINITY_OPTIONS, DEFAULT_ESP32_TOOL_OPTIONS.arduinoRunsOn),
+          makeToolOptionSubmenu('Flash Frequency', 'flashFreq', FLASH_FREQ_OPTIONS, DEFAULT_ESP32_TOOL_OPTIONS.flashFreq),
+          makeToolOptionSubmenu('Flash Mode', 'flashMode', FLASH_MODE_OPTIONS, DEFAULT_ESP32_TOOL_OPTIONS.flashMode),
+          makeToolOptionSubmenu('Flash Size', 'flashSize', FLASH_SIZE_OPTIONS, DEFAULT_ESP32_TOOL_OPTIONS.flashSize),
+          makeToolOptionSubmenu(
+            'Erase All Flash Before Sketch Upload',
+            'eraseAllFlash',
+            ERASE_FLASH_OPTIONS,
+            DEFAULT_ESP32_TOOL_OPTIONS.eraseAllFlash
+          ),
+          makeToolOptionSubmenu('Partition Scheme', 'partitionScheme', PARTITION_SCHEME_OPTIONS, DEFAULT_ESP32_TOOL_OPTIONS.partitionScheme),
+          makeToolOptionSubmenu('PSRAM', 'psram', PSRAM_OPTIONS, DEFAULT_ESP32_TOOL_OPTIONS.psram),
+          makeToolOptionSubmenu('JTAG Adapter', 'jtagAdapter', JTAG_ADAPTER_OPTIONS, DEFAULT_ESP32_TOOL_OPTIONS.jtagAdapter),
+          makeToolOptionSubmenu('Zigbee Mode', 'zigbeeMode', ZIGBEE_MODE_OPTIONS, DEFAULT_ESP32_TOOL_OPTIONS.zigbeeMode),
+        ]
+      : []),
     { isSeparator: true },
     {
       label: 'Upload Speed',

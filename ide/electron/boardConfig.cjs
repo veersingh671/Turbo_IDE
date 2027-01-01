@@ -75,6 +75,23 @@ const BOARD_TOOL_DEFAULTS = {
     zigbeeMode: 'Disabled',
     optimizeForDebugging: false,
   },
+  'waveshare-esp32-p4': {
+    uploadSpeed: 921600,
+    uploadProtocol: 'esptool',
+    cpuFreq: '360MHz (ESP32-P4)',
+    coreDebugLevel: 'Info',
+    eventsRunOn: 'Core 1',
+    arduinoRunsOn: 'Core 1',
+    flashFreq: '80MHz',
+    flashMode: 'QIO',
+    flashSize: '16MB (128Mb)',
+    eraseAllFlash: 'Disabled',
+    partitionScheme: '16MB Flash (3MB APP/9.9MB FATFS)',
+    psram: 'OPI PSRAM',
+    jtagAdapter: 'Built-in USB JTAG',
+    zigbeeMode: 'Disabled',
+    optimizeForDebugging: false,
+  },
   nodemcuv2: {
     uploadSpeed: 115200,
     uploadProtocol: 'esptool',
@@ -100,9 +117,18 @@ const BOARD_ALIASES = {
   nodemcu32s: 'nodemcu-32s',
   esp32c3: 'esp32-c3-devkitm-1',
   'esp32-s3-devkitc-1': 'esp32-s3-devkitc-1',
+  waveshare_esp32_p4: 'waveshare-esp32-p4',
+  waveshare_p4_poe_eth: 'waveshare-esp32-p4',
+  'esp32-p4-nano': 'waveshare-esp32-p4',
+  'esp32-p4-wifi6': 'waveshare-esp32-p4',
+  'esp32-p4': 'waveshare-esp32-p4',
+  'esp32-p4-evboard': 'waveshare-esp32-p4',
+  esp32p4: 'waveshare-esp32-p4',
 };
 
 const CPU_FREQ_LABELS = {
+  400000000: '400MHz (ESP32-P4)',
+  360000000: '360MHz (ESP32-P4)',
   240000000: '240MHz (WiFi/BT)',
   160000000: '160MHz (WiFi/BT)',
   80000000: '80MHz (WiFi/BT)',
@@ -116,6 +142,7 @@ const FLASH_SIZE_LABELS = {
   '4MB': '4MB (32Mb)',
   '8MB': '8MB (64Mb)',
   '16MB': '16MB (128Mb)',
+  '32MB': '32MB (256Mb)',
 };
 
 const PARTITION_LABELS = {
@@ -127,6 +154,7 @@ const PARTITION_LABELS = {
   'default_8MB.csv': '8MB with spiffs (3MB APP/1.5MB SPIFFS)',
   'default_16MB.csv': '16MB Flash (3MB APP/9.9MB FATFS)',
   'app3M_fat9M_16MB.csv': '16MB Flash (3MB APP/9.9MB FATFS)',
+  'default_32MB.csv': '32MB Flash (default_32MB.csv)',
 };
 
 const ESP8266_BOARD_IDS = new Set(['nodemcuv2']);
@@ -135,6 +163,7 @@ const ESP32_BOARD_IDS = new Set([
   'nodemcu-32s',
   'esp32-s3-devkitc-1',
   'esp32-c3-devkitm-1',
+  'waveshare-esp32-p4',
 ]);
 
 const ESP8266_FLASH_SIZE_LABELS = {
@@ -350,10 +379,12 @@ function parseProjectBoardConfig(projectDir, explicitEnv) {
   };
 
   const normalizedBoardId = normalizeBoardId(boardId || found.env);
-  const isEsp8266 = platform.toLowerCase() === 'espressif8266' || ESP8266_BOARD_IDS.has(normalizedBoardId);
+  const platformLower = platform.toLowerCase();
+  const isEsp8266 = platformLower === 'espressif8266' || platformLower.includes('espressif8266') || ESP8266_BOARD_IDS.has(normalizedBoardId);
   const isEsp32 =
     !isEsp8266 &&
-    (platform.toLowerCase() === 'espressif32' ||
+    (platformLower === 'espressif32' ||
+      platformLower.includes('espressif32') ||
       ESP32_BOARD_IDS.has(normalizedBoardId) ||
       Boolean(defaults.cpuFreq));
 
@@ -399,7 +430,15 @@ function parseProjectBoardConfig(projectDir, explicitEnv) {
     config.eventsRunOn =
       eventCoreMatch && eventCoreMatch[1] === '0' ? 'Core 0' : defaults.eventsRunOn || 'Core 1';
 
-    config.psram = /-DBOARD_HAS_PSRAM\b/.test(buildFlags) ? 'Enabled' : defaults.psram || 'Disabled';
+    const buildUnflags = String(values.build_unflags || '');
+    const memoryType = String(values['board_build.arduino.memory_type'] || '').trim().toLowerCase();
+    const psramExplicitlyDisabled =
+      /-DBOARD_HAS_PSRAM\b/.test(buildUnflags) || /-UBOARD_HAS_PSRAM\b/.test(buildFlags);
+    config.psram = psramExplicitlyDisabled
+      ? 'Disabled'
+      : /-DBOARD_HAS_PSRAM\b/.test(buildFlags)
+        ? (memoryType.endsWith('_opi') || defaults.psram === 'OPI PSRAM' ? 'OPI PSRAM' : 'Enabled')
+        : defaults.psram || 'Disabled';
 
     if (/-DZIGBEE_MODE_ED\b/.test(buildFlags)) {
       config.zigbeeMode = 'Zigbee ED (End Device)';
