@@ -75,4 +75,12 @@ test('turbo CLI parses simple port, baud, and platformio.ini defaults', (t) => {
   assert.equal(isAppLaunchTarget('src/main.cpp', dir), true);
   assert.equal(isAppLaunchTarget('platformio.ini', dir), true);
   assert.equal(isAppLaunchTarget('build', dir), false);
+  assert.equal(isAppLaunchTarget('boards', dir), false);
+
+  fs.writeFileSync(
+    path.join(dir, 'platformio.ini'),
+    '[platformio]\ndefault_envs = waveshare-esp32-p4\n\n[env:esp32dev]\nplatform = espressif32\n\n[env:waveshare-esp32-p4]\nboard = waveshare-esp32-p4\n',
+    'utf8'
+  );
+  assert.equal(readIniDefaults(dir).env, 'waveshare-esp32-p4');
 });

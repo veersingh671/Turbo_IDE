@@ -4,7 +4,7 @@ const { spawn, execFileSync } = require('child_process');
 const ToolchainService = require('./toolchainService.cjs');
 
 const SUPPORTED_PROBES = [
-  { id: 'esp-builtin', label: 'ESP USB JTAG (Built-in)', description: 'Native USB-JTAG for ESP32-S3 / ESP32-C3' },
+  { id: 'esp-builtin', label: 'ESP USB JTAG (Built-in)', description: 'Native USB-JTAG for ESP32-S3 / ESP32-C3 / ESP32-P4' },
   { id: 'esp-prog', label: 'ESP-Prog (FT2232H JTAG)', description: 'External JTAG adapter for ESP32 / WROOM / WROVER' },
   { id: 'minimodule', label: 'FTDI Minimodule', description: 'FT2232H JTAG probe for Xtensa / ARM' },
   { id: 'stlink', label: 'ST-Link V2 / V3', description: 'SWD / JTAG probe for STM32 microcontrollers' },
@@ -117,7 +117,7 @@ class DebugService {
     const isWin = process.platform === 'win32';
     const ext = isWin ? '.exe' : '';
 
-    if (lower.includes('c3') || lower.includes('c6') || lower.includes('h2') || lower.includes('riscv')) {
+    if (lower.includes('c3') || lower.includes('c6') || lower.includes('h2') || lower.includes('p4') || lower.includes('riscv')) {
       return (
         this._findExecutableInPackages('tool-riscv32-esp-elf-gdb', [`riscv32-esp-elf-gdb${ext}`]) ||
         this._findExecutableInPackages('toolchain-riscv32-esp', [`riscv32-esp-elf-gdb${ext}`])
@@ -227,11 +227,16 @@ class DebugService {
       }
     }
 
+    const lowerTarget = `${ini.platform} ${ini.board} ${env}`.toLowerCase();
+    const defaultEspProbe = /esp32[-_]?(?:p4|s3|c3|c6|h2)|waveshare[-_]?esp32[-_]?p4/.test(lowerTarget)
+      ? 'esp-builtin'
+      : 'esp-prog';
+
     return {
       environment: env,
       board: ini.board,
       platform: ini.platform,
-      debugTool: ini.debugTool || (ini.platform.includes('esp') ? 'esp-prog' : 'cmsis-dap'),
+      debugTool: ini.debugTool || (ini.platform.includes('esp') ? defaultEspProbe : 'cmsis-dap'),
       debugInitBreak: ini.debugInitBreak,
       buildType: ini.buildType,
       elfExists: Boolean(elfPath),

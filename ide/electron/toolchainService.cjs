@@ -15,12 +15,23 @@ const ENV_PLATFORM_MAP = {
   'nodemcu-32s': 'espressif32',
   esp32c3: 'espressif32',
   'esp32-c3-devkitm-1': 'espressif32',
+  'waveshare-esp32-p4': 'espressif32',
+  waveshare_esp32_p4: 'espressif32',
+  waveshare_p4_poe_eth: 'espressif32',
+  'esp32-p4': 'espressif32',
+  'esp32-p4-evboard': 'espressif32',
+  esp32p4: 'espressif32',
   uno: 'atmelavr',
   nanoatmega328: 'atmelavr',
   megaatmega2560: 'atmelavr',
   pico: 'raspberrypi',
   nanorp2040connect: 'raspberrypi',
   bluepill_f103c8: 'ststm32',
+};
+
+const PLATFORM_CACHE_ENVS = {
+  espressif32: ['esp32dev', 'nodemcu-32s'],
+  atmelavr: ['uno', 'nanoatmega328', 'megaatmega2560'],
 };
 
 const PLATFORM_TOOLCHAIN_SPECS = {
@@ -266,6 +277,17 @@ function hasPyserialInPython(pythonPath) {
   }
 }
 
+function normalizePlatformSpec(rawPlatform) {
+  const lower = String(rawPlatform || '').trim().toLowerCase();
+  if (!lower) return '';
+  if (lower.includes('espressif32') || lower.includes('pioarduino')) return 'espressif32';
+  if (lower.includes('espressif8266')) return 'espressif8266';
+  if (lower.includes('atmelavr')) return 'atmelavr';
+  if (lower.includes('raspberrypi')) return 'raspberrypi';
+  if (lower.includes('ststm32')) return 'ststm32';
+  return lower;
+}
+
 function resolveTargetPlatform({
   projectDir,
   environment,
@@ -282,10 +304,10 @@ function resolveTargetPlatform({
           const escaped = normalizedEnv.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
           const envBlock = iniText.match(new RegExp(`\\[env:${escaped}\\][\\s\\S]*?(?=\\r?\\n\\[|$)`, 'i'));
           const envPlat = envBlock?.[0]?.match(/^\s*platform\s*=\s*([^\r\n;@]+)/im)?.[1]?.trim();
-          if (envPlat) return envPlat.toLowerCase();
+          if (envPlat) return normalizePlatformSpec(envPlat);
         }
         const firstPlat = iniText.match(/^\s*platform\s*=\s*([^\r\n;@]+)/im)?.[1]?.trim();
-        if (firstPlat) return firstPlat.toLowerCase();
+        if (firstPlat) return normalizePlatformSpec(firstPlat);
       }
     } catch {}
   }
@@ -293,7 +315,7 @@ function resolveTargetPlatform({
   if (normalizedEnv && ENV_PLATFORM_MAP[normalizedEnv]) {
     return ENV_PLATFORM_MAP[normalizedEnv];
   }
-  if (normalizedEnv.includes('esp32')) return 'espressif32';
+  if (normalizedEnv.includes('esp32') || normalizedEnv.includes('p4')) return 'espressif32';
   if (normalizedEnv.includes('pico') || normalizedEnv.includes('rp2040')) return 'raspberrypi';
   if (normalizedEnv.includes('stm32') || normalizedEnv.includes('bluepill')) return 'ststm32';
   if (normalizedEnv.includes('uno') || normalizedEnv.includes('nano') || normalizedEnv.includes('mega')) {
@@ -357,16 +379,18 @@ function checkPlatformCompiler({
   }
 
   let turboCacheWarmed = false;
-  if (normalized === 'espressif32') {
+  const cacheEnvs = PLATFORM_CACHE_ENVS[normalized] || [];
+  if (cacheEnvs.length > 0) {
     try {
       if (existsSync(turboCacheDir)) {
         const cacheEntries = readdirSync(turboCacheDir);
         turboCacheWarmed = cacheEntries.some((entry) => {
-          if (!entry.startsWith('esp32dev__')) return false;
+          if (!cacheEnvs.some((envName) => entry.startsWith(`${envName}__`))) return false;
           const dir = path.join(turboCacheDir, entry);
           return (
             existsSync(path.join(dir, 'base_metadata.json')) &&
-            existsSync(path.join(dir, 'libFrameworkArduino.a'))
+            existsSync(path.join(dir, 'libFrameworkArduino.a')) &&
+            (normalized !== 'atmelavr' || existsSync(path.join(dir, 'libFrameworkArduinoVariant.a')))
           );
         });
       }
@@ -544,35 +568,66 @@ async function ensurePythonRuntime(onProgress) {
   return python;
 }
 
-async function seedBootstrapProject({ pioExe, targetPlatform, environment, onProgress }) {
-  const spec = PLATFORM_TOOLCHAIN_SPECS[targetPlatform] || PLATFORM_TOOLCHAIN_SPECS.espressif32;
-  const normalizedEnv = String(environment || '').trim().toLowerCase();
-  const useEnv =
-    normalizedEnv && ENV_PLATFORM_MAP[normalizedEnv] === targetPlatform
-      ? normalizedEnv
-      : spec.defaultEnv || 'esp32dev';
+function isTurboCacheEnvWarmed(pioHome, envName, family) {
+  const cacheRoot = path.join(pioHome, 'turbo_cache');
+  if (!fs.existsSync(cacheRoot)) return false;
+  try {
+    return fs.readdirSync(cacheRoot).some((entry) => {
+      if (!entry.startsWith(`${envName}__`)) return false;
+      const dir = path.join(cacheRoot, entry);
+      return (
+        fs.existsSync(path.join(dir, 'base_metadata.json')) &&
+        fs.existsSync(path.join(dir, 'libFrameworkArduino.a')) &&
+        (family !== 'avr' || fs.existsSync(path.join(dir, 'libFrameworkArduinoVariant.a')))
+      );
+    });
+  } catch {
+    return false;
+  }
+}
 
+function prepareBootstrapProject({ bootstrapDir, targetPlatform, useEnv }) {
+  const BoardManifests = require('./boardManifests.cjs');
+  const InoConverter = require('./inoConverter.cjs');
+
+  fs.mkdirSync(path.join(bootstrapDir, 'src'), { recursive: true });
+  fs.mkdirSync(path.join(bootstrapDir, 'include'), { recursive: true });
+  fs.mkdirSync(path.join(bootstrapDir, 'lib'), { recursive: true });
+
+  const resolvedKey = InoConverter.resolveBoardProfileKey(useEnv);
+  const profile = InoConverter.BOARD_PROFILES[resolvedKey];
+  const wroteManifest = BoardManifests.ensureProjectBoardManifest(bootstrapDir, profile?.board || useEnv);
+
+  const iniLines =
+    profile && wroteManifest
+      ? [
+          '[platformio]',
+          `default_envs = ${profile.board}`,
+          'boards_dir = boards',
+          '',
+          ...BoardManifests.buildEnvConfigLines(profile),
+          '',
+        ]
+      : [
+          `[env:${useEnv}]`,
+          `platform = ${targetPlatform}`,
+          `board = ${useEnv}`,
+          'framework = arduino',
+          '',
+        ];
+
+  fs.writeFileSync(path.join(bootstrapDir, 'platformio.ini'), iniLines.join('\n'), 'utf8');
+  fs.writeFileSync(
+    path.join(bootstrapDir, 'src', 'main.cpp'),
+    '#include <Arduino.h>\nvoid setup() {}\nvoid loop() {}\n',
+    'utf8'
+  );
+}
+
+async function seedBootstrapEnv({ pioExe, targetPlatform, useEnv, onProgress }) {
   const bootstrapDir = fs.mkdtempSync(path.join(os.tmpdir(), 'turbo-pio-seed-'));
   try {
-    fs.mkdirSync(path.join(bootstrapDir, 'src'), { recursive: true });
-    fs.mkdirSync(path.join(bootstrapDir, 'include'), { recursive: true });
-    fs.mkdirSync(path.join(bootstrapDir, 'lib'), { recursive: true });
-    fs.writeFileSync(
-      path.join(bootstrapDir, 'platformio.ini'),
-      [
-        `[env:${useEnv}]`,
-        `platform = ${targetPlatform}`,
-        `board = ${useEnv}`,
-        'framework = arduino',
-        '',
-      ].join('\n'),
-      'utf8'
-    );
-    fs.writeFileSync(
-      path.join(bootstrapDir, 'src', 'main.cpp'),
-      '#include <Arduino.h>\nvoid setup() {}\nvoid loop() {}\n',
-      'utf8'
-    );
+    prepareBootstrapProject({ bootstrapDir, targetPlatform, useEnv });
 
     onProgress?.(`[Setup] Downloading and verifying ${targetPlatform} compiler, framework & flash tools (${useEnv})...\n`);
     await spawnLogged(pioExe, ['run', '-e', useEnv], {
@@ -580,35 +635,116 @@ async function seedBootstrapProject({ pioExe, targetPlatform, environment, onPro
       onProgress,
     });
 
-    if (targetPlatform === 'espressif32') {
-      const ideDataPath = path.join(bootstrapDir, '.pio', 'build', useEnv, 'idedata.json');
-      if (!fs.existsSync(ideDataPath)) {
-        try {
-          await spawnLogged(pioExe, ['run', '-e', useEnv, '-t', 'idedata'], {
-            cwd: bootstrapDir,
-            onProgress,
-          });
-        } catch {}
-      }
+    const ideDataPath = path.join(bootstrapDir, '.pio', 'build', useEnv, 'idedata.json');
+    let ideDataStdout = '';
+    if (!fs.existsSync(ideDataPath)) {
       try {
-        const TurboEngine = require('./turboEngine.cjs');
-        const engine = new TurboEngine(bootstrapDir, useEnv);
-        engine.seedGlobalCacheFromBuild();
-        const globalMeta = path.join(engine.globalCacheDir, 'base_metadata.json');
-        if (!fs.existsSync(globalMeta) && fs.existsSync(ideDataPath)) {
-          const parsed = JSON.parse(fs.readFileSync(ideDataPath, 'utf8'));
-          if (engine._isValidCachedMetadata(parsed)) {
-            fs.mkdirSync(engine.globalCacheDir, { recursive: true });
-            fs.writeFileSync(globalMeta, JSON.stringify(parsed, null, 2), 'utf8');
-          }
-        }
-        onProgress?.('[Setup] Global TurboEngine cache pre-warmed (new projects compile in ~1-2s).\n');
-      } catch (cacheErr) {
-        onProgress?.(`[Setup] Note: Global cache seeding skipped (${cacheErr.message}).\n`);
+        const ideDataRes = await spawnLogged(pioExe, ['run', '-e', useEnv, '-t', 'idedata'], {
+          cwd: bootstrapDir,
+          onProgress,
+        });
+        ideDataStdout = ideDataRes?.output || '';
+      } catch {}
+    }
+    try {
+      const TurboEngine = require('./turboEngine.cjs');
+      if (!TurboEngine.isSupported(bootstrapDir, useEnv)) {
+        return false;
       }
+      const engine = new TurboEngine(bootstrapDir, useEnv);
+      engine.seedGlobalCacheFromBuild();
+      const globalMeta = path.join(engine.globalCacheDir, 'base_metadata.json');
+      if (!fs.existsSync(globalMeta)) {
+        let parsed = null;
+        if (fs.existsSync(ideDataPath)) {
+          parsed = JSON.parse(fs.readFileSync(ideDataPath, 'utf8'));
+        } else {
+          const match = ideDataStdout.match(/\{"build_type"[\s\S]*?\}(?=\r?\n|$)/);
+          if (match) parsed = JSON.parse(match[0]);
+        }
+        if (parsed && engine._isValidCachedMetadata(parsed)) {
+          const normalized = engine._normalizeMetadataForProject(parsed);
+          fs.mkdirSync(engine.globalCacheDir, { recursive: true });
+          fs.writeFileSync(globalMeta, JSON.stringify(normalized, null, 2), 'utf8');
+        }
+      }
+      onProgress?.(`[Setup] TurboEngine cache pre-warmed for ${useEnv} (new projects compile in ~1s).\n`);
+      return true;
+    } catch (cacheErr) {
+      onProgress?.(`[Setup] Note: Global cache seeding skipped for ${useEnv} (${cacheErr.message}).\n`);
+      return false;
     }
   } finally {
     fs.rmSync(bootstrapDir, { recursive: true, force: true });
+  }
+}
+
+async function ensureExtraPlatformTools({ pioExe, targetPlatform, pioHome, onProgress, cwd }) {
+  const ext = process.platform === 'win32' ? '.exe' : '';
+  if (targetPlatform === 'atmelavr') {
+    const avrdudeExe = path.join(pioHome, 'packages', 'tool-avrdude', `avrdude${ext}`);
+    if (!fs.existsSync(avrdudeExe)) {
+      try {
+        onProgress?.('[Setup] Installing AVR uploader (avrdude)...\n');
+        await spawnLogged(pioExe, ['pkg', 'install', '-g', '-t', 'platformio/tool-avrdude'], {
+          cwd,
+          onProgress,
+        });
+      } catch (err) {
+        onProgress?.(`[Setup] Note: avrdude setup skipped (${err.message.split(/\r?\n/)[0]}).\n`);
+      }
+    }
+  }
+  const ninjaBin = path.join(pioHome, 'packages', 'tool-ninja', `ninja${ext}`);
+  if (!fs.existsSync(ninjaBin)) {
+    try {
+      onProgress?.('[Setup] Installing Ninja parallel build tool for fastest compilation...\n');
+      await spawnLogged(pioExe, ['pkg', 'install', '-g', '-t', 'platformio/tool-ninja'], {
+        cwd,
+        onProgress,
+      });
+    } catch {
+      // TurboEngine falls back to built-in multi-core parallel compilation when Ninja is absent.
+    }
+  }
+}
+
+async function seedBootstrapProject({ pioExe, targetPlatform, environment, onProgress }) {
+  const spec = PLATFORM_TOOLCHAIN_SPECS[targetPlatform] || PLATFORM_TOOLCHAIN_SPECS.espressif32;
+  const normalizedEnv = String(environment || '').trim().toLowerCase();
+  const mappedEnv =
+    normalizedEnv === 'nodemcu32s' ? 'nodemcu-32s' : normalizedEnv;
+  const useEnv =
+    mappedEnv && ENV_PLATFORM_MAP[mappedEnv] === targetPlatform
+      ? mappedEnv
+      : spec.defaultEnv || 'esp32dev';
+  const pioHome = getPioHomeDir();
+  const family = targetPlatform === 'atmelavr' ? 'avr' : targetPlatform === 'espressif32' ? 'esp32' : 'other';
+  const prewarmEnvs =
+    targetPlatform === 'atmelavr'
+      ? ['uno', 'nanoatmega328', 'megaatmega2560']
+      : targetPlatform === 'espressif32'
+        ? ['esp32dev', 'nodemcu-32s']
+        : [];
+  const envQueue = [useEnv, ...prewarmEnvs.filter((e) => e !== useEnv)];
+
+  let anySeeded = false;
+  let firstAttempt = true;
+  for (const envName of envQueue) {
+    const warmed = envQueue.includes(envName) && isTurboCacheEnvWarmed(pioHome, envName, family);
+    if (warmed) continue;
+    try {
+      const seeded = await seedBootstrapEnv({ pioExe, targetPlatform, useEnv: envName, onProgress });
+      if (seeded) anySeeded = true;
+    } catch (err) {
+      if (firstAttempt) throw err;
+      onProgress?.(`[Setup] Note: cache pre-warm skipped for ${envName} (${err.message.split(/\r?\n/)[0]}).\n`);
+    } finally {
+      firstAttempt = false;
+    }
+  }
+  if (anySeeded) {
+    onProgress?.('[Setup] Global TurboEngine cache pre-warmed (new projects compile in ~1s).\n');
   }
 }
 
@@ -692,10 +828,18 @@ async function runInstallToolchain({ projectDir = '', environment = '', platform
   }
 
   const postPlatformCheck = checkPlatformCompiler({ targetPlatform });
+  const prewarmFamily = targetPlatform === 'atmelavr' ? 'avr' : targetPlatform === 'espressif32' ? 'esp32' : 'other';
+  const prewarmTargets = PLATFORM_CACHE_ENVS[targetPlatform] || [];
+  const allPrewarmed =
+    prewarmTargets.length === 0 ||
+    prewarmTargets.every((envName) => isTurboCacheEnvWarmed(pioHome, envName, prewarmFamily));
+  const turboCacheReady =
+    prewarmTargets.length === 0 || postPlatformCheck.turboCacheWarmed;
   const needsBootstrapSeed =
     !postPlatformCheck.compilerInstalled ||
     !postPlatformCheck.frameworkInstalled ||
-    (targetPlatform === 'espressif32' && !postPlatformCheck.turboCacheWarmed);
+    !turboCacheReady ||
+    !allPrewarmed;
 
   if (needsBootstrapSeed) {
     await seedBootstrapProject({
@@ -706,25 +850,13 @@ async function runInstallToolchain({ projectDir = '', environment = '', platform
     });
   }
 
-  if (targetPlatform === 'espressif32') {
-    const ninjaBin = path.join(
-      pioHome,
-      'packages',
-      'tool-ninja',
-      process.platform === 'win32' ? 'ninja.exe' : 'ninja'
-    );
-    if (!fs.existsSync(ninjaBin)) {
-      try {
-        onProgress?.('[Setup] Installing Ninja parallel build tool for fastest compilation...\n');
-        await spawnLogged(pioExe, ['pkg', 'install', '-g', '-t', 'platformio/tool-ninja'], {
-          cwd: projectDir && fs.existsSync(projectDir) ? projectDir : os.homedir(),
-          onProgress,
-        });
-      } catch {
-        // TurboEngine falls back to built-in multi-core parallel compilation when Ninja is absent.
-      }
-    }
-  }
+  await ensureExtraPlatformTools({
+    pioExe,
+    targetPlatform,
+    pioHome,
+    onProgress,
+    cwd: projectDir && fs.existsSync(projectDir) ? projectDir : os.homedir(),
+  });
 
   const status = getToolchainStatus({ projectDir, environment: environment || targetPlatform });
   onProgress?.(`[Setup] Toolchain setup finished (${status.ready ? 'Ready' : 'Partial'}).\n`);
@@ -754,6 +886,7 @@ module.exports = {
   hasPyserialInPenv,
   hasPyserialInPython,
   installToolchain,
+  prepareBootstrapProject,
   readWindowsRegistryPath,
   resolveBundledPythonExecutable,
   resolvePioExecutable,

@@ -13,6 +13,7 @@ import {
   Loader2,
   Radio,
   Terminal,
+  Trash2,
 } from 'lucide-react';
 import { DropdownMenu, MenuItemConfig } from '../menus/DropdownMenu';
 import { TurboIdeLogo } from '../common/BrandLogo';
@@ -24,6 +25,7 @@ import { useGitStore } from '../../stores/gitStore';
 import { useDeviceStore } from '../../stores/deviceStore';
 import { useDebugStore } from '../../stores/debugStore';
 import { useToolchainStore } from '../../stores/toolchainStore';
+import { useSettingsStore } from '../../stores/settingsStore';
 import { notificationService } from '../../services/notificationService';
 import { platformioService } from '../../services/platformioService';
 import {
@@ -41,6 +43,8 @@ import {
   PROGRAMMER_OPTIONS,
   PSRAM_OPTIONS,
   STANDARD_ARDUINO_LIBRARIES,
+  getBoardToolDefaults,
+  isEsp32BoardConfig,
   UPLOAD_SPEED_OPTIONS,
   ZIGBEE_MODE_OPTIONS,
   Esp32ToolsOption,
@@ -167,6 +171,14 @@ export const TitleBar: React.FC = () => {
       addOutputLog: s.addOutputLog,
     }))
   );
+  const { autoSave, autoSaveDelayMs, setAutoSave, setAutoSaveDelayMs } = useSettingsStore(
+    useShallow((s) => ({
+      autoSave: s.autoSave,
+      autoSaveDelayMs: s.autoSaveDelayMs,
+      setAutoSave: s.setAutoSave,
+      setAutoSaveDelayMs: s.setAutoSaveDelayMs,
+    }))
+  );
 
   const fileMenuItems: MenuItemConfig[] = [
     {
@@ -226,7 +238,11 @@ export const TitleBar: React.FC = () => {
     { isSeparator: true },
     {
       label: 'Import & Convert Arduino Sketch (.ino)...',
-      action: () => setInoConverterModalOpen(true),
+      action: () =>
+        setInoConverterModalOpen(
+          true,
+          activeFilePath && /\.ino$/i.test(activeFilePath) ? activeFilePath : undefined
+        ),
     },
     {
       label: 'Restore Original Multi-File Firmware',
@@ -507,10 +523,16 @@ export const TitleBar: React.FC = () => {
       action: () => void startUpload({ useProgrammer: true }),
     },
     {
-      label: 'Clean Build Cache',
+      label: 'Clear Project Cache Memory',
       action: async () => {
-        await cleanBuild();
-        notificationService.info('Build cache cleaned');
+        const res = await cleanBuild();
+        if (res.success) {
+          notificationService.success(
+            `Cleared project cache memory (${(res.freedBytes || 0) > 0 ? `${res.formattedSize} freed` : 'already clean'})`
+          );
+        } else {
+          notificationService.error(res.error || 'Failed to clear project cache memory');
+        }
       },
     },
     { isSeparator: true },
@@ -589,6 +611,49 @@ export const TitleBar: React.FC = () => {
 
   const toolsMenuItems: MenuItemConfig[] = [
     { label: 'Auto Format', shortcut: 'Ctrl+T', action: handleAutoFormat },
+    {
+      label: 'Auto Save Mode',
+      checked: autoSave,
+      hint: autoSave ? `Active (${autoSaveDelayMs} ms)` : 'Inactive',
+      children: [
+        {
+          label: 'Activate (On — Default)',
+          checked: autoSave,
+          action: () => {
+            setAutoSave(true);
+            notificationService.success(`Auto Save Mode activated (${autoSaveDelayMs} ms delay)`);
+          },
+        },
+        {
+          label: 'Deactivate (Off)',
+          checked: !autoSave,
+          action: () => {
+            setAutoSave(false);
+            notificationService.info('Auto Save Mode deactivated (manual save with Ctrl+S)');
+          },
+        },
+        { isSeparator: true },
+        ...[
+          { label: 'Delay: 500 ms (Immediate)', value: 500 },
+          { label: 'Delay: 1200 ms (Default)', value: 1200 },
+          { label: 'Delay: 2500 ms (Balanced)', value: 2500 },
+          { label: 'Delay: 5000 ms (Low disk writes)', value: 5000 },
+        ].map((preset) => ({
+          label: preset.label,
+          checked: autoSaveDelayMs === preset.value,
+          disabled: !autoSave,
+          action: () => {
+            setAutoSaveDelayMs(preset.value);
+            notificationService.info(`Auto Save delay set to ${preset.value} ms`);
+          },
+        })),
+        { isSeparator: true },
+        {
+          label: 'Configure in Settings...',
+          action: () => setSettingsModalOpen(true),
+        },
+      ],
+    },
     { label: 'Archive Sketch...', action: () => void handleArchiveSketch() },
     {
       label: 'Manage Libraries...',
@@ -627,11 +692,13 @@ export const TitleBar: React.FC = () => {
           label: b.name,
           checked: boardConfig.board === b.name,
           action: () => {
+            const boardDefaults = getBoardToolDefaults(b.env);
             setBoardConfig({
               board: b.name,
               platform: b.platform,
               framework: b.framework,
               environment: b.env,
+              ...boardDefaults,
             });
             notificationService.success(`Switched target board to ${b.name}`);
           },
@@ -690,24 +757,28 @@ export const TitleBar: React.FC = () => {
     },
     { label: 'Environment & Driver Setup...', action: () => setSetupModalOpen(true) },
     { label: 'Get Board Info', action: () => void handleGetBoardInfo() },
-    { isSeparator: true },
-    makeToolOptionSubmenu('CPU Frequency', 'cpuFreq', CPU_FREQ_OPTIONS, DEFAULT_ESP32_TOOL_OPTIONS.cpuFreq),
-    makeToolOptionSubmenu('Core Debug Level', 'coreDebugLevel', CORE_DEBUG_LEVEL_OPTIONS, DEFAULT_ESP32_TOOL_OPTIONS.coreDebugLevel),
-    makeToolOptionSubmenu('Events Run On', 'eventsRunOn', CORE_AFFINITY_OPTIONS, DEFAULT_ESP32_TOOL_OPTIONS.eventsRunOn),
-    makeToolOptionSubmenu('Arduino Runs On', 'arduinoRunsOn', CORE_AFFINITY_OPTIONS, DEFAULT_ESP32_TOOL_OPTIONS.arduinoRunsOn),
-    makeToolOptionSubmenu('Flash Frequency', 'flashFreq', FLASH_FREQ_OPTIONS, DEFAULT_ESP32_TOOL_OPTIONS.flashFreq),
-    makeToolOptionSubmenu('Flash Mode', 'flashMode', FLASH_MODE_OPTIONS, DEFAULT_ESP32_TOOL_OPTIONS.flashMode),
-    makeToolOptionSubmenu('Flash Size', 'flashSize', FLASH_SIZE_OPTIONS, DEFAULT_ESP32_TOOL_OPTIONS.flashSize),
-    makeToolOptionSubmenu(
-      'Erase All Flash Before Sketch Upload',
-      'eraseAllFlash',
-      ERASE_FLASH_OPTIONS,
-      DEFAULT_ESP32_TOOL_OPTIONS.eraseAllFlash
-    ),
-    makeToolOptionSubmenu('Partition Scheme', 'partitionScheme', PARTITION_SCHEME_OPTIONS, DEFAULT_ESP32_TOOL_OPTIONS.partitionScheme),
-    makeToolOptionSubmenu('PSRAM', 'psram', PSRAM_OPTIONS, DEFAULT_ESP32_TOOL_OPTIONS.psram),
-    makeToolOptionSubmenu('JTAG Adapter', 'jtagAdapter', JTAG_ADAPTER_OPTIONS, DEFAULT_ESP32_TOOL_OPTIONS.jtagAdapter),
-    makeToolOptionSubmenu('Zigbee Mode', 'zigbeeMode', ZIGBEE_MODE_OPTIONS, DEFAULT_ESP32_TOOL_OPTIONS.zigbeeMode),
+    ...(isEsp32BoardConfig(boardConfig)
+      ? [
+          { isSeparator: true } as MenuItemConfig,
+          makeToolOptionSubmenu('CPU Frequency', 'cpuFreq', CPU_FREQ_OPTIONS, DEFAULT_ESP32_TOOL_OPTIONS.cpuFreq),
+          makeToolOptionSubmenu('Core Debug Level', 'coreDebugLevel', CORE_DEBUG_LEVEL_OPTIONS, DEFAULT_ESP32_TOOL_OPTIONS.coreDebugLevel),
+          makeToolOptionSubmenu('Events Run On', 'eventsRunOn', CORE_AFFINITY_OPTIONS, DEFAULT_ESP32_TOOL_OPTIONS.eventsRunOn),
+          makeToolOptionSubmenu('Arduino Runs On', 'arduinoRunsOn', CORE_AFFINITY_OPTIONS, DEFAULT_ESP32_TOOL_OPTIONS.arduinoRunsOn),
+          makeToolOptionSubmenu('Flash Frequency', 'flashFreq', FLASH_FREQ_OPTIONS, DEFAULT_ESP32_TOOL_OPTIONS.flashFreq),
+          makeToolOptionSubmenu('Flash Mode', 'flashMode', FLASH_MODE_OPTIONS, DEFAULT_ESP32_TOOL_OPTIONS.flashMode),
+          makeToolOptionSubmenu('Flash Size', 'flashSize', FLASH_SIZE_OPTIONS, DEFAULT_ESP32_TOOL_OPTIONS.flashSize),
+          makeToolOptionSubmenu(
+            'Erase All Flash Before Sketch Upload',
+            'eraseAllFlash',
+            ERASE_FLASH_OPTIONS,
+            DEFAULT_ESP32_TOOL_OPTIONS.eraseAllFlash
+          ),
+          makeToolOptionSubmenu('Partition Scheme', 'partitionScheme', PARTITION_SCHEME_OPTIONS, DEFAULT_ESP32_TOOL_OPTIONS.partitionScheme),
+          makeToolOptionSubmenu('PSRAM', 'psram', PSRAM_OPTIONS, DEFAULT_ESP32_TOOL_OPTIONS.psram),
+          makeToolOptionSubmenu('JTAG Adapter', 'jtagAdapter', JTAG_ADAPTER_OPTIONS, DEFAULT_ESP32_TOOL_OPTIONS.jtagAdapter),
+          makeToolOptionSubmenu('Zigbee Mode', 'zigbeeMode', ZIGBEE_MODE_OPTIONS, DEFAULT_ESP32_TOOL_OPTIONS.zigbeeMode),
+        ]
+      : []),
     { isSeparator: true },
     {
       label: 'Upload Speed',
@@ -845,6 +916,27 @@ export const TitleBar: React.FC = () => {
           >
             <Bug size={13.5} style={{ color: isDebugRunning ? 'var(--warning)' : 'var(--warning)' }} />
             <span>Debug</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={async () => {
+              const res = await cleanBuild();
+              if (res.success) {
+                notificationService.success(
+                  `Cleared project cache (${(res.freedBytes || 0) > 0 ? `${res.formattedSize} freed` : 'already clean'})`
+                );
+              } else {
+                notificationService.error(res.error || 'Open a project first to clear cache memory');
+              }
+            }}
+            disabled={isBuilding || isUploading || !projectPath}
+            title="Clear Project Cache Memory (.pio build, ninja & metadata cache)"
+            aria-label="Clear Cache"
+            className="titlebar-secondary-btn"
+          >
+            <Trash2 size={13.5} style={{ color: 'var(--text-secondary)' }} />
+            <span>Clear Cache</span>
           </button>
         </div>
 

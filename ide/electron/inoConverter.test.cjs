@@ -296,3 +296,309 @@ test('converts a library example using its owning local library without scanning
   assert.equal(fs.existsSync(path.join(copiedLib, 'Basic_project')), false);
   assert.equal(fs.existsSync(path.join(result.projectDir, 'lib', 'UnrelatedLib')), false);
 });
+
+test('prefers managed library over registry spec and collects unknown + #ifdef headers while ignoring builtin ESP32/C++ headers', (t) => {
+  const root = createTempDir();
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+
+  const managedRoot = path.join(root, 'managed');
+  const localJsonLib = path.join(managedRoot, 'ArduinoJson');
+  fs.mkdirSync(path.join(localJsonLib, 'src'), { recursive: true });
+  fs.writeFileSync(path.join(localJsonLib, 'library.properties'), 'name=ArduinoJson\nversion=7.0.0\n', 'utf8');
+  fs.writeFileSync(path.join(localJsonLib, 'src', 'ArduinoJson.h'), '#pragma once\n', 'utf8');
+
+  const sketchDir = path.join(root, 'Sketch');
+  fs.mkdirSync(sketchDir, { recursive: true });
+  const sketchFile = path.join(sketchDir, 'Demo.ino');
+  fs.writeFileSync(
+    sketchFile,
+    [
+      '#include <ArduinoJson.h>',
+      '#include <esp_sleep.h>',
+      '#include <vector>',
+      '#ifdef ESP32',
+      '  #include <MyThirdPartySensor.h>',
+      '#endif',
+      'void setup() {}',
+      'void loop() {}',
+    ].join('\n'),
+    'utf8'
+  );
+
+  const analysis = InoConverter.analyzeSketch(sketchFile, null, { managedLibDir: managedRoot });
+  const jsonEntry = analysis.detectedLibraries.find((l) => l.header === 'ArduinoJson.h');
+  const unknownEntry = analysis.detectedLibraries.find((l) => l.header === 'MyThirdPartySensor.h');
+  const sleepEntry = analysis.detectedLibraries.find((l) => l.header === 'esp_sleep.h');
+  assert.equal(jsonEntry?.category, 'managed_library');
+  assert.equal(sleepEntry?.category, 'builtin');
+  assert.equal(unknownEntry?.category, 'unknown');
+  assert.equal(unknownEntry?.selected, true);
+
+  const conv = InoConverter.convert({
+    inoPath: sketchFile,
+    asNewProject: true,
+    targetEnv: 'esp32dev',
+    managedLibDir: managedRoot,
+  });
+  assert.deepEqual(conv.librariesCopiedToLib, ['ArduinoJson']);
+  assert.deepEqual(conv.librariesAddedToIni, []);
+  assert.deepEqual(conv.unknownHeaders, ['MyThirdPartySensor.h']);
+});
+
+test('ignores commented-out #includes, treats time.h as builtin, and strips default args in Allman prototypes', (t) => {
+  const root = createTempDir();
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+
+  const sketchDir = path.join(root, 'CommentSketch');
+  fs.mkdirSync(sketchDir, { recursive: true });
+  const sketchFile = path.join(sketchDir, 'CommentSketch.ino');
+  fs.writeFileSync(
+    sketchFile,
+    [
+      '/*',
+      '  #include <GhostLibInBlockComment.h>',
+      '*/',
+      '// #include <GhostLibInLineComment.h>',
+      '#include <time.h>',
+      'void printBanner(String msg, int count = 2)',
+      '{',
+      '  (void)msg; (void)count;',
+      '}',
+      'void setup() { printBanner("ok"); }',
+      'void loop() {}',
+    ].join('\n'),
+    'utf8'
+  );
+
+  const analysis = InoConverter.analyzeSketch(sketchFile);
+  assert.equal(
+    analysis.detectedLibraries.some((d) => /GhostLib/i.test(d.header)),
+    false
+  );
+  assert.equal(analysis.detectedLibraries.find((d) => d.header === 'time.h')?.category, 'builtin');
+
+  const conv = InoConverter.convert({ inoPath: sketchFile, asNewProject: true, targetEnv: 'esp32dev' });
+  assert.deepEqual(conv.unknownHeaders, []);
+  assert.deepEqual(conv.librariesAddedToIni, []);
+  assert.ok(conv.prototypesList.includes('void printBanner(String msg, int count);'));
+});
+
+test('analyzeSketch and convert detect libraries included inside accompanying .h and .cpp files and support ESP8266', (t) => {
+  const root = createTempDir();
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+
+  const managedRoot = path.join(root, 'managed');
+  const dhtDir = path.join(managedRoot, 'DHT_sensor_library');
+  fs.mkdirSync(path.join(dhtDir, 'src'), { recursive: true });
+  fs.writeFileSync(
+    path.join(dhtDir, 'library.properties'),
+    'name=DHT sensor library\nversion=1.4.6\nincludes=DHT.h\n',
+    'utf8'
+  );
+  fs.writeFileSync(path.join(dhtDir, 'src', 'DHT.h'), '#pragma once\n', 'utf8');
+
+  const sketchDir = path.join(root, 'MultiFileSketch');
+  fs.mkdirSync(sketchDir, { recursive: true });
+  const inoFile = path.join(sketchDir, 'MultiFileSketch.ino');
+  fs.writeFileSync(
+    inoFile,
+    '#include "sensors.h"\nvoid setup() { initSensors(); }\nvoid loop() {}\n',
+    'utf8'
+  );
+  fs.writeFileSync(
+    path.join(sketchDir, 'sensors.h'),
+    '#pragma once\n#include <ESP8266WiFi.h>\nvoid initSensors();\n',
+    'utf8'
+  );
+  fs.writeFileSync(
+    path.join(sketchDir, 'sensors.cpp'),
+    '#include "sensors.h"\n#include <DHT.h>\n#include <ArduinoJson.h>\nvoid initSensors() {}\n',
+    'utf8'
+  );
+
+  const analysis = InoConverter.analyzeSketch(inoFile, null, { managedLibDir: managedRoot });
+  const dhtEntry = analysis.detectedLibraries.find((l) => l.header === 'DHT.h');
+  const jsonEntry = analysis.detectedLibraries.find((l) => l.header === 'ArduinoJson.h');
+  const wifiEntry = analysis.detectedLibraries.find((l) => l.header === 'ESP8266WiFi.h');
+  assert.equal(dhtEntry?.category, 'managed_library');
+  assert.equal(jsonEntry?.category, 'registry');
+  assert.equal(wifiEntry?.category, 'builtin');
+
+  const destDir = path.join(root, 'MultiFileSketch_out');
+  fs.mkdirSync(destDir, { recursive: true });
+  const conv = InoConverter.convert({
+    inoPath: inoFile,
+    asNewProject: true,
+    destinationDir: destDir,
+    projectName: 'MultiFileSketch_out',
+    targetEnv: 'nodemcuv2',
+    managedLibDir: managedRoot,
+  });
+  assert.equal(conv.projectDir, destDir);
+  assert.equal(conv.boardProfile.board, 'nodemcuv2');
+  assert.deepEqual(conv.librariesCopiedToLib, ['DHT sensor library']);
+  assert.deepEqual(conv.librariesAddedToIni, ['bblanchon/ArduinoJson @ ^6.21.4']);
+});
+
+test('detects Waveshare ESP32-P4 sketches, writes real environment setup & board manifest, and resolves P4 libraries', (t) => {
+  const root = createTempDir();
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+
+  const sketchDir = path.join(root, 'WaveshareP4Display');
+  const destDir = path.join(root, 'WaveshareP4Display_project');
+  fs.mkdirSync(sketchDir, { recursive: true });
+  fs.mkdirSync(destDir, { recursive: true });
+
+  const inoFile = path.join(sketchDir, 'WaveshareP4Display.ino');
+  fs.writeFileSync(
+    inoFile,
+    [
+      '// Waveshare ESP32-P4 MIPI-DSI Touch LCD Demo',
+      '#include <Arduino.h>',
+      '#include <Arduino_GFX_Library.h>',
+      '#include <lvgl.h>',
+      '#include <esp_display_panel.hpp>',
+      '#include <ESP_Video.h>',
+      '#include <Ethernet.h>',
+      'void setup() {}',
+      'void loop() {}',
+      '',
+    ].join('\n'),
+    'utf8'
+  );
+
+  const analysis = InoConverter.analyzeSketch(inoFile, null, { managedLibDir: path.join(root, 'managed') });
+  assert.equal(analysis.detectedBoard, 'waveshare-esp32-p4');
+  assert.equal(analysis.detectedLibraries.find((l) => l.header === 'ESP_Video.h')?.category, 'builtin');
+  assert.equal(analysis.detectedLibraries.find((l) => l.header === 'Ethernet.h')?.category, 'builtin');
+  assert.equal(analysis.detectedLibraries.find((l) => l.header === 'Arduino_GFX_Library.h')?.category, 'registry');
+  assert.equal(analysis.detectedLibraries.find((l) => l.header === 'lvgl.h')?.category, 'registry');
+  assert.equal(analysis.detectedLibraries.find((l) => l.header === 'esp_display_panel.hpp')?.category, 'registry');
+
+  const conv = InoConverter.convert({
+    inoPath: inoFile,
+    asNewProject: true,
+    destinationDir: destDir,
+    projectName: 'WaveshareP4Display_project',
+    managedLibDir: path.join(root, 'managed'),
+  });
+
+  assert.equal(conv.boardProfile.board, 'waveshare-esp32-p4');
+  const manifestPath = path.join(destDir, 'boards', 'waveshare-esp32-p4.json');
+  assert.equal(fs.existsSync(manifestPath), true);
+  const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+  assert.equal(manifest.build.mcu, 'esp32p4');
+  assert.equal(manifest.build.variant, 'waveshare_p4_poe_eth');
+
+  const ini = fs.readFileSync(path.join(destDir, 'platformio.ini'), 'utf8');
+  assert.match(ini, /boards_dir = boards/);
+  assert.match(ini, /\[env:waveshare-esp32-p4\]/);
+  assert.match(ini, /pioarduino\/platform-espressif32/);
+  assert.match(ini, /board_build\.mcu = esp32p4/);
+  assert.match(ini, /board_build\.variant = waveshare_p4_poe_eth/);
+  assert.match(ini, /moononournation\/GFX Library for Arduino/);
+  assert.match(ini, /lvgl\/lvgl/);
+  assert.match(ini, /lzw655\/ESP32_Display_Panel/);
+
+  // Waveshare ESP32-S3 sketch must not be misclassified as ESP32-P4
+  assert.equal(InoConverter.detectBoardFromCode('// Waveshare ESP32-S3 Touch LCD 1.28'), 'esp32-s3-devkitc-1');
+});
+
+test('accepts uppercase .INO files and selects a directory-matching sketch case-insensitively', (t) => {
+  const root = createTempDir();
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const sketchDir = path.join(root, 'UpperSketch');
+  fs.mkdirSync(sketchDir, { recursive: true });
+  fs.writeFileSync(path.join(sketchDir, 'UpperSketch.INO'), 'void setup() {}\nvoid loop() {}\n', 'utf8');
+  fs.writeFileSync(path.join(sketchDir, 'Tab.INO'), 'void tab() {}\n', 'utf8');
+
+  const analysis = InoConverter.analyzeSketch(sketchDir);
+  assert.equal(path.basename(analysis.mainInoFile), 'UpperSketch.INO');
+  assert.deepEqual(analysis.siblingInos.map((file) => file.name), ['Tab.INO']);
+
+  const result = InoConverter.convert({ inoPath: sketchDir, asNewProject: true });
+  assert.equal(result.projectName, 'UpperSketch');
+  assert.equal(result.siblingInosCount, 1);
+});
+
+test('recognizes nested local headers and preserves src/include subdirectories', (t) => {
+  const root = createTempDir();
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const sketchDir = path.join(root, 'NestedSketch');
+  fs.mkdirSync(path.join(sketchDir, 'include', 'display'), { recursive: true });
+  fs.mkdirSync(path.join(sketchDir, 'src', 'drivers'), { recursive: true });
+  const inoFile = path.join(sketchDir, 'NestedSketch.ino');
+  fs.writeFileSync(inoFile, '#include "display/Display.h"\nvoid setup() {}\nvoid loop() {}\n', 'utf8');
+  fs.writeFileSync(path.join(sketchDir, 'include', 'display', 'Display.h'), '#pragma once\n', 'utf8');
+  fs.writeFileSync(path.join(sketchDir, 'src', 'drivers', 'Display.cpp'), '#include "display/Display.h"\n', 'utf8');
+
+  const analysis = InoConverter.analyzeSketch(inoFile);
+  const localHeader = analysis.detectedLibraries.find((lib) => lib.header === 'display/Display.h');
+  assert.equal(localHeader?.category, 'local_header');
+  assert.deepEqual(
+    analysis.accompanyingFiles.map((file) => file.relName).sort(),
+    ['include/display/Display.h', 'src/drivers/Display.cpp']
+  );
+
+  const result = InoConverter.convert({ inoPath: inoFile, asNewProject: true });
+  assert.equal(result.accompanyingFilesImported.length, 2);
+  assert.equal(fs.existsSync(path.join(result.projectDir, 'include', 'display', 'Display.h')), true);
+  assert.equal(fs.existsSync(path.join(result.projectDir, 'src', 'drivers', 'Display.cpp')), true);
+  assert.equal(result.unknownHeaders.includes('display/Display.h'), false);
+});
+
+test('honors overwrite=false for an existing non-empty new-project destination', (t) => {
+  const root = createTempDir();
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const sketchDir = path.join(root, 'Sketch');
+  const destinationDir = path.join(root, 'dest');
+  fs.mkdirSync(sketchDir, { recursive: true });
+  fs.mkdirSync(destinationDir, { recursive: true });
+  fs.writeFileSync(path.join(sketchDir, 'Sketch.ino'), 'void setup() {}\nvoid loop() {}\n', 'utf8');
+
+  const first = InoConverter.convert({
+    inoPath: path.join(sketchDir, 'Sketch.ino'),
+    asNewProject: true,
+    destinationDir,
+    projectName: 'ExistingProject',
+  });
+  assert.throws(
+    () => InoConverter.convert({
+      inoPath: path.join(sketchDir, 'Sketch.ino'),
+      asNewProject: true,
+      destinationDir,
+      projectName: 'ExistingProject',
+    }),
+    /already exists and is not empty/
+  );
+  const reused = InoConverter.convert({
+    inoPath: path.join(sketchDir, 'Sketch.ino'),
+    asNewProject: true,
+    destinationDir,
+    projectName: 'ExistingProject',
+    overwrite: true,
+  });
+  assert.equal(reused.projectDir, first.projectDir);
+});
+
+test('keeps a malicious project name inside destinationDir', (t) => {
+  const root = createTempDir();
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const sketchDir = path.join(root, 'Sketch');
+  const destinationDir = path.join(root, 'dest');
+  fs.mkdirSync(sketchDir, { recursive: true });
+  fs.mkdirSync(destinationDir, { recursive: true });
+  fs.writeFileSync(path.join(sketchDir, 'Sketch.ino'), 'void setup() {}\nvoid loop() {}\n', 'utf8');
+
+  const result = InoConverter.convert({
+    inoPath: path.join(sketchDir, 'Sketch.ino'),
+    asNewProject: true,
+    destinationDir,
+    projectName: '..\\outside/project',
+  });
+  const relative = path.relative(destinationDir, result.projectDir);
+  assert.equal(relative.includes(path.sep), false);
+  assert.notEqual(path.basename(result.projectDir), '..');
+  assert.equal(path.dirname(result.projectDir), destinationDir);
+});
+

@@ -23,6 +23,7 @@ const GitHubConnectDialog = lazy(() => import('../dialogs/GitHubConnectDialog').
 const InoConverterDialog = lazy(() => import('../dialogs/InoConverterDialog').then((m) => ({ default: m.InoConverterDialog })));
 const ConfigureUploadDialog = lazy(() => import('../dialogs/ConfigureUploadDialog').then((m) => ({ default: m.ConfigureUploadDialog })));
 const EnvironmentSetupDialog = lazy(() => import('../dialogs/EnvironmentSetupDialog').then((m) => ({ default: m.EnvironmentSetupDialog })));
+const CloseConfirmDialog = lazy(() => import('../dialogs/CloseConfirmDialog').then((m) => ({ default: m.CloseConfirmDialog })));
 
 export const Workbench: React.FC = () => {
   const sidebarVisible = useAppStore((s) => s.sidebarVisible);
@@ -37,6 +38,7 @@ export const Workbench: React.FC = () => {
   const inoConverterModalOpen = useAppStore((s) => s.inoConverterModalOpen);
   const configureUploadModalOpen = useAppStore((s) => s.configureUploadModalOpen);
   const setupModalOpen = useAppStore((s) => s.setupModalOpen);
+  const closeConfirmModalOpen = useAppStore((s) => s.closeConfirmModalOpen);
   const showEditor = !(bottomPanelVisible && bottomPanelMaximized);
   const sidebarPanelRef = useRef<ImperativePanelHandle | null>(null);
   const [sidebarSize, setSidebarSize] = useState<number>(22);
@@ -182,6 +184,7 @@ export const Workbench: React.FC = () => {
         {inoConverterModalOpen && <InoConverterDialog />}
         {configureUploadModalOpen && <ConfigureUploadDialog />}
         {setupModalOpen && <EnvironmentSetupDialog />}
+        {closeConfirmModalOpen && <CloseConfirmDialog />}
       </Suspense>
     </div>
   );

@@ -59,9 +59,23 @@ function downloadFile(url, destPath, redirects = 6) {
   });
 }
 
+async function ensurePyserial() {
+  try {
+    execFileSync(PYTHON_EXE, ['-c', 'import serial'], { stdio: 'ignore', windowsHide: true });
+    return;
+  } catch {
+    console.log('[runtime] Installing pyserial into bundled portable Python...');
+    execFileSync(PYTHON_EXE, ['-m', 'pip', 'install', '--no-warn-script-location', 'pyserial'], {
+      stdio: 'inherit',
+      windowsHide: true,
+    });
+  }
+}
+
 async function main() {
   if (fs.existsSync(PYTHON_EXE)) {
-    console.log(`[runtime] Portable Python already cached at ${PYTHON_EXE}`);
+    await ensurePyserial();
+    console.log(`[runtime] Portable Python + pyserial ready at ${PYTHON_EXE}`);
     return;
   }
 
@@ -107,7 +121,8 @@ async function main() {
       encoding: 'utf8',
       windowsHide: true,
     }).trim();
-    console.log(`[runtime] Bundled portable Python ${ver} ready (venv + ssl verified).`);
+    await ensurePyserial();
+    console.log(`[runtime] Bundled portable Python ${ver} ready (venv + ssl + pyserial verified).`);
   } finally {
     fs.rmSync(tmpTar, { force: true });
   }

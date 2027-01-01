@@ -115,8 +115,22 @@ export const BuildMonitor: React.FC = () => {
         </div>
 
         <div style={{ display: 'flex', gap: '6px', flexShrink: 0 }}>
-          <Button size="sm" variant="secondary" onClick={cleanBuild}>
-            Clean
+          <Button
+            size="sm"
+            variant="secondary"
+            title="Clear cache memory of the opened project"
+            onClick={async () => {
+              const res = await cleanBuild();
+              if (res.success) {
+                notificationService.success(
+                  `Cleared project cache memory (${(res.freedBytes || 0) > 0 ? `${res.formattedSize} freed` : 'already clean'})`
+                );
+              } else {
+                notificationService.error(res.error || 'Failed to clear cache memory');
+              }
+            }}
+          >
+            Clear Cache
           </Button>
           <Button
             size="sm"

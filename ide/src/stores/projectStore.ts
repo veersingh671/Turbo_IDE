@@ -7,7 +7,7 @@ import { useSettingsStore } from './settingsStore';
 import { useAppStore } from './appStore';
 import { usePanelStore } from './panelStore';
 import { useToolchainStore } from './toolchainStore';
-import { DEFAULT_ESP32_TOOL_OPTIONS } from '../constants/esp32Tools';
+import { BOARD_DEFINITIONS, DEFAULT_ESP32_TOOL_OPTIONS, getBoardToolDefaults, normalizeBoardId } from '../constants/esp32Tools';
 import { explainBuildFailure, parseBuildProblems } from '../utils/buildFailureExplainer';
 
 interface ProjectStore {
@@ -22,6 +22,7 @@ interface ProjectStore {
   onlineWarnings: string[];
   fileTree: FileTreeItemData[];
   setProjectPath: (path: string, name?: string) => void;
+  hydrateBoardConfigFromProject: (projectPath?: string) => Promise<void>;
   syncWorkspaceFromBackend: () => Promise<void>;
   closeWorkspace: () => Promise<void>;
   loadDirectoryChildren: (dirPath: string) => Promise<void>;
@@ -32,7 +33,13 @@ interface ProjectStore {
   clearBoardSelection: () => void;
   startBuild: () => Promise<void>;
   startUpload: (options?: { useProgrammer?: boolean }) => Promise<void>;
-  cleanBuild: () => Promise<void>;
+  cleanBuild: (options?: { includeSharedCache?: boolean }) => Promise<{
+    success: boolean;
+    freedBytes?: number;
+    formattedSize?: string;
+    clearedPaths?: string[];
+    error?: string;
+  }>;
   openProjectFolder: () => Promise<any>;
   createNewProject: (params: { name: string; board: string; framework: string; template?: string; location?: string }) => Promise<any>;
   convertInoSketch: (options?: {
@@ -283,12 +290,81 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
     const projectName = name || projectPath.split(/[/\\]/).pop() || 'Project';
     set({ projectPath, projectName });
     const ide = (window as any).ideBackend;
-    if (ide?.setProjectPath && projectPath) {
-      void ide.setProjectPath(projectPath).catch?.(() => {});
+    const syncAfterBackend = async () => {
+      if (ide?.setProjectPath && projectPath) {
+        try {
+          await ide.setProjectPath(projectPath);
+        } catch {}
+      }
+      await Promise.all([
+        get().loadFileTree(),
+        get().loadLibraries(),
+        get().hydrateBoardConfigFromProject(projectPath),
+        useEditorStore.getState().hydrateWorkspaceFiles(),
+      ]);
+    };
+    void syncAfterBackend();
+  },
+
+  hydrateBoardConfigFromProject: async (explicitPath?: string) => {
+    const ide = (window as any).ideBackend;
+    if (!ide?.getBoardConfig) return;
+    const targetPath = explicitPath || get().projectPath;
+    try {
+      const res = await ide.getBoardConfig({
+        path: targetPath || undefined,
+        env: get().boardConfig.environment || undefined,
+      });
+      if (!res?.success) return;
+      const boardId = String(res.boardId || res.board || '').trim();
+      const env = String(res.environment || boardId || '').trim();
+      const normalizedEnv = normalizeBoardId(env);
+      const normalizedBoardId = normalizeBoardId(boardId);
+      const definition = BOARD_DEFINITIONS.find(
+        (b) =>
+          b.env === env ||
+          b.env === boardId ||
+          b.env === normalizedEnv ||
+          b.env === normalizedBoardId ||
+          b.name === boardId ||
+          b.name === res.board
+      );
+      const defaults = getBoardToolDefaults(env || boardId);
+      const frameworkLabel =
+        definition?.framework ||
+        (String(res.framework || '').toLowerCase() === 'arduino'
+          ? 'Arduino'
+          : res.framework || '');
+      const nextConfig: BoardConfig = {
+        ...DEFAULT_ESP32_TOOL_OPTIONS,
+        ...defaults,
+        board: definition?.name || boardId || res.board || '',
+        platform: definition?.platform || res.platform || '',
+        framework: frameworkLabel,
+        environment: definition?.env || env,
+        uploadProtocol: res.uploadProtocol || defaults.uploadProtocol || 'esptool',
+        uploadSpeed: Number(res.uploadSpeed) || defaults.uploadSpeed || 921600,
+        port: get().boardConfig.port,
+        ...(res.cpuFreq ? { cpuFreq: res.cpuFreq } : {}),
+        ...(res.coreDebugLevel ? { coreDebugLevel: res.coreDebugLevel } : {}),
+        ...(res.eventsRunOn ? { eventsRunOn: res.eventsRunOn } : {}),
+        ...(res.arduinoRunsOn ? { arduinoRunsOn: res.arduinoRunsOn } : {}),
+        ...(res.flashFreq ? { flashFreq: res.flashFreq } : {}),
+        ...(res.flashMode ? { flashMode: res.flashMode } : {}),
+        ...(res.flashSize ? { flashSize: res.flashSize } : {}),
+        ...(res.eraseAllFlash ? { eraseAllFlash: res.eraseAllFlash } : {}),
+        ...(res.partitionScheme ? { partitionScheme: res.partitionScheme } : {}),
+        ...(res.psram ? { psram: res.psram } : {}),
+        ...(res.jtagAdapter ? { jtagAdapter: res.jtagAdapter } : {}),
+        ...(res.zigbeeMode ? { zigbeeMode: res.zigbeeMode } : {}),
+        ...(typeof res.optimizeForDebugging === 'boolean'
+          ? { optimizeForDebugging: res.optimizeForDebugging }
+          : {}),
+      };
+      set({ boardConfig: nextConfig });
+    } catch (err) {
+      console.warn('Failed to hydrate board configuration from platformio.ini:', err);
     }
-    void get().loadFileTree();
-    void get().loadLibraries();
-    void useEditorStore.getState().hydrateWorkspaceFiles();
   },
 
   syncWorkspaceFromBackend: async () => {
@@ -322,6 +398,7 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
     }
     await get().loadFileTree();
     await get().loadLibraries();
+    await get().hydrateBoardConfigFromProject(get().projectPath || undefined);
     await useEditorStore.getState().hydrateWorkspaceFiles();
   },
 
@@ -498,18 +575,29 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
       if (res && res.success) {
         get().setProjectPath(res.path, res.name);
         if (res.board) {
-          set((state) => ({
-            boardConfig: {
-              ...DEFAULT_ESP32_TOOL_OPTIONS,
-              ...state.boardConfig,
-              board: res.board,
-              ...(res.platform ? { platform: res.platform } : {}),
-              ...(res.framework
-                ? { framework: res.framework === 'arduino' ? 'Arduino' : res.framework }
-                : {}),
-              environment: res.environment || 'esp32dev',
-            },
-          }));
+          set((state) => {
+            const env = res.environment || 'esp32dev';
+            const definition = BOARD_DEFINITIONS.find(
+              (b) => b.env === env || b.name === res.board
+            );
+            const defaults = getBoardToolDefaults(env);
+            return {
+              boardConfig: {
+                ...DEFAULT_ESP32_TOOL_OPTIONS,
+                ...defaults,
+                board: definition?.name || res.board,
+                platform: definition?.platform || res.platform || '',
+                framework:
+                  definition?.framework ||
+                  (res.framework === 'arduino' ? 'Arduino' : res.framework || ''),
+                environment: definition?.env || env,
+                uploadProtocol: defaults.uploadProtocol || 'esptool',
+                uploadSpeed: defaults.uploadSpeed || 921600,
+                port: state.boardConfig.port,
+              },
+            };
+          });
+          void get().hydrateBoardConfigFromProject(res.path);
         }
         return res;
       }
@@ -530,10 +618,10 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
     set({
       buildProgress: {
         status: 'building',
-        stage: 'Initializing Turbo Engine...',
+        stage: 'Initializing build engine...',
         percentage: 5,
         totalTimeSeconds: 0,
-        logs: ['[TurboEngine] Starting Flash-Speed Ninja Build...'],
+        logs: ['[Turbo IDE] Initializing build engine...'],
       },
     });
 
@@ -831,22 +919,54 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
     }
   },
 
-  cleanBuild: async () => {
+  cleanBuild: async (options?: { includeSharedCache?: boolean }) => {
     const ide = (window as any).ideBackend;
-    if (ide && ide.cleanProject) {
-      await ide.cleanProject();
+    const { projectPath, projectName, boardConfig, loadFileTree, loadLibraries } = get();
+    if (!projectPath) {
+      return { success: false, error: 'Open a project folder before clearing cache memory.' };
     }
+
+    let result: { success?: boolean; freedBytes?: number; clearedPaths?: string[]; error?: string } = {
+      success: true,
+      freedBytes: 0,
+      clearedPaths: [],
+    };
+    if (ide && ide.cleanProject) {
+      result = (await ide.cleanProject({
+        env: boardConfig.environment || undefined,
+        ...(options || {}),
+      })) || { success: false, error: 'No response from cache cleaner' };
+    }
+
+    if (result.success === false) {
+      return { success: false, error: result.error || 'Failed to clear project cache memory' };
+    }
+
+    const freedBytes = Number(result.freedBytes || 0);
+    const formattedSize =
+      freedBytes >= 1024 * 1024
+        ? `${(freedBytes / (1024 * 1024)).toFixed(2)} MB`
+        : freedBytes >= 1024
+          ? `${(freedBytes / 1024).toFixed(1)} KB`
+          : `${freedBytes} B`;
+
     useEditorStore.getState().clearProblems();
     set(() => ({
       buildProgress: {
         status: 'idle',
-        stage: 'Cleaned build cache',
+        stage: `Cleared ${formattedSize} cache (${projectName || 'project'})`,
         percentage: 0,
         totalTimeSeconds: 0,
         failureExplanation: undefined,
-        logs: ['[TurboEngine] Cleaned build cache.'],
+        logs: [
+          `[TurboEngine] Cleared ${formattedSize} of project cache memory${
+            result.clearedPaths?.length ? ` (${result.clearedPaths.length} entries)` : ''
+          }.`,
+        ],
       },
     }));
+    await Promise.all([loadFileTree(), loadLibraries()]);
+    return { success: true, freedBytes, formattedSize, clearedPaths: result.clearedPaths || [] };
   },
 
   analyzeInoSketch: async (inoPath?: string) => {
@@ -926,7 +1046,10 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
           }));
         }
 
-        const addedLibsCount = (res.librariesAddedToIni?.length || 0) + (res.librariesCopiedToLib?.length || 0);
+        const addedLibsCount =
+          (res.librariesAddedToIni?.length || 0) +
+          (res.librariesCopiedToLib?.length || 0) +
+          (res.librariesInstalledToLib?.length || 0);
 
         set((state) => ({
           buildProgress: {

@@ -40,13 +40,13 @@ type SortMode = 'installed' | 'az';
 
 function getTopic(lib: LibraryItem): Exclude<TopicFilter, 'all'> {
   const hay = `${lib.id} ${lib.name} ${lib.description}`.toLowerCase();
-  if (/(wifi|mqtt|pubsub|webserver|asynctcp|ble|bluetooth|http|socket)/.test(hay)) {
+  if (/(wifi|mqtt|pubsub|webserver|asynctcp|ble|bluetooth|http|socket|ethernet|hosted)/.test(hay)) {
     return 'connectivity';
   }
-  if (/(oled|lcd|tft|display|gfx|ssd1306|neopixel|fastled|led)/.test(hay)) {
+  if (/(oled|lcd|tft|display|gfx|ssd1306|neopixel|fastled|led|lvgl|mipi|dsi|touch|gt911|captouch)/.test(hay)) {
     return 'display';
   }
-  if (/(sensor|dht|mpu|i2c|wire|bounce|button)/.test(hay)) {
+  if (/(sensor|dht|mpu|i2c|wire|bounce|button|expander|xpowers|video|camera|i2s|audio)/.test(hay)) {
     return 'sensors';
   }
   return 'core';
@@ -195,12 +195,17 @@ export const LibraryManager: React.FC = () => {
     return () => window.clearTimeout(timer);
   }, [searchQuery, sourceFilter, registryProvider, onlineSearchQuery, searchOnlineLibraries]);
 
+  const isLocalZipLibrary = (lib: LibraryItem) => {
+    const sources = lib.installSources || (lib.installSource ? [lib.installSource] : []);
+    return sources.includes('local_zip');
+  };
+
   const counts = useMemo(
     () => ({
       all: libraries.length,
       installed: libraries.filter((l) => isLibraryInstalled(l)).length,
       online: onlineLibraries.length,
-      zip: libraries.filter((l) => l.installSource === 'local_zip').length,
+      zip: libraries.filter((l) => isLocalZipLibrary(l)).length,
       builtin: libraries.filter((l) => l.installSource === 'builtin').length,
     }),
     [libraries, onlineLibraries.length]
@@ -236,7 +241,7 @@ export const LibraryManager: React.FC = () => {
       } else if (sourceFilter === 'installed') {
         if (!isLibraryInstalled(lib)) return false;
       } else if (sourceFilter === 'zip') {
-        if (lib.installSource !== 'local_zip') return false;
+        if (!isLocalZipLibrary(lib)) return false;
       } else if (sourceFilter === 'builtin') {
         if (lib.installSource !== 'builtin') return false;
       }

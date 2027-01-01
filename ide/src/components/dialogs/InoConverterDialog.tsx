@@ -64,7 +64,7 @@ export const InoConverterDialog: React.FC = () => {
       setResult(null);
       setError(null);
       const currentTree = useProjectStore.getState().fileTree;
-      const hasExistingProject = currentTree.some((item) => item.name === 'platformio.ini');
+      const hasExistingProject = Boolean(projectPath) && currentTree.some((item) => item.name === 'platformio.ini');
       setAsNewProject(!hasExistingProject);
       const initial = inoConverterInitialPath || '';
       setSketchPath(initial);
@@ -74,7 +74,24 @@ export const InoConverterDialog: React.FC = () => {
         setAnalysis(null);
       }
     }
-  }, [inoConverterModalOpen, inoConverterInitialPath]);
+  }, [inoConverterModalOpen, inoConverterInitialPath, projectPath]);
+
+  useEffect(() => {
+    if (!analysis?.detectedLibraries) return;
+    if (!asNewProject) return;
+    setSelectedLibHeaders((prev) => {
+      const next = { ...prev };
+      for (const lib of analysis.detectedLibraries) {
+        if (
+          (lib.category === 'registry' || lib.category === 'managed_library' || lib.category === 'unknown') &&
+          lib.status === 'already_installed'
+        ) {
+          next[lib.header] = true;
+        }
+      }
+      return next;
+    });
+  }, [asNewProject, analysis]);
 
   const handleAnalyze = async (filePath: string) => {
     const cleanedPath = filePath.trim().replace(/^["']|["']$/g, '');
@@ -86,7 +103,11 @@ export const InoConverterDialog: React.FC = () => {
       const res = await analyzeInoSketch(cleanedPath);
       if (res && res.success) {
         setAnalysis(res);
-        setTargetEnv(res.detectedBoard || boardConfig.environment || 'esp32dev');
+        const preferredEnv =
+          !res.detectedBoardMatched && boardConfig.environment
+            ? boardConfig.environment
+            : res.detectedBoard || boardConfig.environment || 'esp32dev';
+        setTargetEnv(preferredEnv);
         setProjectName(`${res.sketchName}_Project`);
 
         // Default all registry and managed_library libraries to selected
@@ -147,6 +168,10 @@ export const InoConverterDialog: React.FC = () => {
                 libName: lib.name,
                 localPath: lib.localPath,
               });
+            } else if (lib.category === 'unknown') {
+              selectedLibs.push({
+                autoResolveHeader: lib.header,
+              });
             }
           }
         }
@@ -168,8 +193,10 @@ export const InoConverterDialog: React.FC = () => {
         setResult(res);
         const configuredLibraries = res.librariesAddedToIni?.length || 0;
         const copiedLibraries = res.librariesCopiedToLib?.length || 0;
-        const libraryMessage = configuredLibraries + copiedLibraries > 0
-          ? `Set up ${configuredLibraries + copiedLibraries} libraries for this project.`
+        const installedLibraries = res.librariesInstalledToLib?.length || 0;
+        const totalLibs = configuredLibraries + copiedLibraries + installedLibraries;
+        const libraryMessage = totalLibs > 0
+          ? `Installed/configured ${totalLibs} libraries into project.`
           : 'No new libraries needed to be added.';
         notificationService.success(
           `Converted "${res.projectName}"! ${libraryMessage}`
@@ -346,18 +373,29 @@ export const InoConverterDialog: React.FC = () => {
                 </div>
 
                 <div style={{ minWidth: 0 }}>
-                  <span style={{ color: 'var(--text-secondary)' }}>Libraries in platformio.ini:</span>
+                  <span style={{ color: 'var(--text-secondary)' }}>Auto-Installed in lib/:</span>
                   <div style={{ fontWeight: 600, color: 'var(--success)', marginTop: '2px' }}>
-                    {result.librariesAddedToIni?.length || 0} configured
+                    {(result.librariesInstalledToLib?.length || 0) + (result.librariesCopiedToLib?.length || 0)} ready
                   </div>
                 </div>
 
-                <div style={{ minWidth: 0 }}>
-                  <span style={{ color: 'var(--text-secondary)' }}>Local Libraries in lib/:</span>
-                  <div style={{ fontWeight: 600, color: 'var(--info)', marginTop: '2px' }}>
-                    {result.librariesCopiedToLib?.length || 0} copied
+                {result.librariesAddedToIni?.length > 0 && (
+                  <div style={{ minWidth: 0 }}>
+                    <span style={{ color: 'var(--text-secondary)' }}>Libraries in platformio.ini:</span>
+                    <div style={{ fontWeight: 600, color: 'var(--info)', marginTop: '2px' }}>
+                      {result.librariesAddedToIni.length} configured
+                    </div>
                   </div>
-                </div>
+                )}
+
+                {result.libraryInstallWarnings?.length > 0 && (
+                  <div style={{ gridColumn: '1 / -1', minWidth: 0 }}>
+                    <span style={{ color: 'var(--warning)', fontWeight: 600 }}>Could not auto-install (check name or internet):</span>
+                    <div style={{ fontWeight: 500, color: 'var(--text-primary)', marginTop: '2px', wordBreak: 'break-word' }}>
+                      {result.libraryInstallWarnings.join(', ')}
+                    </div>
+                  </div>
+                )}
 
                 {result.accompanyingFilesImported?.length > 0 && (
                   <div style={{ gridColumn: '1 / -1', minWidth: 0 }}>
@@ -400,7 +438,13 @@ export const InoConverterDialog: React.FC = () => {
                       value={sketchPath}
                       placeholder="Select .ino file or paste path..."
                       onChange={(e) => setSketchPath(e.target.value)}
-                      onBlur={() => handleAnalyze(sketchPath)}
+                      onBlur={(e) => handleAnalyze(e.currentTarget.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          void handleAnalyze(e.currentTarget.value);
+                        }
+                      }}
                       style={{
                         width: '100%',
                         height: '34px',
@@ -533,14 +577,17 @@ export const InoConverterDialog: React.FC = () => {
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '10px' }}>
                       {/* Option 1: Current Project */}
                       <div
-                        onClick={() => setAsNewProject(false)}
+                        onClick={() => {
+                          if (projectPath) setAsNewProject(false);
+                        }}
                         style={{
                           minWidth: 0,
+                          opacity: projectPath ? 1 : 0.55,
                           border: !asNewProject ? '2px solid var(--accent-primary)' : '1px solid var(--border-primary)',
                           backgroundColor: !asNewProject ? 'rgba(33, 150, 243, 0.08)' : 'var(--bg-main)',
                           borderRadius: 'var(--radius-small)',
                           padding: '10px 12px',
-                          cursor: 'pointer',
+                          cursor: projectPath ? 'pointer' : 'not-allowed',
                           display: 'flex',
                           flexDirection: 'column',
                           gap: '4px',
@@ -551,7 +598,9 @@ export const InoConverterDialog: React.FC = () => {
                           <span>Convert into Current Project</span>
                         </div>
                         <div style={{ fontSize: '11px', color: 'var(--text-muted)', lineHeight: '1.4', wordBreak: 'break-word' }}>
-                          Transpiles into active workspace ({currentProjectName || 'Current'}) and auto-adds all libraries into current project.
+                          {projectPath
+                            ? `Transpiles into active workspace (${currentProjectName || 'Current'}) and auto-adds all libraries into current project.`
+                            : 'Open or create a project first to convert into an existing workspace.'}
                         </div>
                       </div>
 
@@ -668,12 +717,15 @@ export const InoConverterDialog: React.FC = () => {
                         </div>
                       ) : (
                         analysis.detectedLibraries.map((lib: any) => {
-                          const isInstallable = lib.category === 'registry' || lib.category === 'managed_library';
+                          const isInstallable =
+                            lib.category === 'registry' ||
+                            lib.category === 'managed_library' ||
+                            lib.category === 'unknown';
                           const isChecked = selectedLibHeaders[lib.header] !== false;
 
                           let badgeColor = 'var(--text-muted)';
                           let badgeBg = 'var(--bg-hover)';
-                          if (lib.category === 'registry') {
+                          if (lib.category === 'registry' || lib.category === 'unknown') {
                             badgeColor = 'var(--accent-bright)';
                             badgeBg = 'color-mix(in srgb, var(--accent-bright) 14%, transparent)';
                           } else if (lib.category === 'managed_library') {

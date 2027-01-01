@@ -15,6 +15,7 @@ contextBridge.exposeInMainWorld('ideBackend', {
   getWorkspaceInfo: () => ipcRenderer.invoke('project:getWorkspaceInfo'),
   closeWorkspace: () => ipcRenderer.invoke('project:closeWorkspace'),
   setProjectPath: (path) => ipcRenderer.invoke('project:setPath', path),
+  getBoardConfig: (options) => ipcRenderer.invoke('project:getBoardConfig', options || {}),
   setBoardConfig: (config) => ipcRenderer.invoke('project:setBoard', config),
   onCliOpenTarget: (callback) => {
     const listener = (event, target) => callback(target);
@@ -24,7 +25,7 @@ contextBridge.exposeInMainWorld('ideBackend', {
   buildProject: (env) => ipcRenderer.invoke('project:build', env),
   uploadFirmware: (env, port, uploadSpeed, options) =>
     ipcRenderer.invoke('project:upload', { env, port, uploadSpeed, ...(options || {}) }),
-  cleanProject: () => ipcRenderer.invoke('project:clean'),
+  cleanProject: (options) => ipcRenderer.invoke('project:clean', options || {}),
   archiveSketch: () => ipcRenderer.invoke('project:archiveSketch'),
   getBoardInfo: (port) => ipcRenderer.invoke('serial:boardInfo', port),
   uploadSslCert: () => ipcRenderer.invoke('project:uploadSslCert'),
@@ -107,6 +108,13 @@ contextBridge.exposeInMainWorld('ideBackend', {
   windowResize: (widthDelta, heightDelta) => ipcRenderer.send('window:resize', { widthDelta, heightDelta }),
   windowResetSize: () => ipcRenderer.send('window:reset-size'),
   windowClose: () => ipcRenderer.send('window:close'),
+  windowCloseAck: () => ipcRenderer.send('window:close-ack'),
+  confirmWindowClose: () => ipcRenderer.send('window:confirm-close'),
+  onWindowCloseRequested: (callback) => {
+    const listener = () => callback();
+    ipcRenderer.on('window:close-requested', listener);
+    return () => ipcRenderer.removeListener('window:close-requested', listener);
+  },
 
   github: {
     status: () => ipcRenderer.invoke('github:status'),

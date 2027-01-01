@@ -869,6 +869,37 @@ test('ToolchainService.getToolchainStatus detects pyserial from the resolved Pyt
 test('ToolchainService resolves canonical ESP32 board environment names', () => {
   assert.equal(ToolchainService.resolveTargetPlatform({ environment: 'nodemcu-32s' }), 'espressif32');
   assert.equal(ToolchainService.resolveTargetPlatform({ environment: 'esp32-c3-devkitm-1' }), 'espressif32');
+  assert.equal(ToolchainService.resolveTargetPlatform({ environment: 'waveshare-esp32-p4' }), 'espressif32');
+
+  const projectDir = createTempDir();
+  try {
+    fs.writeFileSync(
+      path.join(projectDir, 'platformio.ini'),
+      '[env:waveshare-esp32-p4]\nplatform = https://github.com/pioarduino/platform-espressif32/releases/download/stable/platform-espressif32.zip\nboard = waveshare-esp32-p4\n',
+      'utf8'
+    );
+    assert.equal(
+      ToolchainService.resolveTargetPlatform({ projectDir, environment: 'waveshare-esp32-p4' }),
+      'espressif32'
+    );
+
+    const bootstrapDir = createTempDir();
+    try {
+      ToolchainService.prepareBootstrapProject({
+        bootstrapDir,
+        targetPlatform: 'espressif32',
+        useEnv: 'waveshare-esp32-p4',
+      });
+      assert.equal(fs.existsSync(path.join(bootstrapDir, 'boards', 'waveshare-esp32-p4.json')), true);
+      const bootIni = fs.readFileSync(path.join(bootstrapDir, 'platformio.ini'), 'utf8');
+      assert.match(bootIni, /boards_dir = boards/);
+      assert.match(bootIni, /pioarduino\/platform-espressif32/);
+    } finally {
+      fs.rmSync(bootstrapDir, { recursive: true, force: true });
+    }
+  } finally {
+    fs.rmSync(projectDir, { recursive: true, force: true });
+  }
 });
 
 test('TurboEngine.isSupported respects PLATFORMIO_CORE_DIR', (t) => {

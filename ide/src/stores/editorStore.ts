@@ -44,6 +44,7 @@ interface EditorStore {
   updateFileContent: (path: string, content: string) => void;
   saveFile: (path: string, options?: { isAutoSave?: boolean }) => Promise<boolean>;
   saveAll: () => Promise<boolean>;
+  clearAllAutoSaveTimers: () => void;
   createNewFileTab: (fileName?: string) => Promise<void>;
   setActiveFile: (path: string) => void;
   setCursorPosition: (pos: CursorPosition) => void;
@@ -267,6 +268,7 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
   },
 
   saveFile: async (path: string, options?: { isAutoSave?: boolean }) => {
+    clearAutoSaveTimer(path);
     const file = get().openFiles.find((f) => f.path === path);
     if (!file) return false;
     const contentToSave = prepareContentForSave(file.content, options?.isAutoSave);
@@ -299,6 +301,7 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
 
     let allSaved = true;
     for (const f of dirtyFiles) {
+      clearAutoSaveTimer(f.path);
       const contentToSave = prepareContentForSave(f.content, false);
       try {
         const result = await ide.fs.writeFile(f.path, contentToSave);
@@ -316,8 +319,29 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
     return allSaved;
   },
 
+  clearAllAutoSaveTimers: () => {
+    for (const timer of autoSaveTimers.values()) {
+      window.clearTimeout(timer);
+    }
+    autoSaveTimers.clear();
+  },
+
   setActiveFile: (path) => set({ activeFilePath: path }),
   setCursorPosition: (pos) => set({ cursorPosition: pos }),
   setProblems: (problems) => set({ problems }),
   clearProblems: () => set({ problems: [] }),
 }));
+
+useSettingsStore.subscribe((state, prevState) => {
+  if (state.autoSave === prevState.autoSave) return;
+  const editor = useEditorStore.getState();
+  if (!state.autoSave) {
+    editor.clearAllAutoSaveTimers();
+    return;
+  }
+  for (const file of editor.openFiles) {
+    if (file.isDirty && !file.isPlaceholder && !file.path.startsWith('virtual://')) {
+      void editor.saveFile(file.path, { isAutoSave: true });
+    }
+  }
+});

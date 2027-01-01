@@ -1,18 +1,18 @@
 [data-theme="darcula"] {
   color-scheme: dark;
-  --bg-main: #242424;
-  --bg-sidebar: #2b2b2b;
-  --bg-activity: #202020;
-  --bg-panel: #272727;
-  --bg-titlebar: #313131;
-  --bg-editor-tab: #2b2b2b;
-  --bg-editor-active: #242424;
-  --bg-hover: #353739;
-  --bg-selected: #214283;
-  --bg-input: #313335;
+  --bg-main: #000000;
+  --bg-sidebar: #050505;
+  --bg-activity: #000000;
+  --bg-panel: #060606;
+  --bg-titlebar: #030303;
+  --bg-editor-tab: #030303;
+  --bg-editor-active: #000000;
+  --bg-hover: #141517;
+  --bg-selected: #193263;
+  --bg-input: #0b0b0c;
 
-  --border-primary: #44474a;
-  --border-secondary: #343638;
+  --border-primary: #27292c;
+  --border-secondary: #181a1c;
   --border-focus: #3592c4;
 
   --text-primary: #d4d4d4;

@@ -1,8 +1,28 @@
 const fs = require('fs');
 const path = require('path');
 const AppPaths = require('./appPaths.cjs');
+const BoardManifests = require('./boardManifests.cjs');
 
 class InoConverter {
+  static _findMainInoFile(sketchDir) {
+    const files = fs.readdirSync(sketchDir).filter((file) => /\.ino$/i.test(file));
+    if (files.length === 0) {
+      throw new Error(`No .ino files found in directory: ${sketchDir}`);
+    }
+    const dirName = path.basename(sketchDir);
+    const matchDir = files.find((file) => file.replace(/\.ino$/i, '').toLowerCase() === dirName.toLowerCase());
+    return path.join(sketchDir, matchDir || files[0]);
+  }
+
+  static _sanitizeProjectName(value, fallback = 'ArduinoSketch') {
+    const raw = String(value ?? '').trim();
+    const safe = raw
+      .replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_')
+      .replace(/[. ]+$/g, '')
+      .trim();
+    return safe && safe !== '.' && safe !== '..' ? safe : fallback;
+  }
+
   /**
    * Universal Board profiles for automated platformio.ini generation
    */
@@ -12,7 +32,7 @@ class InoConverter {
       platform: 'espressif32',
       board: 'esp32dev',
       framework: 'arduino',
-      uploadSpeed: 921600,
+      uploadSpeed: 460800,
       monitorSpeed: 115200,
       keywords: ['esp32', 'wroom', 'wifi', 'bluetooth', 'freertos', 'esp_now', 'espnow'],
     },
@@ -21,9 +41,43 @@ class InoConverter {
       platform: 'espressif32',
       board: 'esp32-s3-devkitc-1',
       framework: 'arduino',
-      uploadSpeed: 921600,
+      uploadSpeed: 460800,
       monitorSpeed: 115200,
       keywords: ['esp32s3', 'esp32-s3', 'usb cdc', 'tinyml'],
+    },
+    'waveshare-esp32-p4': {
+      name: 'Waveshare ESP32-P4',
+      platform: BoardManifests.PIOARDUINO_ESPRESSIF32_PLATFORM,
+      platformShort: 'espressif32',
+      board: 'waveshare-esp32-p4',
+      mcu: 'esp32p4',
+      variant: 'waveshare_p4_poe_eth',
+      framework: 'arduino',
+      uploadSpeed: 921600,
+      monitorSpeed: 115200,
+      fCpu: '360000000L',
+      fFlash: '80000000L',
+      flashMode: 'qio',
+      flashSize: '16MB',
+      partitions: 'default_16MB.csv',
+      memoryType: 'qio_opi',
+      extraBuildFlags: [
+        '-DBOARD_HAS_PSRAM',
+        '-DARDUINO_WAVESHARE_P4_POE_ETH',
+        '-DARDUINO_USB_MODE=1',
+        '-DARDUINO_USB_CDC_ON_BOOT=1',
+      ],
+      keywords: [
+        'waveshare esp32-p4',
+        'waveshare-esp32-p4',
+        'waveshare_esp32_p4',
+        'waveshare_p4_poe_eth',
+        'esp32-p4',
+        'esp32p4',
+        'p4-nano',
+        'p4-wifi6',
+        'p4-poe',
+      ],
     },
     uno: {
       name: 'Arduino Uno (ATmega328P)',
@@ -52,16 +106,16 @@ class InoConverter {
       monitorSpeed: 9600,
       keywords: ['mega', 'atmega2560', 'arduino mega'],
     },
-    nodemcu32s: {
+    'nodemcu-32s': {
       name: 'NodeMCU-32S',
       platform: 'espressif32',
       board: 'nodemcu-32s',
       framework: 'arduino',
-      uploadSpeed: 921600,
+      uploadSpeed: 460800,
       monitorSpeed: 115200,
       keywords: ['nodemcu', '32s', 'esp32'],
     },
-    esp32c3: {
+    'esp32-c3-devkitm-1': {
       name: 'ESP32-C3 DevKitM-1',
       platform: 'espressif32',
       board: 'esp32-c3-devkitm-1',
@@ -69,6 +123,15 @@ class InoConverter {
       uploadSpeed: 460800,
       monitorSpeed: 115200,
       keywords: ['esp32-c3', 'c3', 'risc-v'],
+    },
+    nodemcuv2: {
+      name: 'NodeMCU ESP8266 (ESP-12E)',
+      platform: 'espressif8266',
+      board: 'nodemcuv2',
+      framework: 'arduino',
+      uploadSpeed: 115200,
+      monitorSpeed: 115200,
+      keywords: ['esp8266', 'nodemcu', 'd1_mini', 'esp8266wifi'],
     },
     nanorp2040connect: {
       name: 'Arduino Nano RP2040 Connect',
@@ -104,10 +167,12 @@ class InoConverter {
    */
   static BUILTIN_HEADERS = new Set([
     'arduino.h',
+    'wprogram.h',
     'wire.h',
     'spi.h',
     'wifi.h',
     'wificlient.h',
+    'wificlientsecure.h',
     'wifiserver.h',
     'wifiudp.h',
     'wifigeneric.h',
@@ -115,9 +180,53 @@ class InoConverter {
     'wifiap.h',
     'wifista.h',
     'wifiscan.h',
+    'network.h',
+    'networkclientsecure.h',
+    'dnsserver.h',
+    'arduinoota.h',
+    'asyncudp.h',
     'httpclient.h',
     'webserver.h',
     'esp8266webserver.h',
+    'esp8266wifi.h',
+    'esp8266httpclient.h',
+    'esp8266httpupdate.h',
+    'esp8266mdns.h',
+    'user_interface.h',
+    'ets_sys.h',
+    'osapi.h',
+    'esp_sntp.h',
+    'esp_crt_bundle.h',
+    'esp_mac.h',
+    'esp_random.h',
+    'esp_heap_caps.h',
+    'esp_partition.h',
+    'esp_flash.h',
+    'esp_vfs.h',
+    'esp_vfs_fat.h',
+    'esp_ldo_regulator.h',
+    'esp_hostedota.h',
+    'esp_video.h',
+    'esp_video_init.h',
+    'esp_i2s.h',
+    'esp_sr.h',
+    'ethernet.h',
+    'eth.h',
+    'ffat.h',
+    'esp_lcd_mipi_dsi.h',
+    'esp_lcd_panel_ops.h',
+    'esp_lcd_panel_io.h',
+    'esp_cam_sensor.h',
+    'esp_h264_enc_single.h',
+    'driver/ppa.h',
+    'driver/jpeg_encode.h',
+    'driver/jpeg_decode.h',
+    'driver/i2c_master.h',
+    'driver/spi_common.h',
+    'usb.h',
+    'usbhid.h',
+    'usbcdc.h',
+    'time.h',
     'preferences.h',
     'eeprom.h',
     'fs.h',
@@ -140,6 +249,20 @@ class InoConverter {
     'esp_wifi.h',
     'esp_system.h',
     'esp_timer.h',
+    'esp_sleep.h',
+    'esp_task_wdt.h',
+    'esp_err.h',
+    'esp_log.h',
+    'esp_adc_cal.h',
+    'esp_http_client.h',
+    'esp_ota_ops.h',
+    'esp_camera.h',
+    'esp_bt.h',
+    'esp_bt_main.h',
+    'esp_gap_ble_api.h',
+    'esp_gatts_api.h',
+    'nvs_flash.h',
+    'nvs.h',
     'driver/i2s.h',
     'driver/gpio.h',
     'driver/adc.h',
@@ -147,6 +270,10 @@ class InoConverter {
     'driver/uart.h',
     'driver/spi_master.h',
     'driver/i2c.h',
+    'driver/rmt.h',
+    'driver/pcnt.h',
+    'driver/mcpwm.h',
+    'driver/twai.h',
     'freertos/freertos.h',
     'freertos/task.h',
     'freertos/queue.h',
@@ -154,11 +281,40 @@ class InoConverter {
     'freertos/timers.h',
     'freertos/event_groups.h',
     'hardwareserial.h',
+    'pgmspace.h',
+    'avr/pgmspace.h',
+    'avr/io.h',
+    'avr/interrupt.h',
+    'avr/sleep.h',
+    'avr/wdt.h',
     'math.h',
     'stdio.h',
     'stdlib.h',
     'string.h',
     'stdint.h',
+    'stdbool.h',
+    'stddef.h',
+    'inttypes.h',
+    'limits.h',
+    'float.h',
+    'ctype.h',
+    'errno.h',
+    'assert.h',
+    'vector',
+    'string',
+    'map',
+    'set',
+    'unordered_map',
+    'algorithm',
+    'functional',
+    'memory',
+    'sstream',
+    'iostream',
+    'cmath',
+    'cstdio',
+    'cstdlib',
+    'cstring',
+    'cstdint',
     'project_config.h',
   ]);
 
@@ -181,9 +337,9 @@ class InoConverter {
     'fastled.h': { name: 'FastLED', packageSpec: 'fastled/FastLED @ ^3.6.0' },
     'liquidcrystal_i2c.h': { name: 'LiquidCrystal I2C', packageSpec: 'marcoschwartz/LiquidCrystal_I2C @ ^1.1.4' },
     'liquidcrystal.h': { name: 'LiquidCrystal', packageSpec: 'arduino-libraries/LiquidCrystal @ ^1.0.7' },
-    'espasyncwebserver.h': { name: 'ESP Async WebServer', packageSpec: 'me-no-dev/ESP Async WebServer @ ^1.2.3' },
-    'asynctcp.h': { name: 'AsyncTCP', packageSpec: 'me-no-dev/AsyncTCP @ ^1.1.1' },
-    'espasynctcp.h': { name: 'ESPAsyncTCP', packageSpec: 'me-no-dev/ESPAsyncTCP @ ^1.2.2' },
+    'espasyncwebserver.h': { name: 'ESPAsyncWebServer', packageSpec: 'ESP32Async/ESPAsyncWebServer @ ^3.7.7' },
+    'asynctcp.h': { name: 'AsyncTCP', packageSpec: 'ESP32Async/AsyncTCP @ ^3.3.8' },
+    'espasynctcp.h': { name: 'ESPAsyncTCP', packageSpec: 'ESP32Async/ESPAsyncTCP @ ^2.0.0' },
     'tft_espi.h': { name: 'TFT_eSPI', packageSpec: 'bodmer/TFT_eSPI @ ^2.5.43' },
     'bounce2.h': { name: 'Bounce2', packageSpec: 'thomasfredericks/Bounce2 @ ^2.71.0' },
     'wifimanager.h': { name: 'WiFiManager', packageSpec: 'tzapu/WiFiManager @ ^2.0.17' },
@@ -195,7 +351,7 @@ class InoConverter {
     'adafruit_mpu6050.h': { name: 'Adafruit MPU6050', packageSpec: 'adafruit/Adafruit MPU6050 @ ^2.2.6' },
     'mpu6050.h': { name: 'MPU6050', packageSpec: 'electroniccats/MPU6050 @ ^1.3.1' },
     'mpu6050_6axis_motionapps20.h': { name: 'MPU6050', packageSpec: 'electroniccats/MPU6050 @ ^1.3.1' },
-    'i2cdev.h': { name: 'I2Cdevlib-Core', packageSpec: 'jrowberg/I2Cdevlib-Core @ 0.0.0-alpha+sha.460d810002' },
+    'i2cdev.h': { name: 'I2Cdevlib-Core', packageSpec: 'jrowberg/I2Cdevlib-Core' },
     'u8g2lib.h': { name: 'U8g2', packageSpec: 'olikraus/U8g2 @ ^2.35.15' },
     'irremote.h': { name: 'IRremote', packageSpec: 'z3t0/IRremote @ ^4.3.1' },
     'irremoteesp8266.h': { name: 'IRremoteESP8266', packageSpec: 'crankyoldgit/IRremoteESP8266 @ ^2.8.6' },
@@ -211,10 +367,9 @@ class InoConverter {
     'espsoftwareserial.h': { name: 'EspSoftwareSerial', packageSpec: 'plerup/EspSoftwareSerial @ ^8.2.0' },
     'softwareserial.h': { name: 'EspSoftwareSerial', packageSpec: 'plerup/EspSoftwareSerial @ ^8.2.0' },
     'taskscheduler.h': { name: 'TaskScheduler', packageSpec: 'arkhipenko/TaskScheduler @ ^3.7.0' },
-    'simpletimer.h': { name: 'SimpleTimer', packageSpec: 'jfturcot/SimpleTimer @ 0.0.0-alpha+sha.b30890b8f7' },
+    'simpletimer.h': { name: 'SimpleTimer', packageSpec: 'jfturcot/SimpleTimer' },
     'ntpclient.h': { name: 'NTPClient', packageSpec: 'arduino-libraries/NTPClient @ ^3.2.1' },
     'timelib.h': { name: 'Time', packageSpec: 'paulstoffregen/Time @ ^1.6.1' },
-    'time.h': { name: 'Time', packageSpec: 'paulstoffregen/Time @ ^1.6.1' },
     'websocketsserver.h': { name: 'WebSockets', packageSpec: 'links2004/WebSockets @ ^2.4.1' },
     'websocketsclient.h': { name: 'WebSockets', packageSpec: 'links2004/WebSockets @ ^2.4.1' },
     'blynksimpleesp32.h': { name: 'Blynk', packageSpec: 'blynkkk/Blynk @ ^1.3.2' },
@@ -239,6 +394,18 @@ class InoConverter {
     'esp32encoder.h': { name: 'ESP32Encoder', packageSpec: 'madhephaestus/ESP32Encoder @ ^0.10.2' },
     'hx711.h': { name: 'HX711', packageSpec: 'bogde/HX711 @ ^0.7.5' },
     'mfrc522.h': { name: 'MFRC522', packageSpec: 'miguelbalboa/rfid @ ^1.4.11' },
+    'arduino_gfx_library.h': { name: 'GFX Library for Arduino', packageSpec: 'moononournation/GFX Library for Arduino @ ^1.6.0' },
+    'lvgl.h': { name: 'lvgl', packageSpec: 'lvgl/lvgl @ ^9.3.0' },
+    'esp_display_panel.hpp': { name: 'ESP32_Display_Panel', packageSpec: 'lzw655/ESP32_Display_Panel @ ^1.0.5' },
+    'esp_panel_library.h': { name: 'ESP32_Display_Panel', packageSpec: 'lzw655/ESP32_Display_Panel @ ^1.0.5' },
+    'esp_io_expander.hpp': { name: 'ESP32_IO_Expander', packageSpec: 'lzw655/ESP32_IO_Expander @ ^1.1.0' },
+    'esp_ioexpander_library.h': { name: 'ESP32_IO_Expander', packageSpec: 'lzw655/ESP32_IO_Expander @ ^1.1.0' },
+    'esp_lib_utils.h': { name: 'esp-lib-utils', packageSpec: 'esp-arduino-libs/esp-lib-utils @ ^0.3.0' },
+    'sensorlib.h': { name: 'SensorLib', packageSpec: 'lewisxhe/SensorLib @ ^0.5.2' },
+    'touchdrvgt911.hpp': { name: 'SensorLib', packageSpec: 'lewisxhe/SensorLib @ ^0.5.2' },
+    'xpowerslib.h': { name: 'XPowersLib', packageSpec: 'lewisxhe/XPowersLib @ ^0.3.3' },
+    'tamc_gt911.h': { name: 'TAMC_GT911', packageSpec: 'tamctec/TAMC_GT911 @ ^1.0.2' },
+    'bb_captouch.h': { name: 'bb_captouch', packageSpec: 'bitbank2/bb_captouch @ ^1.3.0' },
   };
 
   static readLibraryInfo(folderPath, defaults = {}) {
@@ -296,27 +463,97 @@ class InoConverter {
     };
   }
 
+  static BOARD_ALIASES = {
+    nodemcu32s: 'nodemcu-32s',
+    esp32c3: 'esp32-c3-devkitm-1',
+    waveshare_esp32_p4: 'waveshare-esp32-p4',
+    waveshare_p4_poe_eth: 'waveshare-esp32-p4',
+    'esp32-p4-nano': 'waveshare-esp32-p4',
+    'esp32-p4-wifi6': 'waveshare-esp32-p4',
+    'esp32-p4': 'waveshare-esp32-p4',
+    'esp32-p4-evboard': 'waveshare-esp32-p4',
+    esp32p4: 'waveshare-esp32-p4',
+  };
+
+  static resolveBoardProfileKey(envKey) {
+    const raw = String(envKey || '').trim();
+    if (!raw) return '';
+    if (this.BOARD_PROFILES[raw]) return raw;
+    const aliased = this.BOARD_ALIASES[raw.toLowerCase()];
+    if (aliased && this.BOARD_PROFILES[aliased]) return aliased;
+    const byBoard = Object.entries(this.BOARD_PROFILES).find(
+      ([, prof]) => prof.board.toLowerCase() === raw.toLowerCase()
+    );
+    return byBoard ? byBoard[0] : '';
+  }
+
+  static _normalizeLibLookupKey(value) {
+    return String(value || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  }
+
   static indexLibraryHeaders(info, librariesMap, folderMap) {
     if (!info?.folderPath) return;
     folderMap.set(info.folderName.toLowerCase(), info);
     folderMap.set(info.libName.toLowerCase(), info);
+    const normFolder = this._normalizeLibLookupKey(info.folderName);
+    const normLib = this._normalizeLibLookupKey(info.libName);
+    if (normFolder.length >= 2) folderMap.set(normFolder, info);
+    if (normLib.length >= 2) folderMap.set(normLib, info);
 
-    // Find headers in root and src/
-    const scanDirs = [info.folderPath, path.join(info.folderPath, 'src')];
-    for (const d of scanDirs) {
-      if (!fs.existsSync(d)) continue;
+    // Find headers recursively in root, src/, and include/ (skipping examples/tests/docs/extras)
+    const ignoredDirs = new Set(['examples', 'example', 'test', 'tests', 'extras', 'extra', 'doc', 'docs', '.git', '.pio']);
+    const scanHeaderTree = (baseDir, currentDir, depth) => {
+      if (!fs.existsSync(currentDir) || depth > 3) return;
+      let entries;
       try {
-        const files = fs.readdirSync(d);
-        for (const f of files) {
-          if (/\.(h|hpp)$/i.test(f)) {
-            librariesMap.set(f.toLowerCase(), info);
+        entries = fs.readdirSync(currentDir, { withFileTypes: true });
+      } catch {
+        return;
+      }
+      for (const entry of entries) {
+        const full = path.join(currentDir, entry.name);
+        if (entry.isDirectory()) {
+          if (entry.name.startsWith('.') || ignoredDirs.has(entry.name.toLowerCase())) continue;
+          scanHeaderTree(baseDir, full, depth + 1);
+        } else if (entry.isFile() && /\.(h|hpp)$/i.test(entry.name)) {
+          librariesMap.set(entry.name.toLowerCase(), info);
+          const rel = path.relative(baseDir, full).replace(/\\/g, '/').toLowerCase();
+          if (rel && rel !== entry.name.toLowerCase()) {
+            librariesMap.set(rel, info);
           }
         }
-      } catch {}
+      }
+    };
+
+    try {
+      for (const entry of fs.readdirSync(info.folderPath, { withFileTypes: true })) {
+        if (entry.isFile() && /\.(h|hpp)$/i.test(entry.name)) {
+          librariesMap.set(entry.name.toLowerCase(), info);
+        }
+      }
+    } catch {}
+    for (const sub of ['src', 'include']) {
+      const subPath = path.join(info.folderPath, sub);
+      scanHeaderTree(subPath, subPath, 0);
     }
     for (const declared of info.declaredIncludes || []) {
       librariesMap.set(declared.toLowerCase(), info);
     }
+  }
+
+  static _findLocalLibraryForHeader(rawHeader, librariesMap, folderMap) {
+    const headerLower = String(rawHeader || '').trim().toLowerCase();
+    if (!headerLower) return null;
+    const baseHeaderLower = path.basename(headerLower);
+    const stemRaw = baseHeaderLower.replace(/\.(h|hpp)$/i, '');
+    const stemNorm = this._normalizeLibLookupKey(stemRaw);
+    return (
+      librariesMap.get(headerLower) ||
+      librariesMap.get(baseHeaderLower) ||
+      folderMap.get(stemRaw) ||
+      (stemNorm.length >= 3 ? folderMap.get(stemNorm) : null) ||
+      null
+    );
   }
 
   /**
@@ -395,6 +632,16 @@ class InoConverter {
     return { librariesMap, folderMap, owningLibrary };
   }
 
+  static _hasExplicitBoardMatch(code) {
+    const lower = String(code || '').toLowerCase();
+    for (const profile of Object.values(this.BOARD_PROFILES)) {
+      for (const kw of profile.keywords) {
+        if (lower.includes(kw.toLowerCase())) return true;
+      }
+    }
+    return false;
+  }
+
   /**
    * Detects target microcontroller board from source code comments and includes
    */
@@ -413,6 +660,55 @@ class InoConverter {
     return 'esp32dev'; // Default modern embedded target
   }
 
+  static _stripCommentsForIncludeScan(code) {
+    return String(code || '')
+      .replace(/\/\*[\s\S]*?\*\//g, (block) => block.replace(/[^\r\n]/g, ' '))
+      .replace(/\/\/.*$/gm, '');
+  }
+
+  static _stripDefaultParamValues(params) {
+    const trimmed = String(params || '').trim();
+    if (!trimmed || !trimmed.includes('=')) return trimmed;
+    let out = '';
+    let depthParen = 0;
+    let depthAngle = 0;
+    let inQuote = null;
+    let skippingDefault = false;
+    for (let i = 0; i < trimmed.length; i += 1) {
+      const ch = trimmed[i];
+      const prev = i > 0 ? trimmed[i - 1] : '';
+      if (inQuote) {
+        if (!skippingDefault) out += ch;
+        if (ch === inQuote && prev !== '\\') inQuote = null;
+        continue;
+      }
+      if (ch === '"' || ch === "'") {
+        inQuote = ch;
+        if (!skippingDefault) out += ch;
+        continue;
+      }
+      if (ch === '(' || ch === '{') depthParen += 1;
+      else if ((ch === ')' || ch === '}') && depthParen > 0) depthParen -= 1;
+      else if (ch === '<') depthAngle += 1;
+      else if (ch === '>' && depthAngle > 0) depthAngle -= 1;
+
+      if (skippingDefault) {
+        if (ch === ',' && depthParen === 0 && depthAngle === 0) {
+          skippingDefault = false;
+          out += ch;
+        }
+        continue;
+      }
+      if (ch === '=' && depthParen === 0 && depthAngle === 0) {
+        skippingDefault = true;
+        out = out.replace(/[ \t]+$/, '');
+        continue;
+      }
+      out += ch;
+    }
+    return out.trim();
+  }
+
   /**
    * Extracts function signatures and generates C++ forward declarations
    */
@@ -428,15 +724,24 @@ class InoConverter {
     const lines = cleanCode.split(/\r?\n/);
     let braceDepth = 0;
 
-    for (const line of lines) {
+    for (let idx = 0; idx < lines.length; idx += 1) {
+      const line = lines[idx];
       if (braceDepth === 0) {
-        const match = line.match(
+        let match = line.match(
           /^[ \t]*([a-zA-Z_][a-zA-Z0-9_:*&<> ]*?\*?)[ \t]+([a-zA-Z_][a-zA-Z0-9_]*)[ \t]*\(([^)]*)\)[ \t]*(?:const)?[ \t]*\{/
         );
+        if (!match && /^[ \t]*[a-zA-Z_].*\)[ \t]*(?:const)?[ \t]*$/.test(line)) {
+          const nextNonEmpty = lines.slice(idx + 1).find((l) => l.trim().length > 0);
+          if (nextNonEmpty && /^[ \t]*\{/.test(nextNonEmpty)) {
+            match = line.match(
+              /^[ \t]*([a-zA-Z_][a-zA-Z0-9_:*&<> ]*?\*?)[ \t]+([a-zA-Z_][a-zA-Z0-9_]*)[ \t]*\(([^)]*)\)[ \t]*(?:const)?[ \t]*$/
+            );
+          }
+        }
         if (match) {
           const returnTypePart = match[1].trim();
           const funcName = match[2].trim();
-          const params = match[3].trim();
+          const params = this._stripDefaultParamValues(match[3]);
 
           if (
             !reserved.has(funcName) &&
@@ -460,6 +765,48 @@ class InoConverter {
     return prototypes;
   }
 
+  static _collectSketchFiles(parentDir, mainInoFile) {
+    const siblingInos = [];
+    const accompanyingFiles = [];
+    const ignoredDirs = new Set(['.git', '.pio', 'node_modules']);
+    const collect = (dir, relPrefix = '') => {
+      if (!fs.existsSync(dir)) return;
+      let entries;
+      try {
+        entries = fs.readdirSync(dir, { withFileTypes: true });
+      } catch {
+        return;
+      }
+      for (const entry of entries) {
+        if (entry.name.startsWith('.') || ignoredDirs.has(entry.name.toLowerCase())) continue;
+        const fullPath = path.join(dir, entry.name);
+        const relName = relPrefix ? `${relPrefix}/${entry.name}` : entry.name;
+        if (entry.isDirectory()) {
+          // Arduino sketch tabs are only siblings of the main sketch. Companion
+          // C/C++ files may be nested under src/ and include/.
+          if (relPrefix === '' && entry.name.toLowerCase() !== 'src' && entry.name.toLowerCase() !== 'include') continue;
+          collect(fullPath, relName);
+        } else if (entry.isFile()) {
+          if (!relPrefix && /\.ino$/i.test(entry.name) && path.resolve(fullPath) !== path.resolve(mainInoFile)) {
+            siblingInos.push({ name: entry.name, path: fullPath });
+          } else if (/\.(h|hpp|cpp|c)$/i.test(entry.name)) {
+            const root = relPrefix.toLowerCase().startsWith('include') ? 'include' : relPrefix.toLowerCase().startsWith('src') ? 'src' : '';
+            const relativePath = root ? relName.slice(root.length + 1) : entry.name;
+            accompanyingFiles.push({
+              name: entry.name,
+              relName,
+              relativePath,
+              path: fullPath,
+              type: /\.(h|hpp)$/i.test(entry.name) ? 'header' : 'source',
+            });
+          }
+        }
+      }
+    };
+    collect(parentDir);
+    return { siblingInos, accompanyingFiles };
+  }
+
   /**
    * Analyzes an Arduino sketch without modifying disk yet, providing complete
    * library resolution, board suggestion, and multi-file breakdown for beginners.
@@ -475,50 +822,33 @@ class InoConverter {
 
     if (stats.isDirectory()) {
       sketchDir = inoPath;
-      const files = fs.readdirSync(sketchDir).filter((f) => f.endsWith('.ino'));
-      if (files.length === 0) {
-        throw new Error(`No .ino files found in directory: ${sketchDir}`);
-      }
-      const dirName = path.basename(sketchDir);
-      const matchDir = files.find((f) => f === `${dirName}.ino`);
-      mainInoFile = path.join(sketchDir, matchDir || files[0]);
+      mainInoFile = this._findMainInoFile(sketchDir);
     }
 
-    const sketchName = path.basename(mainInoFile, '.ino');
+    const sketchName = path.basename(mainInoFile).replace(/\.ino$/i, '');
     const parentDir = path.dirname(mainInoFile);
 
-    // Discover sibling .ino files and accompanying files in sketch folder
-    let siblingInos = [];
-    let accompanyingFiles = [];
+    // Discover sibling .ino files and companion files recursively under src/ and include/.
+    const { siblingInos, accompanyingFiles } = this._collectSketchFiles(parentDir, mainInoFile);
 
-    try {
-      const allFiles = fs.readdirSync(parentDir, { withFileTypes: true });
-      for (const entry of allFiles) {
-        if (entry.isFile()) {
-          const fullPath = path.join(parentDir, entry.name);
-          if (entry.name.endsWith('.ino') && path.resolve(fullPath) !== path.resolve(mainInoFile)) {
-            siblingInos.push({ name: entry.name, path: fullPath });
-          } else if (/\.(h|hpp|cpp|c)$/i.test(entry.name)) {
-            accompanyingFiles.push({
-              name: entry.name,
-              path: fullPath,
-              type: /\.(h|hpp)$/i.test(entry.name) ? 'header' : 'source',
-            });
-          }
-        }
-      }
-    } catch {}
-
-    // Read full sketch text across all .ino files
+    // Read full sketch text across all .ino files AND accompanying .h/.hpp/.cpp/.c files
+    // so libraries included only in companion headers/sources are detected too.
     let fullContent = fs.readFileSync(mainInoFile, 'utf8');
     for (const sib of siblingInos) {
       try {
         fullContent += '\n\n' + fs.readFileSync(sib.path, 'utf8');
       } catch {}
     }
+    let scanContent = fullContent;
+    for (const acc of accompanyingFiles) {
+      try {
+        scanContent += '\n\n' + fs.readFileSync(acc.path, 'utf8');
+      } catch {}
+    }
 
     // Auto-detect board
-    const detectedBoardKey = this.detectBoardFromCode(fullContent);
+    const detectedBoardKey = this.detectBoardFromCode(scanContent);
+    const detectedBoardMatched = this._hasExplicitBoardMatch(scanContent);
     const detectedBoard = this.BOARD_PROFILES[detectedBoardKey] || this.BOARD_PROFILES.esp32dev;
 
     // Scan Turbo IDE managed libraries and the owning library of an example sketch
@@ -563,13 +893,14 @@ class InoConverter {
       }
     }
 
-    // Extract all #include statements
+    // Extract all active (uncommented) #include statements across .ino AND accompanying .h/.cpp files
     const includeRegex = /^[ \t]*#include[ \t]+[<"]([^>"]+)[>"]/gm;
+    const uncommentedContent = this._stripCommentsForIncludeScan(scanContent);
     const detectedLibraries = [];
     const seenHeaders = new Set();
     let match;
 
-    while ((match = includeRegex.exec(fullContent)) !== null) {
+    while ((match = includeRegex.exec(uncommentedContent)) !== null) {
       const rawHeader = match[1].trim();
       const headerLower = rawHeader.toLowerCase();
 
@@ -577,8 +908,13 @@ class InoConverter {
       seenHeaders.add(headerLower);
 
       // Check if it's a local header in the sketch folder
+      const baseHeaderLower = path.basename(headerLower);
       const isLocalSketchHeader = accompanyingFiles.some(
-        (f) => f.name.toLowerCase() === headerLower
+        (f) =>
+          f.type === 'header' &&
+          (f.name.toLowerCase() === headerLower ||
+            f.name.toLowerCase() === baseHeaderLower ||
+            (f.relName && f.relName.toLowerCase() === headerLower))
       );
 
       if (isLocalSketchHeader) {
@@ -612,35 +948,8 @@ class InoConverter {
         continue;
       }
 
-      // Check known library catalog
-      const known = this.KNOWN_LIBRARIES[headerLower];
-      if (known) {
-        const specName = known.packageSpec.split('@')[0].trim().toLowerCase();
-        const alreadyInIni = Array.from(existingLibDeps).some(
-          (dep) => dep.includes(specName) || dep.includes(known.name.toLowerCase())
-        );
-        const alreadyInLib = existingLibDirs.has(known.name.toLowerCase());
-
-        detectedLibraries.push({
-          header: rawHeader,
-          name: known.name,
-          category: 'registry',
-          categoryLabel: 'PlatformIO Registry',
-          packageSpec: known.packageSpec,
-          status: alreadyInIni || alreadyInLib ? 'already_installed' : 'ready_to_install',
-          statusText: alreadyInIni
-            ? 'Already configured in platformio.ini'
-            : alreadyInLib
-            ? 'Already present in project lib/'
-            : 'Will be added to platformio.ini (lib_deps)',
-          selected: !alreadyInIni && !alreadyInLib,
-          description: `Official registry package: ${known.packageSpec}`,
-        });
-        continue;
-      }
-
-      // Check Turbo IDE managed libraries or the sketch's owning local library
-      const localArduino = librariesMap.get(headerLower) || folderMap.get(headerLower.replace(/\.h$/i, ''));
+      // Check Turbo IDE managed libraries or the sketch's owning local library first (offline & instant)
+      const localArduino = this._findLocalLibraryForHeader(rawHeader, librariesMap, folderMap);
       if (localArduino) {
         const isOwningLibrary = Boolean(localArduino.isOwningLibrary);
         const alreadyInLib = existingLibDirs.has(localArduino.libName.toLowerCase()) || existingLibDirs.has(localArduino.folderName.toLowerCase());
@@ -664,17 +973,44 @@ class InoConverter {
         continue;
       }
 
-      // Unknown or custom library
+      // Check known library catalog
+      const known = this.KNOWN_LIBRARIES[headerLower];
+      if (known) {
+        const specName = known.packageSpec.split('@')[0].trim().toLowerCase();
+        const alreadyInIni = Array.from(existingLibDeps).some(
+          (dep) => dep.includes(specName) || dep.includes(known.name.toLowerCase())
+        );
+        const alreadyInLib = existingLibDirs.has(known.name.toLowerCase());
+
+        detectedLibraries.push({
+          header: rawHeader,
+          name: known.name,
+          category: 'registry',
+          categoryLabel: 'PlatformIO Registry',
+          packageSpec: known.packageSpec,
+          status: alreadyInIni || alreadyInLib ? 'already_installed' : 'ready_to_install',
+          statusText: alreadyInIni
+            ? 'Already configured in platformio.ini'
+            : alreadyInLib
+            ? 'Already present in project lib/'
+            : 'Will be auto-installed into project lib/',
+          selected: !alreadyInIni && !alreadyInLib,
+          description: `Auto-installs package: ${known.packageSpec}`,
+        });
+        continue;
+      }
+
+      // Unknown or custom library (can still be auto-searched and installed during conversion)
       detectedLibraries.push({
         header: rawHeader,
         name: rawHeader.replace(/\.h$/i, ''),
         category: 'unknown',
-        categoryLabel: 'Custom / Third-party',
+        categoryLabel: 'Auto-Search Registry',
         packageSpec: null,
-        status: 'manual_check',
-        statusText: 'Custom header - verify if local or search library catalog',
-        selected: false,
-        description: 'Third-party header not found in default catalog',
+        status: 'auto_search',
+        statusText: 'Will search Arduino & PlatformIO registries and install into project lib/',
+        selected: true,
+        description: `Header not in built-in catalog; will auto-search online registries for "${rawHeader}"`,
       });
     }
 
@@ -686,6 +1022,7 @@ class InoConverter {
       siblingInos,
       accompanyingFiles,
       detectedBoard: detectedBoardKey,
+      detectedBoardMatched,
       boardProfile: detectedBoard,
       boardProfiles: this.BOARD_PROFILES,
       detectedLibraries,
@@ -699,9 +1036,12 @@ class InoConverter {
    * without overwriting custom build flags or environment configs!
    */
   static updatePlatformioIniWithDependencies(iniPath, libSpecsToAdd, profile = null) {
+    const projectDir = path.dirname(iniPath);
+    const targetProfile = profile || this.BOARD_PROFILES.esp32dev;
+    const wroteManifest = BoardManifests.ensureProjectBoardManifest(projectDir, targetProfile.board);
+
     if (!fs.existsSync(iniPath)) {
       // Create new platformio.ini
-      const targetProfile = profile || this.BOARD_PROFILES.esp32dev;
       let iniContent =
         `; ==============================================================================\n` +
         `; PlatformIO Project Configuration (Turbo IDE TurboEngine)\n` +
@@ -710,17 +1050,10 @@ class InoConverter {
         `[platformio]\n` +
         `default_envs = ${targetProfile.board}\n` +
         `src_dir = src\n` +
-        `include_dir = include\n\n` +
-        `[env:${targetProfile.board}]\n` +
-        `platform = ${targetProfile.platform}\n` +
-        `board = ${targetProfile.board}\n` +
-        `framework = ${targetProfile.framework}\n` +
-        `upload_speed = ${targetProfile.uploadSpeed}\n` +
-        `monitor_speed = ${targetProfile.monitorSpeed}\n` +
-        `build_flags = \n` +
-        `    -std=gnu++17\n` +
-        `    -Iinclude\n` +
-        `    -Isrc\n`;
+        `include_dir = include\n` +
+        (wroteManifest ? `boards_dir = boards\n` : '') +
+        `\n` +
+        `${BoardManifests.buildEnvConfigLines(targetProfile).join('\n')}\n`;
 
       const uniqueSpecs = [...new Set(libSpecsToAdd || [])];
       if (uniqueSpecs.length > 0) {
@@ -735,13 +1068,24 @@ class InoConverter {
     const content = fs.readFileSync(iniPath, 'utf8');
     const lines = content.split(/\r?\n/);
     const sectionHeader = /^\s*\[([^\]]+)\]\s*$/;
-    const targetSectionName = `env:${(profile || this.BOARD_PROFILES.esp32dev).board}`.toLowerCase();
+    const targetSectionName = `env:${targetProfile.board}`.toLowerCase();
     const sections = [];
     for (let i = 0; i < lines.length; i++) {
       const match = lines[i].match(sectionHeader);
       if (match) {
         if (sections.length > 0) sections[sections.length - 1].end = i;
         sections.push({ name: match[1].trim().toLowerCase(), start: i, end: lines.length });
+      }
+    }
+
+    if (wroteManifest) {
+      const pioSec = sections.find((s) => s.name === 'platformio');
+      if (pioSec && !lines.slice(pioSec.start, pioSec.end).some((l) => /^\s*boards_dir\s*=/i.test(l))) {
+        lines.splice(pioSec.start + 1, 0, 'boards_dir = boards');
+        for (const s of sections) {
+          if (s.start > pioSec.start) s.start += 1;
+          if (s.end > pioSec.start) s.end += 1;
+        }
       }
     }
 
@@ -753,24 +1097,14 @@ class InoConverter {
     // workspace. Add a real environment section instead of silently placing
     // dependencies in a generic section that PlatformIO may not use.
     if (!targetEnvironmentSection && !commonEnvironmentSection) {
-      const targetProfile = profile || this.BOARD_PROFILES.esp32dev;
       const environmentBlock = [
         '',
-        `[env:${targetProfile.board}]`,
-        `platform = ${targetProfile.platform}`,
-        `board = ${targetProfile.board}`,
-        `framework = ${targetProfile.framework}`,
-        `upload_speed = ${targetProfile.uploadSpeed}`,
-        `monitor_speed = ${targetProfile.monitorSpeed}`,
-        'build_flags =',
-        '    -std=gnu++17',
-        '    -Iinclude',
-        '    -Isrc',
+        ...BoardManifests.buildEnvConfigLines(targetProfile),
         '',
       ];
       lines.push(...environmentBlock);
       fs.writeFileSync(iniPath, lines.join('\n'), 'utf8');
-      return this.updatePlatformioIniWithDependencies(iniPath, libSpecsToAdd, profile);
+      return this.updatePlatformioIniWithDependencies(iniPath, libSpecsToAdd, targetProfile);
     }
     const sectionStart = targetSection ? targetSection.start : -1;
     const sectionEnd = targetSection ? targetSection.end : lines.length;
@@ -986,28 +1320,41 @@ class InoConverter {
 
     if (stats.isDirectory()) {
       sketchDir = inoPath;
-      const files = fs.readdirSync(sketchDir).filter((f) => f.endsWith('.ino'));
-      if (files.length === 0) {
-        throw new Error(`No .ino files found in directory: ${sketchDir}`);
-      }
-      const dirName = path.basename(sketchDir);
-      const matchDir = files.find((f) => f === `${dirName}.ino`);
-      mainInoFile = path.join(sketchDir, matchDir || files[0]);
+      mainInoFile = this._findMainInoFile(sketchDir);
     }
 
-    const sketchBaseName = projectName || path.basename(mainInoFile, '.ino');
+    const defaultProjectName = path.basename(mainInoFile).replace(/\.ino$/i, '');
+    const sketchBaseName = this._sanitizeProjectName(projectName || defaultProjectName, 'ArduinoSketch');
     const parentDir = path.dirname(mainInoFile);
 
     // Determine target project directory
     let targetDir;
     if (asNewProject) {
       if (destinationDir) {
-        targetDir = path.join(destinationDir, sketchBaseName);
+        const resolvedDest = path.resolve(destinationDir);
+        const destEmpty = !fs.existsSync(resolvedDest) || fs.readdirSync(resolvedDest).length === 0;
+        if (destEmpty && path.basename(resolvedDest).toLowerCase() === sketchBaseName.toLowerCase()) {
+          targetDir = resolvedDest;
+        } else {
+          targetDir = path.join(resolvedDest, sketchBaseName);
+        }
       } else {
         targetDir = path.join(sketchDir, `${sketchBaseName}_project`);
       }
     } else {
       targetDir = projectDir || sketchDir;
+    }
+
+    if (asNewProject && fs.existsSync(targetDir)) {
+      let hasExistingContent = false;
+      try {
+        hasExistingContent = fs.readdirSync(targetDir).length > 0;
+      } catch {
+        hasExistingContent = true;
+      }
+      if (hasExistingContent && !overwrite) {
+        throw new Error(`Destination project already exists and is not empty: ${targetDir}. Enable overwrite to reuse it.`);
+      }
     }
 
     // 1. Isolate sketch if requested on existing workspace
@@ -1016,27 +1363,8 @@ class InoConverter {
       backupDir = this.backupExistingFirmware(targetDir);
     }
 
-    // 2. Discover sibling .ino and accompanying .h/.cpp files
-    const siblingInos = [];
-    const accompanyingFiles = [];
-
-    try {
-      const allFiles = fs.readdirSync(parentDir, { withFileTypes: true });
-      for (const entry of allFiles) {
-        if (entry.isFile()) {
-          const fullPath = path.join(parentDir, entry.name);
-          if (entry.name.endsWith('.ino') && path.resolve(fullPath) !== path.resolve(mainInoFile)) {
-            siblingInos.push({ name: entry.name, path: fullPath });
-          } else if (/\.(h|hpp|cpp|c)$/i.test(entry.name)) {
-            accompanyingFiles.push({
-              name: entry.name,
-              path: fullPath,
-              type: /\.(h|hpp)$/i.test(entry.name) ? 'header' : 'source',
-            });
-          }
-        }
-      }
-    } catch {}
+    // 2. Discover sibling .ino and companion .h/.cpp files recursively.
+    const { siblingInos, accompanyingFiles } = this._collectSketchFiles(parentDir, mainInoFile);
 
     // Read sketch content. Concatenate sibling .ino files with clear section markers
     let inoContent = fs.readFileSync(mainInoFile, 'utf8');
@@ -1049,11 +1377,16 @@ class InoConverter {
       } catch {}
     }
 
+    let fullScanContent = inoContent;
+    for (const acc of accompanyingFiles) {
+      try {
+        fullScanContent += '\n\n' + fs.readFileSync(acc.path, 'utf8');
+      } catch {}
+    }
+
     // 3. Auto-detect board
-    const envKey =
-      targetEnv && this.BOARD_PROFILES[targetEnv]
-        ? targetEnv
-        : this.detectBoardFromCode(inoContent);
+    const resolvedEnvKey = this.resolveBoardProfileKey(targetEnv);
+    const envKey = resolvedEnvKey || this.detectBoardFromCode(fullScanContent);
     const profile = this.BOARD_PROFILES[envKey] || this.BOARD_PROFILES.esp32dev;
 
     // 4. Extract function prototypes, structs, and includes
@@ -1066,8 +1399,27 @@ class InoConverter {
     let insideStructOrEnum = false;
     let structBuffer = '';
     let ppDepth = 0;
+    let inBlockComment = false;
 
     for (const line of lines) {
+      const trimmedLine = line.trim();
+      if (inBlockComment) {
+        otherLines.push(line);
+        if (trimmedLine.includes('*/')) {
+          inBlockComment = false;
+        }
+        continue;
+      }
+      if (trimmedLine.startsWith('/*') && !trimmedLine.includes('*/')) {
+        inBlockComment = true;
+        otherLines.push(line);
+        continue;
+      }
+      if (trimmedLine.startsWith('//')) {
+        otherLines.push(line);
+        continue;
+      }
+
       if (/^[ \t]*#[ \t]*if(?:def|ndef)?\b/.test(line)) {
         ppDepth += 1;
         otherLines.push(line);
@@ -1209,8 +1561,10 @@ class InoConverter {
     const importedAccompanying = [];
     if (importAccompanyingFiles && accompanyingFiles.length > 0) {
       for (const acc of accompanyingFiles) {
-        const dest = acc.type === 'header' ? path.join(includeDir, acc.name) : path.join(srcDir, acc.name);
+        const relativePath = acc.relativePath || acc.name;
+        const dest = acc.type === 'header' ? path.join(includeDir, relativePath) : path.join(srcDir, relativePath);
         try {
+          fs.mkdirSync(path.dirname(dest), { recursive: true });
           fs.copyFileSync(acc.path, dest);
           importedAccompanying.push({ name: acc.name, dest });
         } catch {}
@@ -1224,17 +1578,23 @@ class InoConverter {
       this.copyRecursiveSync(sketchDataDir, targetDataDir);
     }
 
-    // 10. Auto-detect library dependencies from managed and owning local libraries
+    // 10. Auto-detect library dependencies from managed, owning local, registry, and unknown headers
     const { librariesMap, folderMap } = this.resolveSketchLibraries(mainInoFile, managedLibDir);
     const libsForIni = [];
     const localLibsToCopy = [];
+    const unknownHeaders = [];
     const detectedAll = [];
+    const localAccompanyingHeaders = new Set(
+      accompanyingFiles.filter((f) => f.type === 'header').map((f) => f.name.toLowerCase())
+    );
 
     // If explicit list of libraries passed from frontend modal, use that!
     if (selectedLibraries && Array.isArray(selectedLibraries)) {
       for (const item of selectedLibraries) {
         if (typeof item === 'string') {
           libsForIni.push(item);
+        } else if (item.autoResolveHeader) {
+          unknownHeaders.push(item.autoResolveHeader);
         } else if (item.packageSpec) {
           libsForIni.push(item.packageSpec);
         } else if (item.localPath || item.folderPath) {
@@ -1246,34 +1606,47 @@ class InoConverter {
         }
       }
     } else {
-      // Auto-detect from includeLines
-      for (const inc of includeLines) {
-        const match = inc.match(/#include\s+[<"]([^>"]+)[>"]/);
-        if (match) {
-          const header = match[1];
-          const headerLower = header.toLowerCase();
+      // Auto-detect from all active (uncommented) #include lines across .ino and accompanying files
+      const allIncludeMatches = this._stripCommentsForIncludeScan(fullScanContent).matchAll(
+        /^[ \t]*#include[ \t]+[<"]([^>"]+)[>"]/gm
+      );
+      const seenConvHeaders = new Set();
+      for (const match of allIncludeMatches) {
+        const header = match[1].trim();
+        const headerLower = header.toLowerCase();
+        const baseHeaderLower = path.basename(headerLower);
+        if (seenConvHeaders.has(headerLower)) continue;
+        seenConvHeaders.add(headerLower);
 
-          if (this.BUILTIN_HEADERS.has(headerLower)) continue;
+        if (
+          this.BUILTIN_HEADERS.has(headerLower) ||
+          localAccompanyingHeaders.has(headerLower) ||
+          localAccompanyingHeaders.has(baseHeaderLower)
+        ) {
+          continue;
+        }
 
-          // Check known registry
-          if (this.KNOWN_LIBRARIES[headerLower]) {
-            const spec = this.KNOWN_LIBRARIES[headerLower].packageSpec;
-            if (!libsForIni.includes(spec)) {
-              libsForIni.push(spec);
-              detectedAll.push(this.KNOWN_LIBRARIES[headerLower].name);
-            }
+        // Check Turbo IDE managed & owning local libraries first
+        if (autoCopyArduinoLibs) {
+          const local = this._findLocalLibraryForHeader(header, librariesMap, folderMap);
+          if (local && !localLibsToCopy.some((l) => l.libName === local.libName)) {
+            localLibsToCopy.push(local);
+            detectedAll.push(local.libName);
             continue;
           }
-
-          // Check Turbo IDE managed libraries
-          if (autoCopyArduinoLibs) {
-            const local = librariesMap.get(headerLower) || folderMap.get(headerLower.replace(/\.h$/i, ''));
-            if (local && !localLibsToCopy.some((l) => l.libName === local.libName)) {
-              localLibsToCopy.push(local);
-              detectedAll.push(local.libName);
-            }
-          }
         }
+
+        // Check known registry
+        if (this.KNOWN_LIBRARIES[headerLower]) {
+          const spec = this.KNOWN_LIBRARIES[headerLower].packageSpec;
+          if (!libsForIni.includes(spec)) {
+            libsForIni.push(spec);
+            detectedAll.push(this.KNOWN_LIBRARIES[headerLower].name);
+          }
+          continue;
+        }
+
+        unknownHeaders.push(header);
       }
     }
 
@@ -1320,6 +1693,7 @@ class InoConverter {
       detectedLibraries: detectedAll,
       librariesAddedToIni: iniResult.added,
       librariesCopiedToLib: copiedLocalLibs,
+      unknownHeaders,
       accompanyingFilesImported: importedAccompanying,
       siblingInosCount: siblingInos.length,
       backupPath: originalBackup,

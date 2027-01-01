@@ -62,12 +62,18 @@ export const getCommandRegistry = (): CommandItem[] => {
     },
     {
       id: 'build.clean',
-      title: 'Clean Build Cache & Artifacts',
+      title: 'Clear Project Cache Memory',
       category: 'Build',
       action: async () => {
         panel.setActiveTab('output');
-        await project.cleanBuild();
-        notificationService.info('Turbo IDE build cache and artifacts cleaned.');
+        const res = await project.cleanBuild();
+        if (res.success) {
+          notificationService.info(
+            `Cleared project cache memory (${(res.freedBytes || 0) > 0 ? `${res.formattedSize} freed` : 'already clean'}).`
+          );
+        } else {
+          notificationService.error(res.error || 'Open a project folder before clearing cache memory.');
+        }
       },
     },
     {
@@ -168,6 +174,20 @@ export const getCommandRegistry = (): CommandItem[] => {
           next.nightLightEnabled
             ? `Night Light enabled (${next.nightLightIntensity}% intensity)`
             : 'Night Light turned off'
+        );
+      },
+    },
+    {
+      id: 'editor.toggle_auto_save',
+      title: `Auto Save Mode: ${settings.autoSave ? 'Deactivate (Turn Off)' : 'Activate (Turn On)'}`,
+      category: 'Preferences',
+      action: () => {
+        const next = !useSettingsStore.getState().autoSave;
+        settings.setAutoSave(next);
+        notificationService.info(
+          next
+            ? `Auto Save Mode activated (${useSettingsStore.getState().autoSaveDelayMs} ms delay)`
+            : 'Auto Save Mode deactivated'
         );
       },
     },

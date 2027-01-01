@@ -14,7 +14,10 @@ const GithubCliService = require('./githubCliService.cjs');
 const ToolchainService = require('./toolchainService.cjs');
 const UsbDriverService = require('./usbDriverService.cjs');
 const GitRemoteService = require('./gitRemoteService.cjs');
+const BoardConfigService = require('./boardConfig.cjs');
+const BoardManifests = require('./boardManifests.cjs');
 const AppPaths = require('./appPaths.cjs');
+const WorkspacePathUtils = require('./workspacePathUtils.cjs');
 const { buildContextMenuTemplate } = require('./contextMenu.cjs');
 
 const execAsync = util.promisify(exec);
@@ -33,6 +36,8 @@ try {
 }
 
 let mainWindow = null;
+let allowWindowClose = false;
+let closeAckTimer = null;
 
 function isPackagedRuntime() {
   return Boolean(app.isPackaged || __dirname.includes('app.asar'));
@@ -155,18 +160,159 @@ function sendBuildLog(message) {
 
 let activeUploadProc = null;
 
+function preparePlatformIOProjectConf(projectDir, managedLibDir) {
+  if (!projectDir || !fs.existsSync(projectDir)) return { tempIniPath: '' };
+  const iniPath = path.join(projectDir, 'platformio.ini');
+  if (!fs.existsSync(iniPath)) return { tempIniPath: '' };
+
+  const projectLibRoot = path.join(projectDir, 'lib');
+  if (managedLibDir && fs.existsSync(managedLibDir)) {
+    try {
+      const managedIndex = LibraryService._indexLibraryFoldersForResolution(managedLibDir);
+      const projIndex = LibraryService._indexLibraryFoldersForResolution(projectLibRoot);
+
+      // Copy any managed libraries matching lib_deps entries into project lib/
+      const rawIni = fs.readFileSync(iniPath, 'utf8');
+      const depLines = [];
+      let inDeps = false;
+      for (const line of rawIni.split(/\r?\n/)) {
+        const trimmed = line.trim();
+        if (LibraryService._isLibDepsHeaderLine(line) && !/^[ \t]/.test(line)) {
+          inDeps = true;
+          const inlineVal = trimmed.slice(trimmed.indexOf('=') + 1).trim();
+          if (inlineVal) depLines.push(...inlineVal.split(',').map((s) => s.trim()).filter(Boolean));
+          continue;
+        }
+        if (inDeps) {
+          if (trimmed.startsWith('[') || (line.length > 0 && !/^[ \t]/.test(line) && trimmed.includes('='))) {
+            inDeps = false;
+          } else if (trimmed && !trimmed.startsWith(';') && !trimmed.startsWith('#')) {
+            depLines.push(trimmed);
+          }
+        }
+      }
+      for (const dep of depLines) {
+        const cleanLeaf = dep.split('@')[0].trim().split('/').pop();
+        const key = LibraryService._normalizeLibraryKey(cleanLeaf);
+        if (!key || projIndex.byNormName.has(key)) continue;
+        const match = managedIndex.byNormName.get(key);
+        if (match) {
+          fs.mkdirSync(projectLibRoot, { recursive: true });
+          LibraryService._copyLocalLibraryToProject(match.folderPath, projectLibRoot, match.libName);
+        }
+      }
+
+      // Also copy any managed libraries directly #included in src/ or include/
+      for (const scanRoot of [path.join(projectDir, 'src'), path.join(projectDir, 'include')]) {
+        if (!fs.existsSync(scanRoot)) continue;
+        const stack = [scanRoot];
+        while (stack.length > 0) {
+          const dir = stack.pop();
+          for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+            const full = path.join(dir, entry.name);
+            if (entry.isDirectory()) {
+              stack.push(full);
+            } else if (/\.(cpp|c|h|hpp|ino)$/i.test(entry.name)) {
+              const code = fs.readFileSync(full, 'utf8');
+              for (const m of code.matchAll(/^[ \t]*#include[ \t]+[<"]([^>"]+)[>"]/gm)) {
+                const hdr = m[1].trim().toLowerCase();
+                const updatedProjIndex = LibraryService._indexLibraryFoldersForResolution(projectLibRoot);
+                if (updatedProjIndex.byHeader.has(hdr)) continue;
+                const managedMatch =
+                  managedIndex.byHeader.get(hdr) ||
+                  managedIndex.byHeader.get(path.basename(hdr));
+                if (managedMatch) {
+                  fs.mkdirSync(projectLibRoot, { recursive: true });
+                  LibraryService._copyLocalLibraryToProject(managedMatch.folderPath, projectLibRoot, managedMatch.libName);
+                }
+              }
+            }
+          }
+        }
+      }
+    } catch {}
+  }
+
+  // Strip lib_deps entries already satisfied in project lib/ on a temp conf so
+  // PlatformIO builds offline/cleanly without hitting UnknownPackageError.
+  try {
+    const projIndex = LibraryService._indexLibraryFoldersForResolution(projectLibRoot);
+    if (projIndex.byNormName.size === 0) return { tempIniPath: '' };
+    const isSatisfiedInProject = (spec) => {
+      const cleanLeaf = String(spec || '').split('@')[0].trim().split('/').pop();
+      const key = LibraryService._normalizeLibraryKey(cleanLeaf);
+      return Boolean(key && projIndex.byNormName.has(key));
+    };
+
+    const rawIni = fs.readFileSync(iniPath, 'utf8');
+    const lines = rawIni.split(/\r?\n/);
+    const filtered = [];
+    let inLibDeps = false;
+    let removedAny = false;
+    for (const line of lines) {
+      const trimmed = line.trim();
+      if (LibraryService._isLibDepsHeaderLine(line) && !/^[ \t]/.test(line)) {
+        inLibDeps = true;
+        const inlineVal = trimmed.slice(trimmed.indexOf('=') + 1).trim();
+        if (inlineVal) {
+          const parts = inlineVal.split(',').map((s) => s.trim()).filter(Boolean);
+          const kept = parts.filter((s) => !isSatisfiedInProject(s));
+          if (kept.length !== parts.length) removedAny = true;
+          filtered.push(kept.length > 0 ? `lib_deps = ${kept.join(', ')}` : 'lib_deps =');
+        } else {
+          filtered.push(line);
+        }
+        continue;
+      }
+      if (inLibDeps) {
+        if (trimmed.startsWith('[') || (line.length > 0 && !/^[ \t]/.test(line) && trimmed.includes('='))) {
+          inLibDeps = false;
+          filtered.push(line);
+        } else if (trimmed && !trimmed.startsWith(';') && !trimmed.startsWith('#')) {
+          if (isSatisfiedInProject(trimmed)) removedAny = true;
+          else filtered.push(line);
+        } else {
+          filtered.push(line);
+        }
+        continue;
+      }
+      filtered.push(line);
+    }
+    if (!removedAny) return { tempIniPath: '' };
+    const turboTmpDir = path.join(projectDir, '.pio', 'turbo');
+    fs.mkdirSync(turboTmpDir, { recursive: true });
+    const tempIniPath = path.join(turboTmpDir, `_pio_conf_${Date.now()}.ini`);
+    fs.writeFileSync(tempIniPath, filtered.join('\n'), 'utf8');
+    return { tempIniPath };
+  } catch {
+    return { tempIniPath: '' };
+  }
+}
+
 function runPlatformIO(args, { onComplete, onProgress, inactivityTimeoutMs = 0, trackUpload = false } = {}) {
   const pioExe = resolvePlatformIOExecutable();
+  const hasExplicitConf = args.includes('-c') || args.includes('--project-conf');
+  const { tempIniPath } = hasExplicitConf
+    ? { tempIniPath: '' }
+    : preparePlatformIOProjectConf(currentWorkspacePath, getManagedLibraryDir());
+  const finalArgs = tempIniPath ? [...args, '--project-conf', tempIniPath] : args;
+
   return new Promise((resolve, reject) => {
     let output = '';
     let stalledOut = false;
-    const proc = spawn(pioExe, args, {
+    const proc = spawn(pioExe, finalArgs, {
       cwd: currentWorkspacePath,
       windowsHide: true,
       stdio: ['ignore', 'pipe', 'pipe'],
       env: ToolchainService.buildPioChildEnv(),
     });
     if (trackUpload) activeUploadProc = proc;
+
+    const cleanupTempIni = () => {
+      if (tempIniPath) {
+        try { fs.rmSync(tempIniPath, { force: true }); } catch {}
+      }
+    };
 
     let watchdog = null;
     const resetWatchdog = () => {
@@ -215,11 +361,13 @@ function runPlatformIO(args, { onComplete, onProgress, inactivityTimeoutMs = 0, 
     proc.stdout.on('data', handleStream);
     proc.stderr.on('data', handleStream);
     proc.on('error', (error) => {
+      cleanupTempIni();
       if (watchdog) clearTimeout(watchdog);
       if (trackUpload && activeUploadProc === proc) activeUploadProc = null;
       reject(new Error(`${error.message}${output ? `\n${output}` : ''}`));
     });
     proc.on('close', (code) => {
+      cleanupTempIni();
       if (watchdog) clearTimeout(watchdog);
       if (trackUpload && activeUploadProc === proc) activeUploadProc = null;
       if (stalledOut) {
@@ -303,13 +451,18 @@ function resolveWindowIcon() {
 }
 
 function createWindow() {
+  allowWindowClose = false;
+  if (closeAckTimer) {
+    clearTimeout(closeAckTimer);
+    closeAckTimer = null;
+  }
   mainWindow = new BrowserWindow({
     width: 1280,
     height: 800,
     minWidth: 1000,
     minHeight: 650,
     icon: resolveWindowIcon(),
-    backgroundColor: '#0b0f17',
+    backgroundColor: '#000000',
     frame: false,
     autoHideMenuBar: true,
     show: false, // Show once ready-to-show (with a short fallback so dev startup never hangs invisibly)
@@ -428,10 +581,36 @@ function createWindow() {
 
   mainWindow.webContents.on('render-process-gone', (_event, details) => {
     console.error('[Turbo IDE] Renderer process exited:', details);
+    allowWindowClose = true;
+  });
+
+  mainWindow.on('close', (event) => {
+    if (allowWindowClose) return;
+    if (!mainWindow || mainWindow.isDestroyed() || mainWindow.webContents.isDestroyed()) return;
+    if (mainWindow.webContents.isLoading()) return;
+
+    event.preventDefault();
+    if (closeAckTimer) {
+      clearTimeout(closeAckTimer);
+      closeAckTimer = null;
+    }
+    closeAckTimer = setTimeout(() => {
+      closeAckTimer = null;
+      allowWindowClose = true;
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.close();
+      }
+    }, 1500);
+
+    mainWindow.webContents.send('window:close-requested');
   });
 
   mainWindow.on('closed', () => {
     clearTimeout(showFallbackTimer);
+    if (closeAckTimer) {
+      clearTimeout(closeAckTimer);
+      closeAckTimer = null;
+    }
     mainWindow = null;
   });
 }
@@ -484,7 +663,27 @@ ipcMain.on('window:reset-size', () => {
 });
 
 ipcMain.on('window:close', () => {
-  if (mainWindow) mainWindow.close();
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.close();
+  }
+});
+
+ipcMain.on('window:close-ack', () => {
+  if (closeAckTimer) {
+    clearTimeout(closeAckTimer);
+    closeAckTimer = null;
+  }
+});
+
+ipcMain.on('window:confirm-close', () => {
+  if (closeAckTimer) {
+    clearTimeout(closeAckTimer);
+    closeAckTimer = null;
+  }
+  allowWindowClose = true;
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.close();
+  }
 });
 
 // Helper: Directory Tree Walker for Workspace Explorer
@@ -612,31 +811,62 @@ ipcMain.handle('project:openFile', async () => {
 ipcMain.handle('project:create', async (event, { name, board, framework, template = 'blank', location } = {}) => {
   try {
     const projName = (name || 'My_Embedded_Project').trim().replace(/[^a-zA-Z0-9_-]/g, '_');
-    const isCurrentWorkspaceAProject = fs.existsSync(path.join(currentWorkspacePath, 'platformio.ini'));
-    const baseDir = location || (isCurrentWorkspaceAProject ? path.dirname(currentWorkspacePath) : currentWorkspacePath);
-    const targetDir = path.join(baseDir, projName);
+    const targetDir = WorkspacePathUtils.resolveNewProjectDir({
+      currentWorkspacePath,
+      hasActiveWorkspace,
+      projName,
+      location,
+    });
 
-    const profile = InoConverter.BOARD_PROFILES[board] || InoConverter.BOARD_PROFILES.esp32dev;
+    const resolvedBoardKey = InoConverter.resolveBoardProfileKey(board);
+    const profile = InoConverter.BOARD_PROFILES[resolvedBoardKey] || InoConverter.BOARD_PROFILES.esp32dev;
 
     fs.mkdirSync(path.join(targetDir, 'src'), { recursive: true });
     fs.mkdirSync(path.join(targetDir, 'include'), { recursive: true });
     fs.mkdirSync(path.join(targetDir, 'lib'), { recursive: true });
 
-    const templateSources = {
-      blink: `/**\n * ${projName} - LED Blink\n * Target: ${profile.name}\n */\n#include <Arduino.h>\n#include "project_config.h"\n\n#ifndef LED_BUILTIN\n#define LED_BUILTIN 2\n#endif\n\nvoid setup() {\n  Serial.begin(SERIAL_BAUD_RATE);\n  pinMode(LED_BUILTIN, OUTPUT);\n}\n\nvoid loop() {\n  digitalWrite(LED_BUILTIN, HIGH);\n  delay(500);\n  digitalWrite(LED_BUILTIN, LOW);\n  delay(500);\n}\n`,
-      serial: `/**\n * ${projName} - Serial Console\n * Target: ${profile.name}\n */\n#include <Arduino.h>\n#include "project_config.h"\n\nvoid setup() {\n  Serial.begin(SERIAL_BAUD_RATE);\n  while (!Serial && millis() < 3000) { delay(10); }\n  Serial.println("Serial console ready");\n}\n\nvoid loop() {\n  if (Serial.available()) {\n    const String command = Serial.readStringUntil('\\n');\n    Serial.printf("RX: %s\\n", command.c_str());\n  }\n}\n`,
-      rtos: `/**\n * ${projName} - Dual-Core RTOS Template\n * Target: ${profile.name}\n */\n#include <Arduino.h>\n#include "project_config.h"\n\n#if defined(ARDUINO_ARCH_ESP32)\nTaskHandle_t core0Task;\nTaskHandle_t core1Task;\n\nvoid core0Loop(void *parameter) {\n  for (;;) {\n    Serial.println("[CORE 0] heartbeat");\n    vTaskDelay(pdMS_TO_TICKS(1000));\n  }\n}\n\nvoid core1Loop(void *parameter) {\n  for (;;) {\n    vTaskDelay(pdMS_TO_TICKS(1500));\n  }\n}\n#endif\n\nvoid setup() {\n  Serial.begin(SERIAL_BAUD_RATE);\n#if defined(ARDUINO_ARCH_ESP32)\n  xTaskCreatePinnedToCore(core0Loop, "core0", 4096, nullptr, 1, &core0Task, 0);\n  xTaskCreatePinnedToCore(core1Loop, "core1", 4096, nullptr, 1, &core1Task, 1);\n#endif\n}\n\nvoid loop() {\n  delay(1000);\n}\n`,
-      sensor: `/**\n * ${projName} - Sensor Telemetry\n * Target: ${profile.name}\n */\n#include <Arduino.h>\n#include "project_config.h"\n\nvoid setup() {\n  Serial.begin(SERIAL_BAUD_RATE);\n}\n\nvoid loop() {\n  const float sensorValue = analogRead(A0) * (5.0f / 1023.0f);\n  Serial.printf("sensor_v=%.3f\\n", sensorValue);\n  delay(500);\n}\n`,
-      wifi: `/**\n * ${projName} - Wi-Fi / HTTP Template\n * Target: ${profile.name}\n */\n#include <Arduino.h>\n#include "project_config.h"\n\n#if defined(ARDUINO_ARCH_ESP32)\n#include <WiFi.h>\n#endif\n\nvoid setup() {\n  Serial.begin(SERIAL_BAUD_RATE);\n#if defined(ARDUINO_ARCH_ESP32)\n  Serial.println("Configure Wi-Fi credentials and call WiFi.begin(...).");\n#endif\n}\n\nvoid loop() {\n  delay(1000);\n}\n`,
-      blank: `/**\n * ${projName} - Embedded Firmware\n * Target: ${profile.name}\n */\n#include <Arduino.h>\n#include "project_config.h"\n\nvoid setup() {\n  Serial.begin(SERIAL_BAUD_RATE);\n  delay(1000);\n  Serial.println("[SYSTEM] ${projName} initialized successfully.");\n}\n\nvoid loop() {\n  delay(1000);\n}\n`,
-    };
-    const mainCpp = templateSources[template] || templateSources.blank;
+    const frameworkLower = String(framework || '').trim().toLowerCase();
+    const isEspIdf = frameworkLower === 'esp-idf' || frameworkLower === 'espidf';
+    const isBaremetal = frameworkLower === 'baremetal';
+
+    const templateSources = isEspIdf
+      ? {
+          blink: `/**\n * ${projName} - ESP-IDF LED Blink\n * Target: ${profile.name}\n */\n#include <stdio.h>\n#include "freertos/FreeRTOS.h"\n#include "freertos/task.h"\n#include "driver/gpio.h"\n#include "project_config.h"\n\nextern "C" void app_main(void) {\n  printf("[ESP-IDF] ${projName} started\\n");\n  while (true) {\n    vTaskDelay(pdMS_TO_TICKS(500));\n  }\n}\n`,
+          blank: `/**\n * ${projName} - ESP-IDF Firmware\n * Target: ${profile.name}\n */\n#include <stdio.h>\n#include "freertos/FreeRTOS.h"\n#include "freertos/task.h"\n#include "project_config.h"\n\nextern "C" void app_main(void) {\n  printf("[SYSTEM] ${projName} initialized successfully.\\n");\n  while (true) {\n    vTaskDelay(pdMS_TO_TICKS(1000));\n  }\n}\n`,
+        }
+      : {
+          blink: `/**\n * ${projName} - LED Blink\n * Target: ${profile.name}\n */\n#include <Arduino.h>\n#include "project_config.h"\n\n#ifndef LED_BUILTIN\n#define LED_BUILTIN 2\n#endif\n\nvoid setup() {\n  Serial.begin(SERIAL_BAUD_RATE);\n  pinMode(LED_BUILTIN, OUTPUT);\n}\n\nvoid loop() {\n  digitalWrite(LED_BUILTIN, HIGH);\n  delay(500);\n  digitalWrite(LED_BUILTIN, LOW);\n  delay(500);\n}\n`,
+          serial: `/**\n * ${projName} - Serial Console\n * Target: ${profile.name}\n */\n#include <Arduino.h>\n#include "project_config.h"\n\nvoid setup() {\n  Serial.begin(SERIAL_BAUD_RATE);\n  while (!Serial && millis() < 3000) { delay(10); }\n  Serial.println("Serial console ready");\n}\n\nvoid loop() {\n  if (Serial.available()) {\n    const String command = Serial.readStringUntil('\\n');\n    Serial.printf("RX: %s\\n", command.c_str());\n  }\n}\n`,
+          rtos: `/**\n * ${projName} - Dual-Core RTOS Template\n * Target: ${profile.name}\n */\n#include <Arduino.h>\n#include "project_config.h"\n\n#if defined(ARDUINO_ARCH_ESP32)\nTaskHandle_t core0Task;\nTaskHandle_t core1Task;\n\nvoid core0Loop(void *parameter) {\n  for (;;) {\n    Serial.println("[CORE 0] heartbeat");\n    vTaskDelay(pdMS_TO_TICKS(1000));\n  }\n}\n\nvoid core1Loop(void *parameter) {\n  for (;;) {\n    vTaskDelay(pdMS_TO_TICKS(1500));\n  }\n}\n#endif\n\nvoid setup() {\n  Serial.begin(SERIAL_BAUD_RATE);\n#if defined(ARDUINO_ARCH_ESP32)\n  xTaskCreatePinnedToCore(core0Loop, "core0", 4096, nullptr, 1, &core0Task, 0);\n  xTaskCreatePinnedToCore(core1Loop, "core1", 4096, nullptr, 1, &core1Task, 1);\n#endif\n}\n\nvoid loop() {\n  delay(1000);\n}\n`,
+          sensor: `/**\n * ${projName} - Sensor Telemetry\n * Target: ${profile.name}\n */\n#include <Arduino.h>\n#include "project_config.h"\n\nvoid setup() {\n  Serial.begin(SERIAL_BAUD_RATE);\n}\n\nvoid loop() {\n  const float sensorValue = analogRead(A0) * (5.0f / 1023.0f);\n  Serial.printf("sensor_v=%.3f\\n", sensorValue);\n  delay(500);\n}\n`,
+          wifi: `/**\n * ${projName} - Wi-Fi / HTTP Template\n * Target: ${profile.name}\n */\n#include <Arduino.h>\n#include "project_config.h"\n\n#if defined(ARDUINO_ARCH_ESP32)\n#include <WiFi.h>\n#endif\n\nvoid setup() {\n  Serial.begin(SERIAL_BAUD_RATE);\n#if defined(ARDUINO_ARCH_ESP32)\n  Serial.println("Configure Wi-Fi credentials and call WiFi.begin(...).");\n#endif\n}\n\nvoid loop() {\n  delay(1000);\n}\n`,
+          blank: `/**\n * ${projName} - Embedded Firmware\n * Target: ${profile.name}\n */\n#include <Arduino.h>\n#include "project_config.h"\n\nvoid setup() {\n  Serial.begin(SERIAL_BAUD_RATE);\n  delay(1000);\n  Serial.println("[SYSTEM] ${projName} initialized successfully.");\n}\n\nvoid loop() {\n  delay(1000);\n}\n`,
+        };
+    const mainCpp = isBaremetal
+      ? `/**\n * ${projName} - Bare-metal Firmware\n * Target: ${profile.name}\n */\n#include <stdint.h>\n#include "project_config.h"\n\nint main(void) {\n  for (;;) {\n  }\n  return 0;\n}\n`
+      : templateSources[template] || templateSources.blank;
     fs.writeFileSync(path.join(targetDir, 'src', 'main.cpp'), mainCpp, 'utf8');
 
     const configH = `/**\n * Configuration Header\n */\n#ifndef PROJECT_CONFIG_H\n#define PROJECT_CONFIG_H\n\n#define TURBO_IDE_FIRMWARE 1\n#define SERIAL_BAUD_RATE ${profile.monitorSpeed}\n\n#endif // PROJECT_CONFIG_H\n`;
     fs.writeFileSync(path.join(targetDir, 'include', 'project_config.h'), configH, 'utf8');
 
-    const ini = `[platformio]\ndefault_envs = ${profile.board}\nsrc_dir = src\ninclude_dir = include\n\n[env:${profile.board}]\nplatform = ${profile.platform}\nboard = ${profile.board}\nframework = ${profile.framework}\nupload_speed = ${profile.uploadSpeed}\nmonitor_speed = ${profile.monitorSpeed}\nbuild_flags = \n    -std=gnu++17\n    -Iinclude\n    -Isrc\n`;
+    const wroteManifest = BoardManifests.ensureProjectBoardManifest(targetDir, profile.board);
+    const frameworkOverride = isEspIdf ? 'espidf' : '';
+    const iniLines = [
+      '[platformio]',
+      `default_envs = ${profile.board}`,
+      'src_dir = src',
+      'include_dir = include',
+      ...(wroteManifest ? ['boards_dir = boards'] : []),
+      '',
+      ...BoardManifests.buildEnvConfigLines(profile, { frameworkOverride }),
+      '',
+    ];
+    if (isBaremetal) {
+      const idx = iniLines.findIndex((l) => /^framework\s*=/.test(l));
+      if (idx !== -1) iniLines.splice(idx, 1);
+    }
+    const ini = iniLines.join('\n');
     fs.writeFileSync(path.join(targetDir, 'platformio.ini'), ini, 'utf8');
 
     currentWorkspacePath = targetDir;
@@ -647,8 +877,8 @@ ipcMain.handle('project:create', async (event, { name, board, framework, templat
       path: targetDir,
       name: projName,
       board: profile.name,
-      platform: profile.platform,
-      framework: profile.framework,
+      platform: profile.platformShort || profile.platform,
+      framework: frameworkOverride || profile.framework,
       environment: profile.board,
     };
   } catch (err) {
@@ -688,9 +918,7 @@ ipcMain.handle('fs:readDirectory', async (event, dirPath) => {
 
 ipcMain.handle('fs:readFile', async (event, relativeOrAbsPath) => {
   try {
-    const fullPath = path.isAbsolute(relativeOrAbsPath)
-      ? relativeOrAbsPath
-      : path.join(currentWorkspacePath, relativeOrAbsPath);
+    const fullPath = WorkspacePathUtils.resolveFileOperationPath(currentWorkspacePath, relativeOrAbsPath);
     if (!fs.existsSync(fullPath)) {
       return { success: false, error: 'File does not exist: ' + relativeOrAbsPath };
     }
@@ -703,9 +931,7 @@ ipcMain.handle('fs:readFile', async (event, relativeOrAbsPath) => {
 
 ipcMain.handle('fs:writeFile', async (event, { path: filePath, content }) => {
   try {
-    const fullPath = path.isAbsolute(filePath)
-      ? filePath
-      : path.join(currentWorkspacePath, filePath);
+    const fullPath = WorkspacePathUtils.resolveFileOperationPath(currentWorkspacePath, filePath);
     fs.mkdirSync(path.dirname(fullPath), { recursive: true });
     fs.writeFileSync(fullPath, content, 'utf8');
     return { success: true, path: filePath };
@@ -716,35 +942,34 @@ ipcMain.handle('fs:writeFile', async (event, { path: filePath, content }) => {
 
 ipcMain.handle('fs:createFile', async (event, { path: filePath, initialContent = '' }) => {
   try {
-    const fullPath = path.isAbsolute(filePath)
-      ? filePath
-      : path.join(currentWorkspacePath, filePath);
+    if (!hasActiveWorkspace) {
+      return { success: false, error: 'Open or create a project folder first.' };
+    }
+    const fullPath = resolveWorkspaceEntry(filePath);
     if (fs.existsSync(fullPath)) {
       return { success: false, error: 'File already exists: ' + filePath };
     }
     fs.mkdirSync(path.dirname(fullPath), { recursive: true });
     fs.writeFileSync(fullPath, initialContent, 'utf8');
-    return { success: true, path: filePath };
+    return { success: true, path: path.relative(currentWorkspacePath, fullPath).replace(/\\/g, '/') };
   } catch (err) {
     return { success: false, error: err.message };
   }
 });
 
 function resolveWorkspaceEntry(entryPath) {
-  const root = path.resolve(currentWorkspacePath);
-  const fullPath = path.resolve(root, entryPath || '');
-  if (fullPath !== root && !fullPath.startsWith(`${root}${path.sep}`)) {
-    throw new Error('Path must stay inside the active workspace');
-  }
-  return fullPath;
+  return WorkspacePathUtils.resolveWorkspaceEntry(currentWorkspacePath, entryPath);
 }
 
 ipcMain.handle('fs:createDirectory', async (event, dirPath) => {
   try {
+    if (!hasActiveWorkspace) {
+      return { success: false, error: 'Open or create a project folder first.' };
+    }
     const fullPath = resolveWorkspaceEntry(dirPath);
     if (fs.existsSync(fullPath)) return { success: false, error: 'Folder already exists' };
     fs.mkdirSync(fullPath, { recursive: true });
-    return { success: true, path: dirPath };
+    return { success: true, path: path.relative(currentWorkspacePath, fullPath).replace(/\\/g, '/') };
   } catch (err) { return { success: false, error: err.message }; }
 });
 
@@ -779,6 +1004,13 @@ ipcMain.handle('fs:reveal', async (event, entryPath) => {
 
 ipcMain.handle('project:getCurrentPath', async () => {
   return currentWorkspacePath;
+});
+
+ipcMain.handle('project:getBoardConfig', async (event, options = {}) => {
+  const requestedPath = typeof options?.path === 'string' ? options.path : '';
+  const targetDir =
+    requestedPath && fs.existsSync(requestedPath) ? requestedPath : currentWorkspacePath;
+  return BoardConfigService.parseProjectBoardConfig(targetDir, options?.env);
 });
 
 ipcMain.handle('project:getWorkspaceInfo', async () => {
@@ -849,7 +1081,9 @@ ipcMain.handle('project:setBoard', async (event, boardConfig) => {
       return { success: false, error: 'A target environment is required' };
     }
 
+    const resolvedBoardKey = InoConverter.resolveBoardProfileKey(targetEnv);
     const profile =
+      InoConverter.BOARD_PROFILES[resolvedBoardKey] ||
       InoConverter.BOARD_PROFILES[targetEnv] ||
       Object.values(InoConverter.BOARD_PROFILES).find((p) => p.board === targetEnv);
     if (!profile) {
@@ -861,14 +1095,22 @@ ipcMain.handle('project:setBoard', async (event, boardConfig) => {
       return { success: false, error: 'No platformio.ini found in the active project' };
     }
 
+    const wroteManifest = BoardManifests.ensureProjectBoardManifest(currentWorkspacePath, profile.board);
     let ini = fs.readFileSync(iniPath, 'utf8');
     if (/^\[platformio\]/m.test(ini)) {
       ini = ini.replace(
         /^default_envs\s*=.*$/m,
         `default_envs = ${profile.board}`
       );
+      if (wroteManifest && !/^\s*boards_dir\s*=/m.test(ini)) {
+        ini = ini.replace(/^(\[platformio\][^\r\n]*)/m, '$1\nboards_dir = boards');
+      }
     }
 
+    const isEsp32Profile =
+      profile.platform === 'espressif32' ||
+      profile.platformShort === 'espressif32' ||
+      String(profile.platform || '').toLowerCase().includes('espressif32');
     const envHeader = `[env:${profile.board}]`;
     const envSectionRegex = new RegExp(`(\\[env:${escapeRegExp(profile.board)}\\][\\s\\S]*?(?=\\r?\\n\\[|$))`);
     const existingMatch = ini.match(envSectionRegex);
@@ -891,12 +1133,16 @@ ipcMain.handle('project:setBoard', async (event, boardConfig) => {
       upsertKey('framework', profile.framework);
       upsertKey('upload_speed', Number(boardConfig.uploadSpeed) || profile.uploadSpeed);
       upsertKey('monitor_speed', profile.monitorSpeed);
+      if (profile.mcu) upsertKey('board_build.mcu', profile.mcu);
+      if (profile.variant) upsertKey('board_build.variant', profile.variant);
       if (boardConfig.uploadProtocol) {
         upsertKey('upload_protocol', boardConfig.uploadProtocol);
       }
 
-      if (profile.platform === 'espressif32') {
+      if (isEsp32Profile) {
         const cpuMap = {
+          '400MHz (ESP32-P4)': '400000000L',
+          '360MHz (ESP32-P4)': '360000000L',
           '240MHz (WiFi/BT)': '240000000L',
           '160MHz (WiFi/BT)': '160000000L',
           '80MHz (WiFi/BT)': '80000000L',
@@ -928,7 +1174,23 @@ ipcMain.handle('project:setBoard', async (event, boardConfig) => {
         else if (partScheme.includes('Huge APP')) upsertKey('board_build.partitions', 'huge_app.csv');
         else if (partScheme.includes('8MB')) upsertKey('board_build.partitions', 'default_8MB.csv');
         else if (partScheme.includes('16MB')) upsertKey('board_build.partitions', 'default_16MB.csv');
+        else if (partScheme.includes('32MB')) upsertKey('board_build.partitions', 'default_32MB.csv');
         else if (partScheme.includes('Default 4MB')) upsertKey('board_build.partitions', 'default.csv');
+
+        if (boardConfig.psram === 'OPI PSRAM') {
+          upsertKey('board_build.arduino.memory_type', 'qio_opi');
+          removeKey('build_unflags');
+        } else if (boardConfig.psram === 'Enabled') {
+          upsertKey('board_build.arduino.memory_type', 'qio_qspi');
+          removeKey('build_unflags');
+        } else if (boardConfig.psram === 'Disabled') {
+          if (profile.memoryType) {
+            removeKey('board_build.arduino.memory_type');
+          }
+          if (profile.extraBuildFlags?.includes('-DBOARD_HAS_PSRAM')) {
+            upsertKey('build_unflags', '-DBOARD_HAS_PSRAM');
+          }
+        }
 
         const jtagMap = {
           'Built-in USB JTAG': 'esp-builtin',
@@ -966,7 +1228,7 @@ ipcMain.handle('project:setBoard', async (event, boardConfig) => {
         }
       }
 
-      if (profile.platform === 'espressif32') {
+      if (isEsp32Profile) {
 
         // Update managed ESP32 compile flags inside build_flags cleanly
         const debugLevelMap = { None: 0, Error: 1, Warn: 2, Info: 3, Debug: 4, Verbose: 5 };
@@ -1011,24 +1273,13 @@ ipcMain.handle('project:setBoard', async (event, boardConfig) => {
     if (existingMatch) {
       ini = ini.replace(envSectionRegex, applyBoardToolsOptions(existingMatch[1]));
     } else {
-      const createdSection = [
-        envHeader,
-        `platform = ${profile.platform}`,
-        `board = ${profile.board}`,
-        `framework = ${profile.framework}`,
-        `upload_speed = ${Number(boardConfig.uploadSpeed) || profile.uploadSpeed}`,
-        `monitor_speed = ${profile.monitorSpeed}`,
-        'build_flags =',
-        '    -std=gnu++17',
-        '    -Iinclude',
-        '    -Isrc',
-      ].join('\n');
+      const createdSection = BoardManifests.buildEnvConfigLines(profile).join('\n');
       ini = `${ini.trimEnd()}\n\n${applyBoardToolsOptions(createdSection)}\n`;
     }
 
     fs.writeFileSync(iniPath, ini, 'utf8');
     sendBuildLog(`[Turbo IDE] Configured PlatformIO environment: ${profile.board}`);
-    return { success: true, environment: profile.board, platform: profile.platform };
+    return { success: true, environment: profile.board, platform: profile.platformShort || profile.platform };
   } catch (err) {
     return { success: false, error: err.message };
   }
@@ -1089,7 +1340,24 @@ ipcMain.handle('project:build', async (event, env) => {
         if (isUserCodeError || !toolchain.pioInstalled) {
           throw turboErr;
         }
-        sendBuildLog(`[TurboEngine] Falling back to PlatformIO (${msg.split(/\r?\n/)[0]})...`);
+        if (/Prebuilt (?:AVR )?framework cache missing/i.test(msg)) {
+          try {
+            await engine.seedCoreCacheWithPio({
+              onLog: sendBuildLog,
+              onProgress: sendProgress,
+            });
+            const seededResult = await engine.build({
+              onLog: sendBuildLog,
+              onProgress: sendProgress,
+            });
+            return { ...seededResult, env: selectedEnv, engine: 'turbo' };
+          } catch (seedErr) {
+            const seedMsg = seedErr?.message || String(seedErr);
+            sendBuildLog(`[TurboEngine] Falling back to PlatformIO (${seedMsg.split(/\r?\n/)[0]})...`);
+          }
+        } else {
+          sendBuildLog(`[TurboEngine] Falling back to PlatformIO (${msg.split(/\r?\n/)[0]})...`);
+        }
       }
     }
 
@@ -1170,8 +1438,9 @@ ipcMain.handle('project:upload', async (event, {
       const engine = new TurboEngine(currentWorkspacePath, selectedEnv, {
         managedLibDir: getManagedLibraryDir(),
       });
-      const turboBin = path.join(engine.turboDir, 'firmware.bin');
-      const pioBin = path.join(engine.buildDir, 'firmware.bin');
+      const firmwareName = engine.getFirmwareFileName();
+      const turboBin = path.join(engine.turboDir, firmwareName);
+      const pioBin = path.join(engine.buildDir, firmwareName);
       const turboIsFresh =
         fs.existsSync(turboBin) &&
         (!fs.existsSync(pioBin) || fs.statSync(turboBin).mtimeMs >= fs.statSync(pioBin).mtimeMs);
@@ -1251,25 +1520,21 @@ ipcMain.handle('project:upload', async (event, {
   }
 });
 
-ipcMain.handle('project:clean', async () => {
+ipcMain.handle('project:clean', async (event, { env, includeSharedCache } = {}) => {
   try {
-    const iniPath = path.join(currentWorkspacePath, 'platformio.ini');
-    let cleanedEnv = null;
-    if (fs.existsSync(iniPath)) {
-      const ini = fs.readFileSync(iniPath, 'utf8');
-      const defaultMatch = ini.match(/^\s*default_envs\s*=\s*([^\r\n,]+)/m);
-      const envMatch = ini.match(/\[env:([^\]]+)\]/);
-      const env = (defaultMatch ? defaultMatch[1] : envMatch?.[1])?.trim() || null;
-      if (env) {
-        cleanedEnv = env;
-        sendBuildLog(`[Turbo IDE] Cleaning PlatformIO environment: ${env}`);
-        await runPlatformIO(['run', '-e', env, '-t', 'clean']);
-      }
+    if (!hasActiveWorkspace || !currentWorkspacePath || !fs.existsSync(currentWorkspacePath)) {
+      return { success: false, error: 'Open a project folder before clearing cache memory.' };
     }
 
-    const engine = new TurboEngine(currentWorkspacePath);
-    const turboResult = await engine.clean();
-    return { ...turboResult, env: cleanedEnv };
+    const selectedEnv = resolveWorkspaceEnvironment(env);
+    sendBuildLog(`[Turbo IDE] Clearing cache memory for project "${path.basename(currentWorkspacePath)}" (${selectedEnv})...`);
+    const engine = new TurboEngine(currentWorkspacePath, selectedEnv || 'esp32dev', {
+      managedLibDir: getManagedLibraryDir(),
+    });
+    const turboResult = await engine.clean({ includeSharedCache: Boolean(includeSharedCache) });
+    const mb = (turboResult.freedBytes / (1024 * 1024)).toFixed(2);
+    sendBuildLog(`[Turbo IDE] Cleared ${mb} MB (${turboResult.freedBytes} bytes) of project cache memory.`);
+    return { ...turboResult, env: selectedEnv };
   } catch (err) {
     return { success: false, error: err.message };
   }
@@ -1341,18 +1606,21 @@ ipcMain.handle('serial:boardInfo', async (event, port) => {
 
     // Query esptool chip/flash metadata when port is not locked by Serial Monitor
     const pioHome = ToolchainService.getPioHomeDir();
-    const esptoolExe = path.join(pioHome, 'penv', 'Scripts', process.platform === 'win32' ? 'esptool.exe' : 'esptool');
-    const esptoolPy = path.join(pioHome, 'packages', 'tool-esptoolpy', 'esptool.py');
     const pythonExe = ToolchainService.resolvePythonExecutable();
+    const flasher = TurboEngine._findFlasher(pioHome, path.join(pioHome, 'packages'), pythonExe);
     const portBusyInMonitor = SerialService.isActive() && SerialService.getActivePort() === target.port;
     if (portBusyInMonitor) {
       info.note = 'Disconnect Serial Monitor temporarily to probe ESP32 Chip ID & MAC.';
-    } else if (fs.existsSync(esptoolExe) || (pythonExe && fs.existsSync(esptoolPy))) {
+    } else if (flasher) {
       try {
-        const probeCmd = fs.existsSync(esptoolExe) ? esptoolExe : pythonExe;
-        const probeArgs = fs.existsSync(esptoolExe)
-          ? ['--port', target.port, 'flash_id']
-          : [esptoolPy, '--port', target.port, 'flash_id'];
+        const subCmd = flasher.isV5 ? 'flash-id' : 'flash_id';
+        const probeCmd = flasher.kind === 'native' ? flasher.exe : flasher.pythonExe;
+        const probeArgs =
+          flasher.kind === 'native'
+            ? ['--port', target.port, subCmd]
+            : flasher.kind === 'penv-module'
+              ? ['-m', 'esptool', '--port', target.port, subCmd]
+              : [flasher.script, '--port', target.port, subCmd];
         const { stdout } = await execFileAsync(probeCmd, probeArgs, {
           timeout: 6500,
           windowsHide: true,
@@ -1428,7 +1696,9 @@ ipcMain.handle('project:burnBootloader', async (event, { env, port, protocol, ba
     const isEsp32 =
       selectedEnv.toLowerCase().includes('esp32') ||
       profile?.platform === 'espressif32' ||
-      /^\s*platform\s*=\s*espressif32/im.test(iniText);
+      profile?.platformShort === 'espressif32' ||
+      String(profile?.platform || '').toLowerCase().includes('espressif32') ||
+      /^\s*platform\s*=\s*(?:espressif32|[^\r\n]*espressif32)/im.test(iniText);
 
     if (!isEsp32) {
       const args = ['run', '-e', selectedEnv, '-t', 'bootloader'];
@@ -1467,12 +1737,18 @@ ipcMain.handle('project:burnBootloader', async (event, { env, port, protocol, ba
 
     const envAndIni = `${selectedEnv}\n${iniText}`.toLowerCase();
     let chip = 'esp32';
-    if (/esp32[-_]?s3/.test(envAndIni)) chip = 'esp32s3';
+    if (/esp32[-_]?p4/.test(envAndIni)) chip = 'esp32p4';
+    else if (/esp32[-_]?s3/.test(envAndIni)) chip = 'esp32s3';
     else if (/esp32[-_]?s2/.test(envAndIni)) chip = 'esp32s2';
     else if (/esp32[-_]?c3/.test(envAndIni)) chip = 'esp32c3';
     else if (/esp32[-_]?c6/.test(envAndIni)) chip = 'esp32c6';
     else if (/esp32[-_]?h2/.test(envAndIni)) chip = 'esp32h2';
-    const bootloaderOffset = ['esp32s3', 'esp32c3', 'esp32c6', 'esp32h2'].includes(chip) ? '0x0' : '0x1000';
+    const bootloaderOffset =
+      chip === 'esp32p4'
+        ? '0x2000'
+        : ['esp32s3', 'esp32c3', 'esp32c6', 'esp32h2'].includes(chip)
+          ? '0x0'
+          : '0x1000';
 
     const modeMatch = iniText.match(/^\s*board_build\.flash_mode\s*=\s*(\w+)/m);
     const freqMatch = iniText.match(/^\s*board_build\.f_flash\s*=\s*(\d+)/m);
@@ -1529,7 +1805,7 @@ ipcMain.handle('project:exportBinary', async (event, env) => {
       path.join(currentWorkspacePath, '.pio', 'turbo'),
       path.join(currentWorkspacePath, '.pio', 'build', selectedEnv),
     ];
-    const artifactNames = ['firmware.bin', 'firmware.elf', 'bootloader.bin', 'partitions.bin'];
+    const artifactNames = ['firmware.bin', 'firmware.hex', 'firmware.elf', 'bootloader.bin', 'partitions.bin'];
     const foundFiles = [];
 
     for (const name of artifactNames) {
@@ -1705,42 +1981,82 @@ ipcMain.handle('project:convertIno', async (event, {
       targetIno = result.filePaths[0];
     }
 
+    const managedLibDir = getManagedLibraryDir();
+    const shouldCreateNewProject = Boolean(asNewProject || !hasActiveWorkspace);
+    const effectiveDestDir =
+      shouldCreateNewProject && !destinationDir && !hasActiveWorkspace
+        ? getDefaultWorkspaceRoot()
+        : destinationDir || null;
     const conversionResult = InoConverter.convert({
       inoPath: targetIno,
-      projectDir: asNewProject ? null : currentWorkspacePath,
+      projectDir: shouldCreateNewProject ? null : currentWorkspacePath,
       targetEnv,
       overwrite: false,
-      asNewProject,
-      destinationDir: destinationDir || null,
+      asNewProject: shouldCreateNewProject,
+      destinationDir: effectiveDestDir,
       projectName: projectName || null,
       selectedLibraries: selectedLibraries || null,
-      managedLibDir: getManagedLibraryDir(),
+      managedLibDir,
       autoAddLibraries,
       autoCopyArduinoLibs,
       importAccompanyingFiles,
-      isolateSketch: !asNewProject && isolateSketch,
+      isolateSketch: !shouldCreateNewProject && isolateSketch,
     });
 
-    if (asNewProject && conversionResult.projectDir) {
+    if ((shouldCreateNewProject || !hasActiveWorkspace) && conversionResult.projectDir) {
       currentWorkspacePath = conversionResult.projectDir;
       hasActiveWorkspace = true;
       saveLastWorkspacePath(currentWorkspacePath);
     }
 
+    let depInstallRes = { installed: [], copied: [], failed: [], clearedIniSpecs: [] };
+    if (autoAddLibraries && conversionResult.projectDir) {
+      try {
+        depInstallRes = await LibraryService.resolveAndInstallSketchDependencies({
+          projectDir: conversionResult.projectDir,
+          managedLibDir,
+          cacheDir: app.getPath('userData'),
+          packageSpecs: conversionResult.librariesAddedToIni || [],
+          unknownHeaders: conversionResult.unknownHeaders || [],
+          builtinHeaders: InoConverter.BUILTIN_HEADERS,
+          targetPlatform: conversionResult.boardProfile?.platform || '',
+          onLog: sendBuildLog,
+        });
+      } catch (depErr) {
+        sendBuildLog(`[InoConverter] Dependency resolution warning: ${depErr.message}`);
+      }
+    }
+
+    const clearedSet = new Set(depInstallRes.clearedIniSpecs || []);
+    const remainingIniLibs = (conversionResult.librariesAddedToIni || []).filter((s) => !clearedSet.has(s));
+    const combinedCopiedLibs = Array.from(
+      new Set([...(conversionResult.librariesCopiedToLib || []), ...(depInstallRes.copied || [])])
+    );
+
     // Emit logs so beginner sees what was accomplished
     if (mainWindow && mainWindow.webContents) {
       mainWindow.webContents.send('project:build-log', `[InoConverter] Sketch transpiled: ${conversionResult.originalIno}`);
-      if (conversionResult.librariesAddedToIni && conversionResult.librariesAddedToIni.length > 0) {
-        mainWindow.webContents.send('project:build-log', `[InoConverter] Added ${conversionResult.librariesAddedToIni.length} libraries to platformio.ini: ${conversionResult.librariesAddedToIni.join(', ')}`);
+      if (depInstallRes.installed.length > 0) {
+        mainWindow.webContents.send('project:build-log', `[InoConverter] Auto-installed ${depInstallRes.installed.length} libraries into lib/: ${depInstallRes.installed.join(', ')}`);
       }
-      if (conversionResult.librariesCopiedToLib && conversionResult.librariesCopiedToLib.length > 0) {
-        mainWindow.webContents.send('project:build-log', `[InoConverter] Copied ${conversionResult.librariesCopiedToLib.length} Turbo IDE libraries to lib/: ${conversionResult.librariesCopiedToLib.join(', ')}`);
+      if (remainingIniLibs.length > 0) {
+        mainWindow.webContents.send('project:build-log', `[InoConverter] Added ${remainingIniLibs.length} libraries to platformio.ini: ${remainingIniLibs.join(', ')}`);
+      }
+      if (combinedCopiedLibs.length > 0) {
+        mainWindow.webContents.send('project:build-log', `[InoConverter] Copied ${combinedCopiedLibs.length} Turbo IDE libraries to lib/: ${combinedCopiedLibs.join(', ')}`);
+      }
+      if (depInstallRes.failed.length > 0) {
+        mainWindow.webContents.send('project:build-log', `[InoConverter] Could not auto-install: ${depInstallRes.failed.join(', ')}`);
       }
     }
 
     return {
       success: true,
       ...conversionResult,
+      librariesAddedToIni: remainingIniLibs,
+      librariesCopiedToLib: combinedCopiedLibs,
+      librariesInstalledToLib: depInstallRes.installed,
+      libraryInstallWarnings: depInstallRes.failed,
       currentWorkspacePath,
     };
   } catch (err) {
@@ -1924,6 +2240,20 @@ ipcMain.handle('library:uninstall', async (event, { libId, packageSpec, name, in
   }
 });
 
+async function resolveInstalledLibraryDependenciesNonFatal() {
+  if (!hasActiveWorkspace || !currentWorkspacePath) return;
+  if (!fs.existsSync(path.join(currentWorkspacePath, 'platformio.ini'))) return;
+  try {
+    await LibraryService.resolveAndInstallSketchDependencies({
+      projectDir: currentWorkspacePath,
+      managedLibDir: getManagedLibraryDir(),
+      cacheDir: app.getPath('userData'),
+    });
+  } catch (err) {
+    console.warn('[LibraryService] Non-fatal transitive dependency resolution warning:', err?.message || err);
+  }
+}
+
 ipcMain.handle('library:installZip', async (event, { zipFilePath } = {}) => {
   try {
     let targetZip = zipFilePath;
@@ -1944,6 +2274,7 @@ ipcMain.handle('library:installZip', async (event, { zipFilePath } = {}) => {
       managedLibDir: getManagedLibraryDir(),
       zipFilePath: targetZip,
     });
+    await resolveInstalledLibraryDependenciesNonFatal();
     return { success: true, ...res };
   } catch (err) {
     return { success: false, error: err.message };
@@ -1952,12 +2283,13 @@ ipcMain.handle('library:installZip', async (event, { zipFilePath } = {}) => {
 
 ipcMain.handle('library:installGit', async (event, { repoUrl, branch } = {}) => {
   try {
-    const res = LibraryService.installGit({
+    const res = await LibraryService.installGit({
       projectDir: hasActiveWorkspace ? currentWorkspacePath : '',
       managedLibDir: getManagedLibraryDir(),
       repoUrl,
       branch,
     });
+    await resolveInstalledLibraryDependenciesNonFatal();
     return { success: true, ...res };
   } catch (err) {
     return { success: false, error: err.message };
